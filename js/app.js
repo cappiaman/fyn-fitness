@@ -6768,25 +6768,26 @@ class FYNApp {
 
       let analysis = null;
 
-      if (typeof FYN_SUPABASE !== 'undefined' && FYN_SUPABASE.handleApiRequest) {
-        const res = await FYN_SUPABASE.handleApiRequest('/api/ai/recipe-voice-analyze', 'POST', payload);
+      try {
+        const res = await this.request('/api/ai/recipe-voice-analyze', {
+          method: 'POST',
+          body: payload
+        });
         if (res && res.result) {
           analysis = res.result;
         }
-      }
-
-      if (!analysis) {
-        const resp = await fetch('/api/ai/recipe-voice-analyze', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const json = await resp.json();
-        if (json && json.result) {
-          analysis = json.result;
-        } else {
-          throw new Error(json.error || 'Failed to analyze recipe.');
+      } catch (reqErr) {
+        console.warn('this.request failed, trying direct Supabase bridge fallback...', reqErr);
+        if (window.FYN_SUPABASE && window.FYN_SUPABASE.handleApiRequest) {
+          const fbRes = await window.FYN_SUPABASE.handleApiRequest('/api/ai/recipe-voice-analyze', {
+            method: 'POST',
+            body: payload
+          }, this.token);
+          if (fbRes && fbRes.result) {
+            analysis = fbRes.result;
+          }
         }
+        if (!analysis) throw reqErr;
       }
 
       this.lastAnalyzedRecipe[scope] = analysis;
@@ -6980,15 +6981,10 @@ class FYNApp {
     };
 
     try {
-      if (typeof FYN_SUPABASE !== 'undefined' && FYN_SUPABASE.handleApiRequest) {
-        await FYN_SUPABASE.handleApiRequest('/api/food', 'POST', mealPayload);
-      } else {
-        await fetch('/api/food', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(mealPayload)
-        });
-      }
+      await this.request('/api/food', {
+        method: 'POST',
+        body: mealPayload
+      });
 
       this.showToast(`Logged "${dishName}" (${mealPayload.calories} kcal) into food log!`);
 

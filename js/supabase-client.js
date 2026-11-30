@@ -394,14 +394,31 @@ window.FYN_SUPABASE = {
     const parsed = new URL(url, 'http://localhost');
     const path = parsed.pathname;
     const params = Object.fromEntries(parsed.searchParams.entries());
-    const method = (options.method || 'GET').toUpperCase();
-    const body = options.body ? (typeof options.body === 'string' ? JSON.parse(options.body) : options.body) : {};
+
+    let method = 'GET';
+    let body = {};
+    let sessionToken = typeof token === 'string' ? token : '';
+
+    if (typeof options === 'string') {
+      method = options.toUpperCase();
+      body = (arguments.length > 2 && typeof arguments[2] === 'object' && arguments[2] !== null) ? arguments[2] : {};
+      if (arguments.length > 3 && typeof arguments[3] === 'string') {
+        sessionToken = arguments[3];
+      }
+    } else if (options && typeof options === 'object') {
+      method = (options.method || 'GET').toUpperCase();
+      body = options.body ? (typeof options.body === 'string' ? JSON.parse(options.body) : options.body) : {};
+    }
+
+    if (!sessionToken && typeof localStorage !== 'undefined') {
+      sessionToken = localStorage.getItem('fyn_session_token') || '';
+    }
 
     // Get current authenticated user from session token (never accept password reset tokens)
     let activeUser = null;
     let activeUserId = null;
-    if (token && !token.startsWith('rst_')) {
-      const { data: sessionRows } = await sb.from('sessions').select('user_id').eq('token', token).limit(1);
+    if (sessionToken && typeof sessionToken === 'string' && !sessionToken.startsWith('rst_')) {
+      const { data: sessionRows } = await sb.from('sessions').select('user_id').eq('token', sessionToken).limit(1);
       if (sessionRows && sessionRows.length > 0 && sessionRows[0].user_id) {
         activeUserId = sessionRows[0].user_id;
         // Normalize any legacy user 3 to canonical user 5
@@ -422,7 +439,9 @@ window.FYN_SUPABASE = {
       path === '/api/auth/logout' ||
       path === '/api/auth/forgot-password/verify' ||
       path === '/api/auth/forgot-password/reset' ||
-      path === '/api/auth/change-password'
+      path === '/api/auth/change-password' ||
+      path === '/api/ai/analyze' ||
+      path === '/api/ai/recipe-voice-analyze'
     );
 
     // Strict privacy & security guard: block unauthorized access to private health OS
