@@ -6710,9 +6710,9 @@ class FYNApp {
     }
 
     container.innerHTML = images.map((img, idx) => `
-      <div class="label-thumb-card">
-        <img src="${img}" alt="Packaging Label #${idx + 1}">
-        <button type="button" class="label-thumb-remove" onclick="app.removeRecipeLabelImage(${idx}, '${scope}')" title="Remove this label">×</button>
+      <div class="label-thumb-card" style="position: relative; width: 72px; height: 72px; min-width: 72px; max-width: 72px; min-height: 72px; max-height: 72px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-medium); background: #111; flex-shrink: 0; display: inline-block;">
+        <img src="${img}" alt="Packaging Label #${idx + 1}" style="width: 100%; height: 100%; max-width: 72px; max-height: 72px; object-fit: cover; display: block;">
+        <button type="button" class="label-thumb-remove" onclick="app.removeRecipeLabelImage(${idx}, '${scope}')" title="Remove this label" style="position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; background: rgba(0, 0, 0, 0.85); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.5); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; line-height: 1; padding: 0; z-index: 2;">×</button>
       </div>
     `).join('');
   }
