@@ -15,6 +15,11 @@ class FYNApp {
     this.mealTemplates = [];
     this.currentMealFilter = 'All';
     this.chatHistory = [];
+    this.recipeLabelImages = { main: [], quick: [] };
+    this.recipeVoiceRecognition = null;
+    this.activeVoiceScope = null;
+    this.isRecipeRecording = { main: false, quick: false };
+    this.lastAnalyzedRecipe = { main: null, quick: null };
 
     this.init();
   }
@@ -3075,6 +3080,11 @@ class FYNApp {
       if (scanningState) scanningState.style.display = 'none';
       this.pendingUniversalScan = null;
     }
+
+    // 6. Voice Recipe Lab Form
+    if (!specificTab || specificTab === 'recipe-lab') {
+      this.resetRecipeLab('quick');
+    }
   }
 
   switchQuickTab(tab) {
@@ -3086,7 +3096,7 @@ class FYNApp {
       }
     });
 
-    ['smart-photo', 'food', 'fitness', 'sleep', 'weight'].forEach(t => {
+    ['smart-photo', 'recipe-lab', 'food', 'fitness', 'sleep', 'weight'].forEach(t => {
       const el = document.getElementById(`qtab-${t}`);
       if (el) el.style.display = (t === tab) ? 'block' : 'none';
     });
@@ -6508,6 +6518,526 @@ class FYNApp {
     }
     this.refreshIcons();
   }
+
+  // ===================================================================
+  // RECIPE AI LAB: PACKAGING LABELS & VOICE COOKING CONTROLLER
+  // ===================================================================
+  initRecipeSpeechRecognition() {
+    if (this.recipeVoiceRecognition) return this.recipeVoiceRecognition;
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      console.warn('Web Speech API is not supported in this browser.');
+      return null;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onresult = (event) => {
+        let finalTranscript = '';
+        let interimTranscript = '';
+
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const transcriptChunk = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcriptChunk + ' ';
+          } else {
+            interimTranscript += transcriptChunk;
+          }
+        }
+
+        const scope = this.activeVoiceScope || 'main';
+        const textareaId = scope === 'quick' ? 'qRecipeVoiceTranscript' : 'recipeVoiceTranscript';
+        const textarea = document.getElementById(textareaId);
+        if (textarea) {
+          if (finalTranscript) {
+            const currentVal = textarea.value;
+            const needsSpace = currentVal.length > 0 && !currentVal.endsWith(' ') && !currentVal.endsWith('\n');
+            textarea.value = (currentVal + (needsSpace ? ' ' : '') + finalTranscript).trim();
+          }
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.error('Speech recognition error:', event.error);
+        const scope = this.activeVoiceScope || 'main';
+        this.stopRecipeVoiceRecording(scope);
+        if (event.error === 'not-allowed') {
+          alert('Microphone access denied. Please allow microphone permissions in your browser or type your recipe narration in the text box.');
+        }
+      };
+
+      recognition.onend = () => {
+        const scope = this.activeVoiceScope || 'main';
+        if (this.isRecipeRecording[scope]) {
+          try {
+            recognition.start();
+          } catch (e) {
+            this.stopRecipeVoiceRecording(scope);
+          }
+        } else {
+          this.stopRecipeVoiceRecording(scope);
+        }
+      };
+
+      this.recipeVoiceRecognition = recognition;
+      return recognition;
+    } catch (err) {
+      console.error('Failed to initialize speech recognition:', err);
+      return null;
+    }
+  }
+
+  toggleRecipeVoiceRecording(scope = 'main') {
+    if (this.isRecipeRecording[scope]) {
+      this.stopRecipeVoiceRecording(scope);
+    } else {
+      this.startRecipeVoiceRecording(scope);
+    }
+  }
+
+  startRecipeVoiceRecording(scope = 'main') {
+    const recognition = this.initRecipeSpeechRecognition();
+    if (!recognition) {
+      alert('Your browser does not support live voice recognition. You can directly type your recipe instructions into the text area below.');
+      return;
+    }
+
+    const otherScope = scope === 'main' ? 'quick' : 'main';
+    if (this.isRecipeRecording[otherScope]) {
+      this.stopRecipeVoiceRecording(otherScope);
+    }
+
+    this.activeVoiceScope = scope;
+    this.isRecipeRecording[scope] = true;
+
+    try {
+      recognition.start();
+    } catch (e) {
+      // already active
+    }
+
+    const btnId = scope === 'quick' ? 'btnQuickRecipeVoiceRecord' : 'btnRecipeVoiceRecord';
+    const labelId = scope === 'quick' ? 'qRecipeVoiceBtnLabel' : 'recipeVoiceBtnLabel';
+    const badgeId = scope === 'main' ? 'recipeVoiceStatusBadge' : null;
+
+    const btn = document.getElementById(btnId);
+    const label = document.getElementById(labelId);
+    const badge = badgeId ? document.getElementById(badgeId) : null;
+
+    if (btn) btn.classList.add('recording');
+    if (label) label.textContent = '🔴 Listening... Click to Stop Recording';
+    if (badge) {
+      badge.textContent = 'Recording Voice...';
+      badge.style.color = '#ef4444';
+    }
+  }
+
+  stopRecipeVoiceRecording(scope = 'main') {
+    this.isRecipeRecording[scope] = false;
+    if (this.recipeVoiceRecognition) {
+      try {
+        this.recipeVoiceRecognition.stop();
+      } catch (e) {}
+    }
+
+    const btnId = scope === 'quick' ? 'btnQuickRecipeVoiceRecord' : 'btnRecipeVoiceRecord';
+    const labelId = scope === 'quick' ? 'qRecipeVoiceBtnLabel' : 'recipeVoiceBtnLabel';
+    const badgeId = scope === 'main' ? 'recipeVoiceStatusBadge' : null;
+
+    const btn = document.getElementById(btnId);
+    const label = document.getElementById(labelId);
+    const badge = badgeId ? document.getElementById(badgeId) : null;
+
+    if (btn) btn.classList.remove('recording');
+    if (label) label.textContent = 'Start Speaking Recipe Instructions';
+    if (badge) {
+      badge.textContent = 'Mic Ready';
+      badge.style.color = 'var(--text-muted)';
+    }
+  }
+
+  handleRecipeLabelsUpload(e, scope = 'main') {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    if (!this.recipeLabelImages[scope]) {
+      this.recipeLabelImages[scope] = [];
+    }
+
+    let loaded = 0;
+    files.forEach(file => {
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (loadEvent) => {
+        this.recipeLabelImages[scope].push(loadEvent.target.result);
+        loaded++;
+        if (loaded === files.length) {
+          this.renderRecipeLabelsThumbnails(scope);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  removeRecipeLabelImage(index, scope = 'main') {
+    if (this.recipeLabelImages[scope]) {
+      this.recipeLabelImages[scope].splice(index, 1);
+      this.renderRecipeLabelsThumbnails(scope);
+    }
+  }
+
+  renderRecipeLabelsThumbnails(scope = 'main') {
+    const containerId = scope === 'quick' ? 'qRecipeLabelsThumbnailsContainer' : 'recipeLabelsThumbnailsContainer';
+    const countId = scope === 'quick' ? 'qRecipeLabImgCount' : 'recipeLabImgCount';
+
+    const container = document.getElementById(containerId);
+    const countBadge = document.getElementById(countId);
+    const images = this.recipeLabelImages[scope] || [];
+
+    if (countBadge) {
+      countBadge.textContent = `${images.length} label${images.length === 1 ? '' : 's'} added`;
+    }
+
+    if (!container) return;
+
+    if (!images.length) {
+      container.innerHTML = '';
+      return;
+    }
+
+    container.innerHTML = images.map((img, idx) => `
+      <div class="label-thumb-card">
+        <img src="${img}" alt="Packaging Label #${idx + 1}">
+        <button type="button" class="label-thumb-remove" onclick="app.removeRecipeLabelImage(${idx}, '${scope}')" title="Remove this label">×</button>
+      </div>
+    `).join('');
+  }
+
+  async analyzeRecipeWithVoiceAndLabels(scope = 'main') {
+    if (this.isRecipeRecording[scope]) {
+      this.stopRecipeVoiceRecording(scope);
+    }
+
+    const images = this.recipeLabelImages[scope] || [];
+    const textareaId = scope === 'quick' ? 'qRecipeVoiceTranscript' : 'recipeVoiceTranscript';
+    const mealTypeId = scope === 'quick' ? 'qRecipeMealType' : 'recipeLabMealType';
+    const bannerId = scope === 'quick' ? 'qRecipeAiBanner' : 'recipeAiBanner';
+    const btnId = scope === 'quick' ? 'btnQuickRunRecipeAnalysis' : 'btnRunRecipeAnalysis';
+    const btnTextId = scope === 'quick' ? 'btnQuickRunRecipeAnalysisText' : 'btnRunRecipeAnalysisText';
+    const resultsContainerId = scope === 'quick' ? 'qRecipeAiResultsContainer' : 'recipeAiResultsContainer';
+
+    const transcriptEl = document.getElementById(textareaId);
+    const mealTypeEl = document.getElementById(mealTypeId);
+    const banner = document.getElementById(bannerId);
+    const btn = document.getElementById(btnId);
+    const btnText = document.getElementById(btnTextId);
+    const resultsContainer = document.getElementById(resultsContainerId);
+
+    const voiceText = (transcriptEl ? transcriptEl.value : '').trim();
+    const mealType = mealTypeEl ? mealTypeEl.value : 'Lunch';
+
+    if (!images.length && !voiceText) {
+      alert('Please upload at least one ingredient packaging photo or speak/type your recipe explanation.');
+      return;
+    }
+
+    if (banner) banner.style.display = 'flex';
+    if (btn) btn.disabled = true;
+    if (btnText) btnText.textContent = 'Calculating Nutrition & Micros...';
+    if (resultsContainer) resultsContainer.style.display = 'none';
+
+    try {
+      const activeUser = this.currentUser || {};
+      const geminiKey = (
+        (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') ||
+        activeUser.gemini_api_key ||
+        (document.getElementById('profGeminiKey') ? document.getElementById('profGeminiKey').value : '') ||
+        ''
+      ).trim();
+
+      const payload = {
+        images: images,
+        voice_text: voiceText,
+        meal_type: mealType,
+        gemini_api_key: geminiKey
+      };
+
+      let analysis = null;
+
+      if (typeof FYN_SUPABASE !== 'undefined' && FYN_SUPABASE.handleApiRequest) {
+        const res = await FYN_SUPABASE.handleApiRequest('/api/ai/recipe-voice-analyze', 'POST', payload);
+        if (res && res.result) {
+          analysis = res.result;
+        }
+      }
+
+      if (!analysis) {
+        const resp = await fetch('/api/ai/recipe-voice-analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const json = await resp.json();
+        if (json && json.result) {
+          analysis = json.result;
+        } else {
+          throw new Error(json.error || 'Failed to analyze recipe.');
+        }
+      }
+
+      this.lastAnalyzedRecipe[scope] = analysis;
+      this.renderRecipeAnalysisResults(analysis, scope);
+      this.showToast(`✨ Analyzed: ${analysis.dish_name || 'Recipe'} (${analysis.calories || 0} kcal)`);
+    } catch (err) {
+      console.error('Error analyzing recipe from voice and labels:', err);
+      alert('Analysis failed: ' + (err.message || 'Please check your inputs and try again.'));
+    } finally {
+      if (banner) banner.style.display = 'none';
+      if (btn) btn.disabled = false;
+      if (btnText) btnText.textContent = scope === 'quick' ? '✨ Identify & Calculate Nutrition' : '✨ Identify Dish & Calculate Micro/Macros with AI';
+    }
+  }
+
+  renderRecipeAnalysisResults(data, scope = 'main') {
+    const resultsContainerId = scope === 'quick' ? 'qRecipeAiResultsContainer' : 'recipeAiResultsContainer';
+    const container = document.getElementById(resultsContainerId);
+    if (!container) return;
+
+    const dishName = data.dish_name || 'Custom Prepared Dish';
+    const mealType = data.meal_type || 'Lunch';
+    const servingSize = data.serving_size || '1 full prepared recipe';
+    const calories = Math.round(data.calories || 0);
+    const protein = (Number(data.protein) || 0).toFixed(1);
+    const carbs = (Number(data.carbs) || 0).toFixed(1);
+    const fat = (Number(data.fat) || 0).toFixed(1);
+    const fiber = (Number(data.fiber) || 0).toFixed(1);
+
+    const micros = data.micros || {};
+    const ingredients = data.ingredients_breakdown || [];
+    const cookingNotes = data.cooking_method_notes || '';
+    const dietitianSummary = data.clinical_dietitian_summary || '';
+    const healthScore = data.health_score || 9;
+
+    container.innerHTML = `
+      <div class="recipe-results-hero">
+        <div class="recipe-dish-title-row">
+          <div>
+            <div style="font-size: 0.72rem; text-transform: uppercase; color: var(--gold-dark); font-weight: 700; letter-spacing: 0.05em; margin-bottom: 0.2rem;">
+              AI Culinary & Nutrition Analysis
+            </div>
+            <div class="recipe-dish-title">${dishName}</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">
+              <span>Category: <strong>${mealType}</strong></span> &bull; 
+              <span>Portion: <strong>${servingSize}</strong></span>
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.4rem; align-items: center;">
+            <span class="recipe-lab-badge" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
+              ★ ${healthScore}/10 Health Score
+            </span>
+          </div>
+        </div>
+
+        <!-- Macro Strip -->
+        <div class="recipe-macros-strip">
+          <div class="recipe-macro-card">
+            <div class="val">${calories}</div>
+            <div class="lbl">Calories (kcal)</div>
+          </div>
+          <div class="recipe-macro-card">
+            <div class="val" style="color: #60a5fa;">${protein}g</div>
+            <div class="lbl">Protein</div>
+          </div>
+          <div class="recipe-macro-card">
+            <div class="val" style="color: #f59e0b;">${carbs}g</div>
+            <div class="lbl">Carbs</div>
+          </div>
+          <div class="recipe-macro-card">
+            <div class="val" style="color: #ec4899;">${fat}g</div>
+            <div class="lbl">Fat</div>
+          </div>
+          <div class="recipe-macro-card">
+            <div class="val" style="color: #10b981;">${fiber}g</div>
+            <div class="lbl">Fiber</div>
+          </div>
+        </div>
+
+        <!-- Micronutrient Breakdown Matrix -->
+        <div style="margin-top: 1rem;">
+          <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.35rem;">
+            <i data-lucide="shield-check" style="width: 14px; height: 14px; color: var(--gold-dark);"></i>
+            <span>Complete Micronutrient Profile</span>
+          </div>
+          <div class="micros-matrix">
+            <div class="micro-metric-item"><span class="name">Sodium</span><span class="val">${micros.sodium_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Potassium</span><span class="val">${micros.potassium_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Calcium</span><span class="val">${micros.calcium_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Iron</span><span class="val">${micros.iron_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Magnesium</span><span class="val">${micros.magnesium_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Zinc</span><span class="val">${micros.zinc_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Vit B12</span><span class="val">${micros.vitamin_b12_mcg || 0} mcg</span></div>
+            <div class="micro-metric-item"><span class="name">Vit D</span><span class="val">${micros.vitamin_d_iu || 0} IU</span></div>
+            <div class="micro-metric-item"><span class="name">Sat. Fat</span><span class="val">${micros.saturated_fat_g || 0} g</span></div>
+            <div class="micro-metric-item"><span class="name">Unsat. Fat</span><span class="val">${micros.unsaturated_fat_g || 0} g</span></div>
+          </div>
+        </div>
+
+        <!-- Itemized Ingredients Table -->
+        ${ingredients.length > 0 ? `
+          <div style="margin-top: 1.15rem;">
+            <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.35rem;">
+              <i data-lucide="list" style="width: 14px; height: 14px; color: var(--gold-dark);"></i>
+              <span>Itemized Ingredient Contributions</span>
+            </div>
+            <div style="overflow-x: auto;">
+              <table class="recipe-ingredient-table">
+                <thead>
+                  <tr>
+                    <th>Ingredient</th>
+                    <th>Qty / Portion</th>
+                    <th>Calories</th>
+                    <th>Protein</th>
+                    <th>Carbs</th>
+                    <th>Fat</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${ingredients.map(ing => `
+                    <tr>
+                      <td style="font-weight: 600; color: var(--text-primary);">${ing.ingredient}</td>
+                      <td>${ing.quantity || '-'}</td>
+                      <td>${ing.calories || 0} kcal</td>
+                      <td>${ing.protein || 0}g</td>
+                      <td>${ing.carbs || 0}g</td>
+                      <td>${ing.fat || 0}g</td>
+                      <td style="font-size: 0.72rem; color: var(--gold-dark);">${ing.source || 'Voice/OCR'}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Dietitian Summary & Notes -->
+        ${dietitianSummary || cookingNotes ? `
+          <div style="margin-top: 1rem; padding: 0.85rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: 6px;">
+            ${cookingNotes ? `<div style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 0.35rem;"><strong>Culinary Preparation:</strong> ${cookingNotes}</div>` : ''}
+            ${dietitianSummary ? `<div style="font-size: 0.78rem; color: var(--gold-dark); line-height: 1.45;"><strong>Dietitian Insight:</strong> ${dietitianSummary}</div>` : ''}
+          </div>
+        ` : ''}
+
+        <!-- 1-Click Save Button -->
+        <button type="button" class="btn-primary" onclick="app.logAnalyzedRecipeToFood('${scope}')" style="margin-top: 1.25rem; width: 100%; padding: 0.75rem 1rem;">
+          <i data-lucide="check" style="width: 17px; height: 17px;"></i>
+          <span>Save ${dishName} to Today's Food Telemetry</span>
+        </button>
+      </div>
+    `;
+
+    container.style.display = 'block';
+    this.refreshIcons();
+  }
+
+  async logAnalyzedRecipeToFood(scope = 'main') {
+    const data = this.lastAnalyzedRecipe[scope];
+    if (!data) {
+      alert('No analyzed recipe to log. Please run analysis first.');
+      return;
+    }
+
+    const dishName = data.dish_name || 'Custom Recipe Dish';
+    const timeId = scope === 'quick' ? 'qRecipeMealTime' : 'recipeLabMealTime';
+    const mealTypeId = scope === 'quick' ? 'qRecipeMealType' : 'recipeLabMealType';
+
+    const timeEl = document.getElementById(timeId);
+    const mealTypeEl = document.getElementById(mealTypeId);
+
+    const loggedTime = timeEl && timeEl.value ? timeEl.value : new Date().toTimeString().substring(0, 5);
+    const mealType = mealTypeEl && mealTypeEl.value ? mealTypeEl.value : (data.meal_type || 'Lunch');
+
+    const micros = data.micros || {};
+    const microSummary = `Na: ${micros.sodium_mg || 0}mg, K: ${micros.potassium_mg || 0}mg, Ca: ${micros.calcium_mg || 0}mg, Fe: ${micros.iron_mg || 0}mg, Mg: ${micros.magnesium_mg || 0}mg, B12: ${micros.vitamin_b12_mcg || 0}mcg, D: ${micros.vitamin_d_iu || 0}IU`;
+    const notes = `[Recipe AI Lab & Packaging OCR] ${data.cooking_method_notes ? data.cooking_method_notes + '. ' : ''}${microSummary}`;
+
+    const mealPayload = {
+      meal_name: dishName,
+      meal_type: mealType,
+      logged_time: loggedTime,
+      calories: Math.round(data.calories || 0),
+      protein: Number((Number(data.protein) || 0).toFixed(1)),
+      carbs: Number((Number(data.carbs) || 0).toFixed(1)),
+      fat: Number((Number(data.fat) || 0).toFixed(1)),
+      fiber: Number((Number(data.fiber) || 0).toFixed(1)),
+      notes: notes,
+      image_url: (this.recipeLabelImages[scope] && this.recipeLabelImages[scope][0]) ? this.recipeLabelImages[scope][0] : '',
+      date: this.selectedDate || this.getTodayDateString()
+    };
+
+    try {
+      if (typeof FYN_SUPABASE !== 'undefined' && FYN_SUPABASE.handleApiRequest) {
+        await FYN_SUPABASE.handleApiRequest('/api/food', 'POST', mealPayload);
+      } else {
+        await fetch('/api/food', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mealPayload)
+        });
+      }
+
+      this.showToast(`Logged "${dishName}" (${mealPayload.calories} kcal) into food log!`);
+
+      await this.fetchFood();
+      await this.fetchDashboard();
+
+      if (scope === 'quick') {
+        this.closeQuickModal();
+      } else {
+        const recentBox = document.getElementById('foodLogList');
+        if (recentBox) {
+          recentBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+    } catch (err) {
+      console.error('Error logging recipe dish:', err);
+      alert('Could not save meal: ' + err.message);
+    }
+  }
+
+  resetRecipeLab(scope = 'main') {
+    if (this.isRecipeRecording[scope]) {
+      this.stopRecipeVoiceRecording(scope);
+    }
+
+    this.recipeLabelImages[scope] = [];
+    this.lastAnalyzedRecipe[scope] = null;
+
+    const inputId = scope === 'quick' ? 'qRecipeLabelsInput' : 'recipeLabelsInput';
+    const textareaId = scope === 'quick' ? 'qRecipeVoiceTranscript' : 'recipeVoiceTranscript';
+    const resultsContainerId = scope === 'quick' ? 'qRecipeAiResultsContainer' : 'recipeAiResultsContainer';
+    const bannerId = scope === 'quick' ? 'qRecipeAiBanner' : 'recipeAiBanner';
+
+    const input = document.getElementById(inputId);
+    const textarea = document.getElementById(textareaId);
+    const results = document.getElementById(resultsContainerId);
+    const banner = document.getElementById(bannerId);
+
+    if (input) input.value = '';
+    if (textarea) textarea.value = '';
+    if (results) {
+      results.innerHTML = '';
+      results.style.display = 'none';
+    }
+    if (banner) banner.style.display = 'none';
+
+    this.renderRecipeLabelsThumbnails(scope);
+  }
+
   showToast(message) {
     const toast = document.getElementById('toastNotice');
     const toastText = document.getElementById('toastNoticeText');
