@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=4.9.1-thumb-size-fix">
+  <link rel="stylesheet" href="css/styles.css?v=4.9.3-food-scan-category-fix">
 </head>
 <body>
 
@@ -2397,11 +2397,20 @@
 
           <!-- Preview & Extracted Fields Card -->
           <div id="universalResultCard" style="display: none; margin-top: 1rem; padding: 1rem; border: 1px solid var(--border-medium); border-radius: 8px; background: var(--bg-card);">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; flex-wrap: wrap; gap: 0.4rem;">
               <span id="universalCategoryBadge" style="font-size: 0.75rem; text-transform: uppercase; font-weight: 700; padding: 0.25rem 0.6rem; background: var(--text-primary); color: var(--bg-primary); border-radius: 4px;">
                 CATEGORY DETECTED
               </span>
               <span id="universalConfidenceNote" style="font-size: 0.72rem; color: var(--text-muted);">Vision Verified</span>
+            </div>
+
+            <!-- 1-Tap Category Correction Bar -->
+            <div id="universalCategorySwitcher" style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.85rem; padding: 0.45rem 0.6rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px;">
+              <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600; margin-right: 0.25rem;">Switch category:</span>
+              <button type="button" class="filter-chip universal-cat-btn" data-ucat="food" onclick="app.switchUniversalCategory('food')" style="padding: 0.2rem 0.55rem; font-size: 0.72rem;">Food</button>
+              <button type="button" class="filter-chip universal-cat-btn" data-ucat="fitness" onclick="app.switchUniversalCategory('fitness')" style="padding: 0.2rem 0.55rem; font-size: 0.72rem;">Fitness</button>
+              <button type="button" class="filter-chip universal-cat-btn" data-ucat="sleep" onclick="app.switchUniversalCategory('sleep')" style="padding: 0.2rem 0.55rem; font-size: 0.72rem;">Sleep</button>
+              <button type="button" class="filter-chip universal-cat-btn" data-ucat="weight" onclick="app.switchUniversalCategory('weight')" style="padding: 0.2rem 0.55rem; font-size: 0.72rem;">Scale / Weight</button>
             </div>
 
             <div id="universalFieldsContainer"></div>
@@ -3330,7 +3339,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=4.9.2-fix-token-method"></script>
-  <script src="js/app.js?v=4.9.2-fix-token-method"></script>
+  <script src="js/supabase-client.js?v=4.9.3-food-scan-category-fix"></script>
+  <script src="js/app.js?v=4.9.3-food-scan-category-fix"></script>
 </body>
 </html>

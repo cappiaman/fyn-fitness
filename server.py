@@ -434,17 +434,42 @@ def extract_from_ocr_text(ocr_text: str, category: str = "auto") -> dict:
     full_text = ' '.join(lines)
     text_lower = full_text.lower()
     
-    # 1. Automatic Category Detection
+    # 1. Automatic Category Detection (weighted word-boundary classifier)
     detected_cat = category
-    if detected_cat == 'auto' or not detected_cat:
-        if any(w in text_lower for w in ['sleep', 'total sleep', 'deep', 'rem', 'awake', 'sleep timeline']):
-            detected_cat = 'sleep'
-        elif any(w in text_lower for w in ['calories', 'steps', 'avg hr', 'bpm', 'distance', 'pace', 'garmin connect', 'run', 'walk', 'cycling', 'workout', 'training']):
-            detected_cat = 'fitness'
-        elif any(w in text_lower for w in ['weight', 'body fat', 'muscle mass', 'visceral', 'bmi', 'kg', 'lbs', 'healthifyme']):
-            detected_cat = 'weight'
-        else:
-            detected_cat = 'food'
+    if (detected_cat == 'auto' or not detected_cat) and text_lower:
+        def _score(patterns):
+            return sum(pts for rx, pts in patterns if re.search(rx, text_lower))
+
+        food_score = _score([
+            (r'\b(protein|carbs?|carbohydrates?|fats?|fiber|fibre|nutrition(?:al)?|serving|ingredients?)\b', 3),
+            (r'\b(breakfast|lunch|dinner|snack|meal|dish|recipe|kitchen|restaurant|menu)\b', 3),
+            (r'\b(paneer|roti|chapati|dal|rice|oats|whey|bread|sandwich|chicken|eggs?|omelet|curd|milk|cheese|mushroom|veggies?|salad|banana|peanut|sugar|sodium|cholesterol)\b', 3),
+            (r'\b(kcal|per\s*100\s*g|per\s*serv(?:e|ing)|net\s*(?:wt|weight))\b', 3),
+        ])
+        sleep_score_pts = _score([
+            (r'\b(total\s*sleep|deep\s*sleep|light\s*sleep|rem\s*sleep|sleep\s*score|sleep\s*timeline)\b', 5),
+            (r'\b(sleep|awake)\b', 3),
+            (r'\b(deep|rem|resting\s*hr)\b', 2),
+        ])
+        fitness_score = _score([
+            (r'\b(avg\s*hr|heart\s*rate|workout|training\s*effect|garmin\s*connect|vo2|cadence|aerobic|anaerobic)\b', 5),
+            (r'\b(bpm|steps|pace|distance|running|cycling|swimming|strength\s*training)\b', 3),
+            (r'\b(calories\s*burned|active\s*calories|garmin)\b', 3),
+        ]) + (2 if food_score == 0 and re.search(r'\bcalories\b', text_lower) else 0)
+
+        scale_text = re.sub(r'\b(?:net|serving|drained|gross)\s+weight\b', '', text_lower)
+        weight_score = sum(pts for rx, pts in [
+            (r'\b(body\s*fat|muscle\s*mass|visceral\s*fat|subcutaneous\s*fat|bone\s*mass|metabolic\s*age|body\s*composition|smart\s*scale|weighing\s*scale|skeletal\s*muscle)\b', 5),
+            (r'\b(bmi|bmr)\b', 4),
+            (r'\bweight\b', 3),
+        ] if re.search(rx, scale_text))
+        if food_score == 0 and re.search(r'\b(?:[3-9]\d|1\d\d|2[0-4]\d)(?:\.\d{1,2})?\s*(?:kg|kilos?|lbs?)\b', scale_text):
+            weight_score += 3
+
+        best_cat, best_score = max([('sleep', sleep_score_pts), ('fitness', fitness_score), ('weight', weight_score)], key=lambda x: x[1])
+        detected_cat = best_cat if (best_score >= 4 and best_score > food_score) else 'food'
+    elif detected_cat == 'auto' or not detected_cat:
+        detected_cat = 'food'
             
     res = {'category': detected_cat, '_source': 'native-vision-ocr', 'raw_ocr_lines': lines[:12]}
     
@@ -637,32 +662,38 @@ def analyze_with_gemini(image_path: str = "", image_base64: str = "", mime_type:
                     b64_content = base64.b64encode(f.read()).decode('utf-8')
                     
             prompts = {
-                "auto": "Examine this health image (Garmin sleep, Garmin workout, food/meal plate, or weighing scale). Identify whether category is 'sleep', 'fitness', 'food', or 'weight'. Extract all metrics into a clean JSON object with category.",
+                "auto": "Examine this health image (food/meal plate/packaging, Garmin sleep, Garmin workout, or weighing scale). Identify category ('food', 'sleep', 'fitness', or 'weight'). CRITICAL: Any meal, food, beverage, food label, or food tracker app MUST be 'food' (never 'weight' even if net weight/kg/g appears). Respond ONLY in JSON with category and metrics.",
                 "food": "Analyze this food picture. Identify dish name, meal type, calories (int), protein (float), carbs (float), fat (float), fiber (float). Respond ONLY in JSON.",
                 "fitness": "Analyze this workout screenshot. Extract activity_type, duration_min, calories_burned, avg_hr, distance_km, steps. Respond ONLY in JSON.",
                 "sleep": "Analyze this sleep screenshot. Extract total_hours, sleep_score, deep_hours, rem_hours, light_hours, awake_min, resting_hr. Respond ONLY in JSON.",
                 "weight": "Analyze this scale screenshot. Extract weight_kg, body_fat_pct, muscle_mass_kg, bmi, visceral_fat. Respond ONLY in JSON."
             }
             prompt = prompts.get(category, prompts["auto"])
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={key}"
-            payload = {
-                "contents": [{
-                    "parts": [
-                        {"text": prompt},
-                        {"inlineData": {"mimeType": mime_type or "image/jpeg", "data": b64_content}}
-                    ]
-                }],
-                "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
-            }
-            req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=15) as response:
-                res_body = response.read().decode('utf-8')
-                res_json = json.loads(res_body)
-                raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
-                clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
-                data = json.loads(clean_text)
-                data['_source'] = 'gemini-1.5-flash'
-                return data
+            for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                    payload = {
+                        "contents": [{
+                            "parts": [
+                                {"text": prompt},
+                                {"inlineData": {"mimeType": mime_type or "image/jpeg", "data": b64_content}}
+                            ]
+                        }],
+                        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
+                    }
+                    req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers={"Content-Type": "application/json"}, method="POST")
+                    with urllib.request.urlopen(req, timeout=15) as response:
+                        res_body = response.read().decode('utf-8')
+                        res_json = json.loads(res_body)
+                        raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
+                        clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
+                        data = json.loads(clean_text)
+                        if category and category != "auto":
+                            data['category'] = category
+                        data['_source'] = model_name
+                        return data
+                except Exception:
+                    continue
         except Exception as e:
             print(f"[Gemini Cloud Vision Warning]: {e}. Proceeding with native Vision OCR.")
 

@@ -1978,15 +1978,19 @@ async function runClientVisionAnalysis(rawImage, category = 'auto', activeUser =
       ''
     ).trim();
 
-  // Step 1: If Google Gemini API Key is provided, call Gemini 1.5/2.0 Flash Vision directly!
+  // Step 1: If Google Gemini API Key is provided, call Gemini Vision directly!
   if (geminiKey && rawImage) {
     try {
       const cleanB64 = rawImage.replace(/^data:[^;]+;base64,/, '');
       const mimeMatch = rawImage.match(/^data:([^;]+);base64/);
       const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
 
-      const prompt = `You are the FYN Health AI Vision Engine. Analyze this health/fitness image (which can be a plate of food, Garmin sleep graph, Garmin or Apple workout stats, or a smart weighing scale).
-Identify the category ('food', 'sleep', 'fitness', or 'weight') and extract all metrics.
+      const catConstraint = (category && category !== 'auto')
+        ? `The user specified category MUST be "${category}". Set "category": "${category}" and extract ${category} metrics accurately.`
+        : `Identify the category ('food', 'sleep', 'fitness', or 'weight'). CRITICAL RULE: Any photo of a meal, plate of food, snack, drink, food packaging/nutrition label, or food tracker app screenshot MUST be classified as "food" (NEVER classify food or food packaging as "weight" even if net weight, g, or kg appears on a label). Only classify as "weight" if it is clearly a body weighing scale or body-composition report (BMI, body fat %, muscle mass).`;
+
+      const prompt = `You are the FYN Health AI Vision Engine. Analyze this health/fitness image.
+${catConstraint}
 Respond ONLY with a valid JSON object matching this schema:
 {
   "category": "food" | "sleep" | "fitness" | "weight",
@@ -2040,38 +2044,41 @@ Respond ONLY with a valid JSON object matching this schema:
   "notes": "Extracted via Gemini Flash Vision"
 }`;
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: prompt },
-              { inlineData: { mimeType: mimeType, data: cleanB64 } }
-            ]
-          }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json"
-          }
-        })
-      });
+      const visionModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+      for (const modelName of visionModels) {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType: mimeType, data: cleanB64 } }
+              ]
+            }],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: "application/json"
+            }
+          })
+        });
 
-      if (res.ok) {
-        const jsonRes = await res.json();
-        const candText = jsonRes?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (candText) {
-          const cleanText = candText.replace(/```json/g, '').replace(/```/g, '').trim();
-          const parsed = JSON.parse(cleanText);
-          const detCat = parsed.category || (category !== 'auto' ? category : 'food');
-          parsed.category = detCat;
-          parsed._source = 'gemini-1.5-flash';
-          return {
-            success: true,
-            category: detCat,
-            detected_category: detCat,
-            data: parsed
-          };
+        if (res.ok) {
+          const jsonRes = await res.json();
+          const candText = jsonRes?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (candText) {
+            const cleanText = candText.replace(/```json/g, '').replace(/```/g, '').trim();
+            const parsed = JSON.parse(cleanText);
+            const detCat = (category && category !== 'auto') ? category : (parsed.category || 'food');
+            parsed.category = detCat;
+            parsed._source = modelName;
+            return {
+              success: true,
+              category: detCat,
+              detected_category: detCat,
+              data: parsed
+            };
+          }
         }
       }
     } catch (gErr) {
@@ -2108,12 +2115,55 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
   let detectedCat = requestedCategory !== 'auto' ? requestedCategory : 'food';
 
   if (requestedCategory === 'auto' && text) {
-    if (text.includes('sleep') || text.includes('deep') || text.includes('rem') || text.includes('awake') || text.includes('light sleep') || text.includes('score')) {
-      detectedCat = 'sleep';
-    } else if (text.includes('bpm') || text.includes('avg hr') || text.includes('heart rate') || text.includes('calories') || text.includes('steps') || text.includes('pace') || text.includes('garmin') || text.includes('workout') || text.includes('running')) {
-      detectedCat = 'fitness';
-    } else if (text.includes('weight') || text.includes('body fat') || text.includes('muscle mass') || text.includes('visceral') || text.includes('bmi') || text.includes('kg') || text.includes('lbs')) {
-      detectedCat = 'weight';
+    const scoreMatches = (patterns) => patterns.reduce((acc, [rx, pts]) => acc + (rx.test(text) ? pts : 0), 0);
+
+    const foodScore = scoreMatches([
+      [/\b(protein|carbs?|carbohydrates?|fats?|fiber|fibre|nutrition(?:al)?|serving|ingredients?)\b/, 3],
+      [/\b(breakfast|lunch|dinner|snack|meal|dish|recipe|kitchen|restaurant|menu)\b/, 3],
+      [/\b(paneer|roti|chapati|dal|rice|oats|whey|bread|sandwich|chicken|eggs?|omelet|curd|milk|cheese|mushroom|veggies?|salad|banana|peanut|sugar|sodium|cholesterol)\b/, 3],
+      [/\b(kcal|per\s*100\s*g|per\s*serv(?:e|ing)|net\s*(?:wt|weight))\b/, 3]
+    ]);
+
+    const sleepScore = scoreMatches([
+      [/\b(total\s*sleep|deep\s*sleep|light\s*sleep|rem\s*sleep|sleep\s*score|sleep\s*timeline)\b/, 5],
+      [/\b(sleep|awake)\b/, 3],
+      [/\b(deep|rem|resting\s*hr)\b/, 2]
+    ]);
+
+    const fitnessScore = scoreMatches([
+      [/\b(avg\s*hr|heart\s*rate|workout|training\s*effect|garmin\s*connect|vo2|cadence|aerobic|anaerobic)\b/, 5],
+      [/\b(bpm|steps|pace|distance|running|cycling|swimming|strength\s*training)\b/, 3],
+      [/\b(calories\s*burned|active\s*calories|garmin)\b/, 3]
+    ]) + (foodScore === 0 && /\bcalories\b/.test(text) ? 2 : 0);
+
+    // Strip "net weight" / "serving weight" before checking scale weight
+    const scaleText = text.replace(/\b(?:net|serving|drained|gross)\s+weight\b/g, '');
+    let weightScore = 0;
+    const scalePatterns = [
+      [/\b(body\s*fat|muscle\s*mass|visceral\s*fat|subcutaneous\s*fat|bone\s*mass|metabolic\s*age|body\s*composition|smart\s*scale|weighing\s*scale|skeletal\s*muscle)\b/, 5],
+      [/\b(bmi|bmr)\b/, 4],
+      [/\bweight\b/, 3]
+    ];
+    for (const [rx, pts] of scalePatterns) {
+      if (rx.test(scaleText)) weightScore += pts;
+    }
+    // Only treat standalone kg/lbs as weighing scale if food keywords aren't dominating
+    // AND it appears as a human body-weight number (35..250 kg) or scale readout
+    if (foodScore === 0) {
+      if (/\b(?:[3-9]\d|1\d\d|2[0-4]\d)(?:\.\d{1,2})?\s*(?:kg|kilos?|lbs?)\b/.test(scaleText)) {
+        weightScore += 3;
+      }
+    }
+
+    const bestNonFood = [
+      { cat: 'sleep', score: sleepScore },
+      { cat: 'fitness', score: fitnessScore },
+      { cat: 'weight', score: weightScore }
+    ].sort((a, b) => b.score - a.score)[0];
+
+    // Require clear evidence (>= 4 pts and beating foodScore) to classify away from 'food'
+    if (bestNonFood.score >= 4 && bestNonFood.score > foodScore) {
+      detectedCat = bestNonFood.cat;
     } else {
       detectedCat = 'food';
     }
@@ -2381,7 +2431,13 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
       }
     ];
 
-    if (text.includes('paneer')) {
+    if (text.includes('mushroom') || text.includes('sandwich') || text.includes('bread')) {
+      dishName = text.includes('mushroom') ? 'Grilled Mushroom & Paneer Protein Sandwich' : 'High-Protein Sandwich Meal';
+      items = [
+        { id: "item_1", name: "Protein Bread (2 Slices)", weight_g: 80, unit: "g", quantity: 2, calories: 190, protein: 16.0, carbs: 18.0, fat: 4.0, fiber: 6.0, cal_per_g: 2.375, p_per_g: 0.20, c_per_g: 0.225, f_per_g: 0.05, fib_per_g: 0.075 },
+        { id: "item_2", name: "Paneer & Sautéed Mushrooms", weight_g: 140, unit: "g", quantity: 1, calories: 220, protein: 16.0, carbs: 6.0, fat: 14.0, fiber: 2.0, cal_per_g: 1.57, p_per_g: 0.114, c_per_g: 0.043, f_per_g: 0.10, fib_per_g: 0.014 }
+      ];
+    } else if (text.includes('paneer')) {
       dishName = 'Paneer Bhurji & Multigrain Roti';
       items = [
         { id: "item_1", name: "Paneer Bhurji", weight_g: 150, unit: "g", quantity: 1, calories: 260, protein: 18.0, carbs: 6.0, fat: 19.0, fiber: 1.5, cal_per_g: 1.73, p_per_g: 0.12, c_per_g: 0.04, f_per_g: 0.127, fib_per_g: 0.01 },
@@ -2394,6 +2450,35 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
         { id: "item_1", name: "Whole Eggs (Boiled/Fried)", weight_g: 150, unit: "piece", quantity: 3, calories: 215, protein: 18.6, carbs: 1.2, fat: 15.0, fiber: 0.0, cal_per_g: 1.43, p_per_g: 0.124, c_per_g: 0.008, f_per_g: 0.10, fib_per_g: 0.0 },
         { id: "item_2", name: "Toasted Bread / Sweet Potato", weight_g: 80, unit: "g", quantity: 1, calories: 180, protein: 4.0, carbs: 36.0, fat: 1.0, fiber: 3.5, cal_per_g: 2.25, p_per_g: 0.05, c_per_g: 0.45, f_per_g: 0.012, fib_per_g: 0.044 }
       ];
+    } else if (text.includes('oats') || text.includes('whey')) {
+      dishName = 'High-Protein Oats & Whey Bowl';
+      mealType = 'Breakfast';
+      items = [
+        { id: "item_1", name: "Rolled Oats", weight_g: 60, unit: "g", quantity: 1, calories: 225, protein: 7.5, carbs: 40.5, fat: 4.5, fiber: 6.0, cal_per_g: 3.75, p_per_g: 0.125, c_per_g: 0.675, f_per_g: 0.075, fib_per_g: 0.10 },
+        { id: "item_2", name: "Whey Protein Isolate", weight_g: 32, unit: "g", quantity: 1, calories: 120, protein: 24.0, carbs: 2.0, fat: 1.5, fiber: 0.0, cal_per_g: 3.75, p_per_g: 0.75, c_per_g: 0.0625, f_per_g: 0.047, fib_per_g: 0.0 }
+      ];
+    } else if (text.includes('chicken')) {
+      dishName = 'Grilled Chicken & Rice Bowl';
+      items = [
+        { id: "item_1", name: "Grilled Chicken Breast", weight_g: 180, unit: "g", quantity: 1, calories: 295, protein: 55.0, carbs: 0.0, fat: 6.5, fiber: 0.0, cal_per_g: 1.64, p_per_g: 0.305, c_per_g: 0.0, f_per_g: 0.036, fib_per_g: 0.0 },
+        { id: "item_2", name: "Steamed Basmati Rice", weight_g: 150, unit: "g", quantity: 1, calories: 195, protein: 4.0, carbs: 42.0, fat: 0.5, fiber: 0.6, cal_per_g: 1.30, p_per_g: 0.027, c_per_g: 0.28, f_per_g: 0.003, fib_per_g: 0.004 }
+      ];
+    } else {
+      // Check if an explicit nutrition label (kcal/protein/carbs/fat) was scanned
+      const lblCal = text.match(/(?:energy|calories?)[:\s]*(\d{2,4})\s*(?:kcal|cal)?/i);
+      const lblPro = text.match(/protein[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?/i);
+      const lblCarb = text.match(/carb(?:ohydrate)?s?[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?/i);
+      const lblFat = text.match(/(?:total\s*)?fat[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?/i);
+      if (lblCal || lblPro) {
+        const cVal = lblCal ? parseInt(lblCal[1], 10) : 250;
+        const pVal = lblPro ? parseFloat(lblPro[1]) : 12.0;
+        const cbVal = lblCarb ? parseFloat(lblCarb[1]) : 28.0;
+        const fVal = lblFat ? parseFloat(lblFat[1]) : 8.0;
+        dishName = 'Scanned Food / Nutrition Label';
+        items = [
+          { id: "item_1", name: "Packaged Food / Nutrition Label Serving", weight_g: 100, unit: "g", quantity: 1, calories: cVal, protein: pVal, carbs: cbVal, fat: fVal, fiber: 3.0, cal_per_g: +(cVal / 100).toFixed(3), p_per_g: +(pVal / 100).toFixed(3), c_per_g: +(cbVal / 100).toFixed(3), f_per_g: +(fVal / 100).toFixed(3), fib_per_g: 0.03 }
+        ];
+      }
     }
 
     const totCal = items.reduce((sum, it) => sum + (it.calories || 0), 0);

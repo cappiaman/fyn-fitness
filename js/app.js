@@ -3187,12 +3187,13 @@ class FYNApp {
         };
       }
 
-      const cat = analyzeRes.detected_category || analyzeRes.category || 'sleep';
+      const cat = analyzeRes.detected_category || analyzeRes.category || 'food';
       const data = analyzeRes.data;
       this.currentUniversalScan = {
         category: cat,
         data: data,
-        imageUrl: imageUrl
+        imageUrl: imageUrl,
+        rawImage: b64
       };
 
       this.renderUniversalScanResult(cat, data);
@@ -3222,12 +3223,80 @@ class FYNApp {
       this.currentUniversalScan = {
         category: fallbackCat,
         data: fallbackData,
-        imageUrl: ''
+        imageUrl: '',
+        rawImage: ''
       };
       this.renderUniversalScanResult(fallbackCat, fallbackData);
       this.showToast('Photo uploaded. Review and adjust macros below.');
     } finally {
       if (scanningState) scanningState.style.display = 'none';
+    }
+  }
+
+  async switchUniversalCategory(newCat) {
+    if (!this.currentUniversalScan) return;
+    if (this.currentUniversalScan.category === newCat) return;
+
+    const scanningState = document.getElementById('universalScanningState');
+    const resultCard = document.getElementById('universalResultCard');
+    if (scanningState) scanningState.style.display = 'block';
+    if (resultCard) resultCard.style.opacity = '0.5';
+
+    try {
+      const rawImage = this.currentUniversalScan.rawImage || '';
+      const imageUrl = this.currentUniversalScan.imageUrl || '';
+      let analyzeRes = null;
+
+      if (rawImage) {
+        try {
+          analyzeRes = await this.apiFetch('/api/ai/analyze', {
+            method: 'POST',
+            body: { image: rawImage, image_url: imageUrl, category: newCat }
+          });
+        } catch (err) {
+          if (window.FYN_SUPABASE && typeof window.FYN_SUPABASE.handleApiRequest === 'function') {
+            analyzeRes = await window.FYN_SUPABASE.handleApiRequest('/api/ai/analyze', {
+              method: 'POST',
+              body: { image: rawImage, category: newCat }
+            }, this.token);
+          }
+        }
+      }
+
+      const fallbackMap = {
+        food: {
+          category: 'food',
+          dish_name: 'Scanned Meal',
+          meal_type: 'Lunch',
+          calories: 480,
+          protein: 32.0,
+          carbs: 46.0,
+          fat: 14.0,
+          fiber: 6.0,
+          quality_score: 8,
+          portion_multiplier: 1,
+          items: [
+            { id: 'item_1', name: 'Main Protein / Dish', weight_g: 150, unit: 'g', quantity: 1, calories: 250, protein: 24.0, carbs: 8.0, fat: 12.0, fiber: 1.5, cal_per_g: 1.67, p_per_g: 0.16, c_per_g: 0.053, f_per_g: 0.08, fib_per_g: 0.01 },
+            { id: 'item_2', name: 'Bread / Rice / Side', weight_g: 100, unit: 'g', quantity: 1, calories: 230, protein: 8.0, carbs: 38.0, fat: 2.0, fiber: 4.5, cal_per_g: 2.30, p_per_g: 0.08, c_per_g: 0.38, f_per_g: 0.02, fib_per_g: 0.045 }
+          ],
+          notes: 'Manual category switch to Food'
+        },
+        fitness: { category: 'fitness', activity_type: 'Workout / Training', calories_burned: 450, duration_min: 45, avg_hr: 142, steps: 6500 },
+        sleep: { category: 'sleep', total_hours: 8.0, sleep_score: 85, deep_hours: 1.5, rem_hours: 2.0, light_hours: 4.5, awake_min: 10 },
+        weight: { category: 'weight', weight_kg: (this.currentUser && this.currentUser.weight_kg) || 74.5, body_fat_pct: 18.0, muscle_mass_kg: 58.0, bmi: 23.5 }
+      };
+
+      const data = (analyzeRes && analyzeRes.data) ? analyzeRes.data : fallbackMap[newCat];
+      this.currentUniversalScan.category = newCat;
+      this.currentUniversalScan.data = data;
+
+      this.renderUniversalScanResult(newCat, data);
+      this.showToast(`Switched scanner category to ${newCat.toUpperCase()}.`);
+    } catch (e) {
+      console.warn('Category switch fallback:', e);
+    } finally {
+      if (scanningState) scanningState.style.display = 'none';
+      if (resultCard) resultCard.style.opacity = '1';
     }
   }
 
@@ -3239,6 +3308,14 @@ class FYNApp {
 
     if (!card || !container) return;
     card.style.display = 'block';
+
+    document.querySelectorAll('.universal-cat-btn').forEach(btn => {
+      if (btn.getAttribute('data-ucat') === cat) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    });
 
     const catLabels = {
       sleep: 'Garmin Sleep Architecture Detected',
