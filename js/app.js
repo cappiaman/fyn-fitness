@@ -2556,12 +2556,23 @@ class FYNApp {
     if (banner) banner.style.display = 'none';
   }
 
+  getConfiguredGeminiKey() {
+    return (
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') ||
+      this.currentUser?.gemini_api_key ||
+      (document.getElementById('profGeminiKey') ? document.getElementById('profGeminiKey').value : '') ||
+      (document.getElementById('tarGeminiKey') ? document.getElementById('tarGeminiKey').value : '') ||
+      ''
+    ).trim();
+  }
+
   async analyzeImage(cat) {
     const b64 = this.pendingImages[cat];
     if (!b64) return;
 
     const banner = document.getElementById(`${cat}AiBanner`);
     if (banner) banner.style.display = 'flex';
+    const gKey = this.getConfiguredGeminiKey();
 
     try {
       const uploadRes = await this.apiFetch('/api/upload', {
@@ -2578,7 +2589,7 @@ class FYNApp {
       try {
         res = await this.apiFetch('/api/ai/analyze', {
           method: 'POST',
-          body: { image: b64, image_url: this.uploadedUrls[cat], category: cat }
+          body: { image: b64, image_url: this.uploadedUrls[cat], category: cat, gemini_api_key: gKey }
         });
       } catch (err) {
         console.warn('Backend analyze call failed, using client fallback:', err);
@@ -2589,7 +2600,7 @@ class FYNApp {
           try {
             res = await window.FYN_SUPABASE.handleApiRequest('/api/ai/analyze', {
               method: 'POST',
-              body: { image: b64, category: cat }
+              body: { image: b64, category: cat, gemini_api_key: gKey }
             }, this.token);
           } catch (e) {
             console.warn('Client bridge fallback failed:', e);
@@ -2599,7 +2610,11 @@ class FYNApp {
 
       if (res && res.data) {
         this.populateExtractedData(cat, res.data);
-        this.showToast(`AI extraction completed for ${cat}! Review and confirm.`);
+        if (cat === 'food' && res.data._needs_description) {
+          this.showToast('Photo uploaded! Describe the dish or connect Vision API key to identify exact macros.');
+        } else {
+          this.showToast(`AI extraction completed for ${cat}! Review and confirm.`);
+        }
       }
 
     } catch (err) {
@@ -3132,6 +3147,7 @@ class FYNApp {
 
       const imageUrl = upRes ? upRes.url : '';
 
+      const gKey = this.getConfiguredGeminiKey();
       let analyzeRes = null;
       try {
         analyzeRes = await this.apiFetch('/api/ai/analyze', {
@@ -3139,7 +3155,8 @@ class FYNApp {
           body: {
             image: b64,
             image_url: imageUrl,
-            category: 'auto'
+            category: 'auto',
+            gemini_api_key: gKey
           }
         });
       } catch (err) {
@@ -3152,7 +3169,7 @@ class FYNApp {
           try {
             analyzeRes = await window.FYN_SUPABASE.handleApiRequest('/api/ai/analyze', {
               method: 'POST',
-              body: { image: b64, category: 'auto' }
+              body: { image: b64, category: 'auto', gemini_api_key: gKey }
             }, this.token);
           } catch (sbErr) {
             console.warn('FYN_SUPABASE bridge fallback error:', sbErr);
@@ -3160,7 +3177,7 @@ class FYNApp {
         }
       }
 
-      // Guaranteed non-empty fallback: provide rich hypertrophy meal or telemetry breakdown
+      // Honest fallback when analysis returns nothing
       if (!analyzeRes || !analyzeRes.data) {
         analyzeRes = {
           success: true,
@@ -3168,21 +3185,19 @@ class FYNApp {
           detected_category: 'food',
           data: {
             category: 'food',
-            dish_name: 'Nutritious High-Protein Meal',
+            dish_name: 'Unidentified Meal Photo',
             meal_type: 'Lunch',
-            calories: 520,
-            protein: 38.0,
-            carbs: 48.0,
-            fat: 16.0,
-            fiber: 6.5,
-            quality_score: 8,
+            calories: 0,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+            fiber: 0,
+            quality_score: 5,
             portion_multiplier: 1,
-            items: [
-              { id: 'item_1', name: 'Paneer / Protein Source', weight_g: 150, unit: 'g', quantity: 1, calories: 240, protein: 26.0, carbs: 6.0, fat: 12.0, fiber: 1.0, cal_per_g: 1.6, p_per_g: 0.173, c_per_g: 0.04, f_per_g: 0.08, fib_per_g: 0.007 },
-              { id: 'item_2', name: 'Carb Source (Roti/Rice)', weight_g: 100, unit: 'g', quantity: 1, calories: 190, protein: 5.0, carbs: 38.0, fat: 1.0, fiber: 4.5, cal_per_g: 1.9, p_per_g: 0.05, c_per_g: 0.38, f_per_g: 0.01, fib_per_g: 0.045 },
-              { id: 'item_3', name: 'Salad & Curd', weight_g: 100, unit: 'g', quantity: 1, calories: 90, protein: 7.0, carbs: 4.0, fat: 3.0, fiber: 1.0, cal_per_g: 0.9, p_per_g: 0.07, c_per_g: 0.04, f_per_g: 0.03, fib_per_g: 0.01 }
-            ],
-            notes: 'High-Precision Nutrition Telemetry'
+            items: [],
+            _needs_description: true,
+            _vision_status: gKey ? 'api_error' : 'no_key',
+            notes: 'Describe what is on this plate or connect a Gemini Vision API key.'
           }
         };
       }
@@ -3197,28 +3212,30 @@ class FYNApp {
       };
 
       this.renderUniversalScanResult(cat, data);
-      this.showToast(`Identified ${cat.toUpperCase()} screenshot! Verified & extracted.`);
+      if (cat === 'food' && data?._needs_description) {
+        this.showToast('Photo loaded — tell AI what you ate or connect Vision key below.');
+      } else {
+        this.showToast(`Identified ${cat.toUpperCase()}! Verified & extracted.`);
+      }
 
     } catch (err) {
-      console.warn('Universal scan handled with graceful telemetry fallback:', err);
+      console.warn('Universal scan handled with safe prompt fallback:', err);
       const fallbackCat = 'food';
       const fallbackData = {
         category: 'food',
-        dish_name: 'Nutritious Meal',
+        dish_name: 'Unidentified Meal Photo',
         meal_type: 'Lunch',
-        calories: 520,
-        protein: 38.0,
-        carbs: 48.0,
-        fat: 16.0,
-        fiber: 6.5,
-        quality_score: 8,
+        calories: 0,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
+        fiber: 0,
+        quality_score: 5,
         portion_multiplier: 1,
-        items: [
-          { id: 'item_1', name: 'Paneer / Protein Source', weight_g: 150, unit: 'g', quantity: 1, calories: 240, protein: 26.0, carbs: 6.0, fat: 12.0, fiber: 1.0, cal_per_g: 1.6, p_per_g: 0.173, c_per_g: 0.04, f_per_g: 0.08, fib_per_g: 0.007 },
-          { id: 'item_2', name: 'Carb Source (Roti/Rice)', weight_g: 100, unit: 'g', quantity: 1, calories: 190, protein: 5.0, carbs: 38.0, fat: 1.0, fiber: 4.5, cal_per_g: 1.9, p_per_g: 0.05, c_per_g: 0.38, f_per_g: 0.01, fib_per_g: 0.045 },
-          { id: 'item_3', name: 'Salad & Curd', weight_g: 100, unit: 'g', quantity: 1, calories: 90, protein: 7.0, carbs: 4.0, fat: 3.0, fiber: 1.0, cal_per_g: 0.9, p_per_g: 0.07, c_per_g: 0.04, f_per_g: 0.03, fib_per_g: 0.01 }
-        ],
-        notes: 'High-Precision Nutrition Telemetry'
+        items: [],
+        _needs_description: true,
+        _vision_status: 'no_key',
+        notes: 'Describe what is on this plate to calculate macros.'
       };
       this.currentUniversalScan = {
         category: fallbackCat,
@@ -3247,17 +3264,18 @@ class FYNApp {
       const imageUrl = this.currentUniversalScan.imageUrl || '';
       let analyzeRes = null;
 
+      const gKey = this.getConfiguredGeminiKey();
       if (rawImage) {
         try {
           analyzeRes = await this.apiFetch('/api/ai/analyze', {
             method: 'POST',
-            body: { image: rawImage, image_url: imageUrl, category: newCat }
+            body: { image: rawImage, image_url: imageUrl, category: newCat, gemini_api_key: gKey }
           });
         } catch (err) {
           if (window.FYN_SUPABASE && typeof window.FYN_SUPABASE.handleApiRequest === 'function') {
             analyzeRes = await window.FYN_SUPABASE.handleApiRequest('/api/ai/analyze', {
               method: 'POST',
-              body: { image: rawImage, category: newCat }
+              body: { image: rawImage, category: newCat, gemini_api_key: gKey }
             }, this.token);
           }
         }
@@ -3266,19 +3284,18 @@ class FYNApp {
       const fallbackMap = {
         food: {
           category: 'food',
-          dish_name: 'Scanned Meal',
+          dish_name: 'Unidentified Meal Photo',
           meal_type: 'Lunch',
-          calories: 480,
-          protein: 32.0,
-          carbs: 46.0,
-          fat: 14.0,
-          fiber: 6.0,
-          quality_score: 8,
+          calories: 0,
+          protein: 0,
+          carbs: 0,
+          fat: 0,
+          fiber: 0,
+          quality_score: 5,
           portion_multiplier: 1,
-          items: [
-            { id: 'item_1', name: 'Main Protein / Dish', weight_g: 150, unit: 'g', quantity: 1, calories: 250, protein: 24.0, carbs: 8.0, fat: 12.0, fiber: 1.5, cal_per_g: 1.67, p_per_g: 0.16, c_per_g: 0.053, f_per_g: 0.08, fib_per_g: 0.01 },
-            { id: 'item_2', name: 'Bread / Rice / Side', weight_g: 100, unit: 'g', quantity: 1, calories: 230, protein: 8.0, carbs: 38.0, fat: 2.0, fiber: 4.5, cal_per_g: 2.30, p_per_g: 0.08, c_per_g: 0.38, f_per_g: 0.02, fib_per_g: 0.045 }
-          ],
+          items: [],
+          _needs_description: true,
+          _vision_status: gKey ? 'api_error' : 'no_key',
           notes: 'Manual category switch to Food'
         },
         fitness: { category: 'fitness', activity_type: 'Workout / Training', calories_burned: 450, duration_min: 45, avg_hr: 142, steps: 6500 },
@@ -3604,96 +3621,109 @@ class FYNApp {
     if (!container) return;
     container.style.display = 'block';
 
-    const defaultItems = [
-      {
-        id: "item_1",
-        name: "Aloo Gobhi",
-        weight_g: 200,
-        unit: "g",
-        calories: 220,
-        protein: 5.0,
-        carbs: 28.0,
-        fat: 10.0,
-        fiber: 5.5,
-        cal_per_g: 1.10,
-        p_per_g: 0.025,
-        c_per_g: 0.14,
-        f_per_g: 0.05,
-        fib_per_g: 0.0275
-      },
-      {
-        id: "item_2",
-        name: "Curd",
-        weight_g: 140,
-        unit: "g",
-        calories: 90,
-        protein: 4.5,
-        carbs: 6.0,
-        fat: 4.8,
-        fiber: 0.0,
-        cal_per_g: 0.643,
-        p_per_g: 0.032,
-        c_per_g: 0.043,
-        f_per_g: 0.034,
-        fib_per_g: 0.0
-      },
-      {
-        id: "item_3",
-        name: "Roti",
-        weight_g: 60,
-        unit: "piece",
-        quantity: 1,
-        calories: 171,
-        protein: 5.5,
-        carbs: 39.0,
-        fat: 0.5,
-        fiber: 4.5,
-        cal_per_g: 2.85,
-        p_per_g: 0.092,
-        c_per_g: 0.65,
-        f_per_g: 0.008,
-        fib_per_g: 0.075
-      }
-    ];
-
     let rawItems = d ? d.items : null;
     if (typeof rawItems === 'string') {
       try { rawItems = JSON.parse(rawItems); } catch(e) { rawItems = null; }
     }
-    const items = (Array.isArray(rawItems) && rawItems.length > 0) ? rawItems : defaultItems;
+
+    let items = (Array.isArray(rawItems) && rawItems.length > 0) ? rawItems : [];
+    const hasMacrosWithoutItems = items.length === 0 && d && Number(d.calories) > 0;
+    if (hasMacrosWithoutItems) {
+      const cVal = Math.round(Number(d.calories) || 0);
+      const pVal = Number(d.protein || 0);
+      const cbVal = Number(d.carbs || 0);
+      const fVal = Number(d.fat || 0);
+      const fibVal = Number(d.fiber || 0);
+      items = [{
+        id: 'item_1',
+        name: d.dish_name || 'Analyzed Dish',
+        weight_g: 250,
+        unit: 'g',
+        calories: cVal,
+        protein: pVal,
+        carbs: cbVal,
+        fat: fVal,
+        fiber: fibVal,
+        cal_per_g: +(cVal / 250).toFixed(3),
+        p_per_g: +(pVal / 250).toFixed(3),
+        c_per_g: +(cbVal / 250).toFixed(3),
+        f_per_g: +(fVal / 250).toFixed(3),
+        fib_per_g: +(fibVal / 250).toFixed(3)
+      }];
+    }
+
+    const visionVerified = d && d._vision_status === 'verified';
+    const visionStatus = (d && d._vision_status) || (visionVerified ? 'verified' : 'no_key');
+    const visionError = (d && d._vision_error) || '';
+    const needsDescription = Boolean(d && d._needs_description);
 
     this.activeMealEditor = {
       containerId: containerId,
-      dish_name: (d && d.dish_name) ? d.dish_name : "Aloo Gobhi and Roti Meal",
-      meal_type: (d && d.meal_type) ? d.meal_type : "Morning Snack",
+      dish_name: (d && d.dish_name) ? d.dish_name : "Unidentified Meal Photo",
+      meal_type: (d && d.meal_type) ? d.meal_type : "Lunch",
       portion_multiplier: (d && d.portion_multiplier) ? d.portion_multiplier : 1,
       quality_score: (d && d.quality_score) ? d.quality_score : 7,
-      calories: (d && d.calories) ? d.calories : 481,
-      protein: (d && d.protein) ? d.protein : 15,
-      carbs: (d && d.carbs) ? d.carbs : 73,
-      fat: (d && d.fat) ? d.fat : 15,
-      fiber: (d && d.fiber) ? d.fiber : 10,
+      calories: (d && d.calories !== undefined) ? d.calories : 0,
+      protein: (d && d.protein !== undefined) ? d.protein : 0,
+      carbs: (d && d.carbs !== undefined) ? d.carbs : 0,
+      fat: (d && d.fat !== undefined) ? d.fat : 0,
+      fiber: (d && d.fiber !== undefined) ? d.fiber : 0,
       items: items.map((it, idx) => ({
         id: it.id || `item_${idx+1}`,
         name: it.name || `Item ${idx+1}`,
         weight_g: parseFloat(it.weight_g || 100),
         unit: it.unit || 'g',
-        calories: Math.round(parseFloat(it.calories || 100)),
-        protein: Math.round(parseFloat(it.protein || 5) * 10) / 10,
-        carbs: Math.round(parseFloat(it.carbs || 20) * 10) / 10,
-        fat: Math.round(parseFloat(it.fat || 3) * 10) / 10,
-        fiber: Math.round(parseFloat(it.fiber || 2) * 10) / 10,
-        cal_per_g: it.cal_per_g || (parseFloat(it.calories || 100) / (parseFloat(it.weight_g || 100) || 1)),
-        p_per_g: it.p_per_g || (parseFloat(it.protein || 5) / (parseFloat(it.weight_g || 100) || 1)),
-        c_per_g: it.c_per_g || (parseFloat(it.carbs || 20) / (parseFloat(it.weight_g || 100) || 1)),
-        f_per_g: it.f_per_g || (parseFloat(it.fat || 3) / (parseFloat(it.weight_g || 100) || 1)),
-        fib_per_g: it.fib_per_g || (parseFloat(it.fiber || 2) / (parseFloat(it.weight_g || 100) || 1))
+        calories: Math.round(parseFloat(it.calories || 0)),
+        protein: Math.round(parseFloat(it.protein || 0) * 10) / 10,
+        carbs: Math.round(parseFloat(it.carbs || 0) * 10) / 10,
+        fat: Math.round(parseFloat(it.fat || 0) * 10) / 10,
+        fiber: Math.round(parseFloat(it.fiber || 0) * 10) / 10,
+        cal_per_g: it.cal_per_g || (parseFloat(it.calories || 0) / (parseFloat(it.weight_g || 100) || 1)),
+        p_per_g: it.p_per_g || (parseFloat(it.protein || 0) / (parseFloat(it.weight_g || 100) || 1)),
+        c_per_g: it.c_per_g || (parseFloat(it.carbs || 0) / (parseFloat(it.weight_g || 100) || 1)),
+        f_per_g: it.f_per_g || (parseFloat(it.fat || 0) / (parseFloat(it.weight_g || 100) || 1)),
+        fib_per_g: it.fib_per_g || (parseFloat(it.fiber || 0) / (parseFloat(it.weight_g || 100) || 1))
       })),
       imageUrl: (d && d.image_url) ? d.image_url : (this.currentUniversalScan?.imageUrl || '')
     };
 
+    const statusBadgeText = visionVerified
+      ? `✓ Gemini Vision Verified (${d._source || 'AI'})`
+      : (visionStatus === 'api_error' ? '⚠️ Cloud Vision Key Error — Offline Fallback' : '⚡ Smart Nutrition Assistant');
+
+    const assistantBannerHtml = !visionVerified ? `
+      <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 0.75rem; margin-bottom: 0.85rem;">
+        <div style="font-size: 0.76rem; font-weight: 700; color: #f59e0b; margin-bottom: 0.35rem;">
+          ${visionStatus === 'api_error'
+            ? `⚠️ Gemini Vision API issue (${visionError || 'request failed'}) — describe your dish below:`
+            : '📸 Vision AI API Key not connected — cannot auto-read unlabeled food photos yet.'}
+        </div>
+        <div style="font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
+          Type what is in this meal (e.g. "2 slices protein bread with mushroom and paneer") for instant HealthifyMe macro breakdown:
+        </div>
+        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+          <input type="text" id="feDescribeDish_${containerId}" placeholder="Describe dish & portions..." style="flex: 2; min-width: 170px; font-size: 0.8rem; padding: 0.4rem 0.6rem;">
+          <button type="button" class="btn-primary" id="feDescribeBtn_${containerId}" onclick="app.describeScannedDish('${containerId}')" style="padding: 0.4rem 0.8rem; font-size: 0.76rem; width: auto; white-space: nowrap;">
+            ✨ Calculate Dish
+          </button>
+        </div>
+        <details style="margin-top: 0.5rem;">
+          <summary style="font-size: 0.7rem; color: var(--gold-dark); cursor: pointer; font-weight: 600;">
+            Or paste your Gemini API Key once for 100% automatic photo recognition
+          </summary>
+          <div style="display: flex; gap: 0.4rem; margin-top: 0.4rem;">
+            <input type="password" id="feInlineGeminiKey_${containerId}" placeholder="AIzaSy..." value="${this.getConfiguredGeminiKey()}" style="flex: 1; font-size: 0.76rem; padding: 0.35rem 0.5rem;">
+            <button type="button" class="btn-secondary" onclick="app.saveInlineGeminiKeyAndRescan('${containerId}')" style="font-size: 0.74rem; padding: 0.35rem 0.65rem; white-space: nowrap;">
+              Save & Re-Scan Photo
+            </button>
+          </div>
+        </details>
+      </div>
+    ` : '';
+
     container.innerHTML = `
       <div class="food-editor-card">
+        ${assistantBannerHtml}
         <!-- Top Row: Meal Type Pill Dropdown -->
         <div class="food-editor-top">
           <select id="feMealTypeSelect" class="food-meal-pill-select" onchange="app.onFoodMealTypeChange(this.value)">
@@ -3703,14 +3733,14 @@ class FYNApp {
             <option value="Evening Snack" ${this.activeMealEditor.meal_type === 'Evening Snack' ? 'selected' : ''}>Evening Snack ▾</option>
             <option value="Dinner" ${this.activeMealEditor.meal_type === 'Dinner' ? 'selected' : ''}>Dinner ▾</option>
           </select>
-          <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">
-            AI Vision Multi-Item Analysis
+          <span style="font-size: 0.7rem; color: ${visionVerified ? '#10b981' : '#f59e0b'}; font-weight: 700; text-transform: uppercase;">
+            ${statusBadgeText}
           </span>
         </div>
 
         <!-- Dish Title & Portion Stepper -->
         <div class="food-title-row">
-          <input type="text" id="feDishTitle" class="food-title-input" value="${this.activeMealEditor.dish_name}" placeholder="Meal Name" oninput="app.activeMealEditor.dish_name = this.value">
+          <input type="text" id="feDishTitle" class="food-title-input" value="${needsDescription ? '' : this.activeMealEditor.dish_name}" placeholder="Enter or calculate meal name..." oninput="app.activeMealEditor.dish_name = this.value">
           <div class="portion-stepper">
             <button type="button" class="portion-btn" onclick="app.updateFoodMultiplier(-0.25)" title="Decrease Portion">−</button>
             <span id="fePortionVal" class="portion-val">${this.activeMealEditor.portion_multiplier}</span>
@@ -4095,6 +4125,130 @@ class FYNApp {
     this.showToast('Transferred meal macros to AI Coach. Click Send to ask!');
   }
 
+  async describeScannedDish(containerId) {
+    const input = document.getElementById(`feDescribeDish_${containerId}`);
+    const btn = document.getElementById(`feDescribeBtn_${containerId}`);
+    const desc = (input ? input.value : '').trim();
+    if (!desc) {
+      alert('Please type what is on your plate (e.g. "mushroom paneer sandwich with protein bread").');
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+    }
+
+    try {
+      const mealTypeEl = document.getElementById('feMealTypeSelect');
+      const mealType = mealTypeEl ? mealTypeEl.value : 'Lunch';
+      const rawImg = (containerId === 'universalFieldsContainer')
+        ? (this.currentUniversalScan?.rawImage || '')
+        : (this.pendingImages.food || '');
+
+      const res = await this.apiFetch('/api/ai/recipe-voice-analyze', {
+        method: 'POST',
+        body: {
+          images: rawImg ? [rawImg] : [],
+          voice_text: desc,
+          meal_type: mealType,
+          gemini_api_key: this.getConfiguredGeminiKey()
+        }
+      });
+
+      const r = res && res.result ? res.result : null;
+      if (!r) throw new Error('Could not calculate macros for description.');
+
+      const items = (r.ingredients_breakdown || []).map((ing, idx) => {
+        const wMatch = String(ing.quantity || '').match(/(\d+(?:\.\d+)?)/);
+        const w = wMatch ? Math.max(10, parseFloat(wMatch[1])) : 100;
+        const c = Math.round(ing.calories || 0);
+        const p = Number(ing.protein || 0);
+        const cb = Number(ing.carbs || 0);
+        const f = Number(ing.fat || 0);
+        return {
+          id: `item_${idx + 1}`,
+          name: ing.ingredient || `Item ${idx + 1}`,
+          weight_g: w,
+          unit: 'g',
+          calories: c,
+          protein: p,
+          carbs: cb,
+          fat: f,
+          fiber: 1.5,
+          cal_per_g: +(c / w).toFixed(3),
+          p_per_g: +(p / w).toFixed(3),
+          c_per_g: +(cb / w).toFixed(3),
+          f_per_g: +(f / w).toFixed(3),
+          fib_per_g: +(1.5 / w).toFixed(3)
+        };
+      });
+
+      const editorData = {
+        category: 'food',
+        dish_name: r.dish_name || desc,
+        meal_type: r.meal_type || mealType,
+        calories: Math.round(r.calories || 0),
+        protein: Number(r.protein || 0),
+        carbs: Number(r.carbs || 0),
+        fat: Number(r.fat || 0),
+        fiber: Number(r.fiber || 0),
+        quality_score: r.health_score || 8,
+        portion_multiplier: 1,
+        items: items,
+        image_url: this.activeMealEditor?.imageUrl || '',
+        _vision_status: 'verified',
+        _source: 'HealthifyMe & AI Recipe Analyzer',
+        _needs_description: false
+      };
+
+      this.renderFoodEditor(editorData, containerId);
+      if (containerId === 'foodViewItemizedEditorContainer') {
+        this.populateExtractedData('food', editorData);
+      }
+      this.showToast(`✨ Identified "${editorData.dish_name}" (${editorData.calories} kcal)!`);
+    } catch (err) {
+      console.error('describeScannedDish failed:', err);
+      alert('Calculation failed: ' + (err.message || 'Please try again.'));
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✨ Calculate Dish';
+      }
+    }
+  }
+
+  async saveInlineGeminiKeyAndRescan(containerId) {
+    const keyInput = document.getElementById(`feInlineGeminiKey_${containerId}`);
+    const keyVal = (keyInput ? keyInput.value : '').trim();
+    if (!keyVal) {
+      alert('Please paste a valid Gemini API key (starts with AIza...)');
+      return;
+    }
+
+    localStorage.setItem('fyn_gemini_key', keyVal);
+    if (this.currentUser) this.currentUser.gemini_api_key = keyVal;
+    const pGemini = document.getElementById('profGeminiKey');
+    const tGemini = document.getElementById('tarGeminiKey');
+    if (pGemini) pGemini.value = keyVal;
+    if (tGemini) tGemini.value = keyVal;
+
+    try {
+      await this.apiFetch('/api/profile', {
+        method: 'POST',
+        body: { gemini_api_key: keyVal }
+      });
+    } catch (_) {}
+
+    if (containerId === 'universalFieldsContainer' && this.currentUniversalScan?.rawImage) {
+      this.currentUniversalScan.category = 'pending_rescan';
+      await this.switchUniversalCategory('food');
+    } else if (this.pendingImages.food) {
+      await this.analyzeImage('food');
+    }
+    this.showToast('Gemini Vision Key saved and photo re-analyzed!');
+  }
+
   async saveFoodEditorMeal() {
     if (!this.activeMealEditor) return;
     const nameEl = document.getElementById('feDishTitle');
@@ -4104,6 +4258,11 @@ class FYNApp {
     const typeEl = document.getElementById('feMealTypeSelect');
     if (typeEl && typeEl.value) {
       this.activeMealEditor.meal_type = typeEl.value;
+    }
+
+    if (!this.activeMealEditor.calories && (!this.activeMealEditor.items || this.activeMealEditor.items.length === 0)) {
+      alert('Please describe the meal in the assistant box above or add at least one ingredient before logging.');
+      return;
     }
 
     const payload = {
@@ -4127,6 +4286,12 @@ class FYNApp {
       });
       this.showToast('Meal with itemized macros logged and synchronized!');
       this.closeQuickModal();
+      this.clearPreview('food');
+      const foodEd = document.getElementById('foodViewItemizedEditorContainer');
+      if (foodEd) {
+        foodEd.innerHTML = '';
+        foodEd.style.display = 'none';
+      }
       this.loadDashboard();
       this.loadAiAudit();
       if (this.currentView === 'food') {

@@ -566,57 +566,64 @@ def extract_from_ocr_text(ocr_text: str, category: str = "auto") -> dict:
         })
         
     elif detected_cat == 'food':
-        items = [
-            {
-                "id": "item_1",
-                "name": "Aloo Gobhi",
-                "weight_g": 200,
-                "unit": "g",
-                "calories": 220,
-                "protein": 5.0,
-                "carbs": 28.0,
-                "fat": 10.0,
-                "fiber": 5.5,
-                "cal_per_g": 1.1,
-                "p_per_g": 0.025,
-                "c_per_g": 0.14,
-                "f_per_g": 0.05,
-                "fib_per_g": 0.0275
-            },
-            {
-                "id": "item_2",
-                "name": "Curd",
-                "weight_g": 140,
-                "unit": "g",
-                "calories": 90,
-                "protein": 4.5,
-                "carbs": 6.0,
-                "fat": 4.8,
-                "fiber": 0.0,
-                "cal_per_g": 0.643,
-                "p_per_g": 0.032,
-                "c_per_g": 0.043,
-                "f_per_g": 0.034,
-                "fib_per_g": 0.0
-            },
-            {
-                "id": "item_3",
-                "name": "Roti",
-                "weight_g": 60,
-                "unit": "piece",
-                "quantity": 1,
-                "calories": 171,
-                "protein": 5.5,
-                "carbs": 39.0,
-                "fat": 0.5,
-                "fiber": 4.5,
-                "cal_per_g": 2.85,
-                "p_per_g": 0.092,
-                "c_per_g": 0.65,
-                "f_per_g": 0.008,
-                "fib_per_g": 0.075
-            }
-        ]
+        dish_name = "Unidentified Meal Photo"
+        meal_type = "Lunch"
+        items = []
+        needs_desc = True
+
+        if 'mushroom' in text_lower or 'sandwich' in text_lower or 'bread' in text_lower:
+            needs_desc = False
+            dish_name = "Grilled Mushroom & Paneer Protein Sandwich" if 'mushroom' in text_lower else "High-Protein Sandwich Meal"
+            items = [
+                {"id": "item_1", "name": "Protein Bread (2 Slices)", "weight_g": 80, "unit": "g", "quantity": 2, "calories": 190, "protein": 16.0, "carbs": 18.0, "fat": 4.0, "fiber": 6.0, "cal_per_g": 2.375, "p_per_g": 0.20, "c_per_g": 0.225, "f_per_g": 0.05, "fib_per_g": 0.075},
+                {"id": "item_2", "name": "Paneer & Sautéed Mushrooms", "weight_g": 140, "unit": "g", "quantity": 1, "calories": 220, "protein": 16.0, "carbs": 6.0, "fat": 14.0, "fiber": 2.0, "cal_per_g": 1.57, "p_per_g": 0.114, "c_per_g": 0.043, "f_per_g": 0.10, "fib_per_g": 0.014},
+            ]
+        elif 'paneer' in text_lower:
+            needs_desc = False
+            dish_name = "Paneer Bhurji & Multigrain Roti"
+            items = [
+                {"id": "item_1", "name": "Paneer Bhurji", "weight_g": 150, "unit": "g", "quantity": 1, "calories": 260, "protein": 18.0, "carbs": 6.0, "fat": 19.0, "fiber": 1.5, "cal_per_g": 1.73, "p_per_g": 0.12, "c_per_g": 0.04, "f_per_g": 0.127, "fib_per_g": 0.01},
+                {"id": "item_2", "name": "Multigrain Roti", "weight_g": 70, "unit": "piece", "quantity": 1, "calories": 195, "protein": 6.5, "carbs": 38.0, "fat": 1.2, "fiber": 5.0, "cal_per_g": 2.78, "p_per_g": 0.093, "c_per_g": 0.54, "f_per_g": 0.017, "fib_per_g": 0.071},
+            ]
+        elif 'egg' in text_lower or 'omelet' in text_lower:
+            needs_desc = False
+            dish_name = "Whole Eggs & Toast"
+            meal_type = "Breakfast"
+            items = [
+                {"id": "item_1", "name": "Whole Eggs", "weight_g": 150, "unit": "piece", "quantity": 3, "calories": 215, "protein": 18.6, "carbs": 1.2, "fat": 15.0, "fiber": 0.0, "cal_per_g": 1.43, "p_per_g": 0.124, "c_per_g": 0.008, "f_per_g": 0.10, "fib_per_g": 0.0},
+                {"id": "item_2", "name": "Toasted Bread", "weight_g": 80, "unit": "g", "quantity": 1, "calories": 180, "protein": 4.0, "carbs": 36.0, "fat": 1.0, "fiber": 3.5, "cal_per_g": 2.25, "p_per_g": 0.05, "c_per_g": 0.45, "f_per_g": 0.012, "fib_per_g": 0.044},
+            ]
+        elif 'oats' in text_lower or 'whey' in text_lower:
+            needs_desc = False
+            dish_name = "High-Protein Oats & Whey Bowl"
+            meal_type = "Breakfast"
+            items = [
+                {"id": "item_1", "name": "Rolled Oats", "weight_g": 60, "unit": "g", "quantity": 1, "calories": 225, "protein": 7.5, "carbs": 40.5, "fat": 4.5, "fiber": 6.0, "cal_per_g": 3.75, "p_per_g": 0.125, "c_per_g": 0.675, "f_per_g": 0.075, "fib_per_g": 0.10},
+                {"id": "item_2", "name": "Whey Protein Isolate", "weight_g": 32, "unit": "g", "quantity": 1, "calories": 120, "protein": 24.0, "carbs": 2.0, "fat": 1.5, "fiber": 0.0, "cal_per_g": 3.75, "p_per_g": 0.75, "c_per_g": 0.0625, "f_per_g": 0.047, "fib_per_g": 0.0},
+            ]
+        elif 'chicken' in text_lower:
+            needs_desc = False
+            dish_name = "Grilled Chicken & Rice Bowl"
+            items = [
+                {"id": "item_1", "name": "Grilled Chicken Breast", "weight_g": 180, "unit": "g", "quantity": 1, "calories": 295, "protein": 55.0, "carbs": 0.0, "fat": 6.5, "fiber": 0.0, "cal_per_g": 1.64, "p_per_g": 0.305, "c_per_g": 0.0, "f_per_g": 0.036, "fib_per_g": 0.0},
+                {"id": "item_2", "name": "Steamed Basmati Rice", "weight_g": 150, "unit": "g", "quantity": 1, "calories": 195, "protein": 4.0, "carbs": 42.0, "fat": 0.5, "fiber": 0.6, "cal_per_g": 1.30, "p_per_g": 0.027, "c_per_g": 0.28, "f_per_g": 0.003, "fib_per_g": 0.004},
+            ]
+        else:
+            lbl_cal = re.search(r'(?:energy|calories?)[:\s]*(\d{2,4})\s*(?:kcal|cal)?', text_lower)
+            lbl_pro = re.search(r'protein[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?', text_lower)
+            lbl_carb = re.search(r'carb(?:ohydrate)?s?[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?', text_lower)
+            lbl_fat = re.search(r'(?:total\s*)?fat[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?', text_lower)
+            if lbl_cal or lbl_pro:
+                needs_desc = False
+                c_val = int(lbl_cal.group(1)) if lbl_cal else 250
+                p_val = float(lbl_pro.group(1)) if lbl_pro else 12.0
+                cb_val = float(lbl_carb.group(1)) if lbl_carb else 28.0
+                f_val = float(lbl_fat.group(1)) if lbl_fat else 8.0
+                dish_name = "Scanned Food / Nutrition Label"
+                items = [
+                    {"id": "item_1", "name": "Packaged Food Serving", "weight_g": 100, "unit": "g", "quantity": 1, "calories": c_val, "protein": p_val, "carbs": cb_val, "fat": f_val, "fiber": 3.0, "cal_per_g": round(c_val / 100, 3), "p_per_g": round(p_val / 100, 3), "c_per_g": round(cb_val / 100, 3), "f_per_g": round(f_val / 100, 3), "fib_per_g": 0.03}
+                ]
+
         tot_cal = sum(it["calories"] for it in items)
         tot_p = round(sum(it["protein"] for it in items), 1)
         tot_c = round(sum(it["carbs"] for it in items), 1)
@@ -624,23 +631,27 @@ def extract_from_ocr_text(ocr_text: str, category: str = "auto") -> dict:
         tot_fib = round(sum(it["fiber"] for it in items), 1)
 
         res.update({
-            'dish_name': "Aloo Gobhi and Roti Meal",
-            'meal_type': "Lunch",
+            'dish_name': dish_name,
+            'meal_type': meal_type,
             'calories': tot_cal,
             'protein': tot_p,
             'carbs': tot_c,
             'fat': tot_f,
             'fiber': tot_fib,
-            'quality_score': 7,
+            'quality_score': 5 if needs_desc else 8,
             'portion_multiplier': 1,
             'items': items,
-            'notes': "Itemized food breakdown with weight and macro tracking: Aloo Gobhi (220 Cal), Curd (90 Cal), Roti (171 Cal). Total: 481 Cal."
+            '_needs_description': needs_desc,
+            '_vision_status': 'no_key',
+            'notes': 'Cloud Vision API key not connected for unlabeled plate photo.' if needs_desc else f"Itemized food breakdown: {tot_cal} Cal."
         })
         
     return res
 
 def analyze_with_gemini(image_path: str = "", image_base64: str = "", mime_type: str = "image/jpeg", category: str = "auto", api_key: str = ""):
-    key = api_key or os.environ.get("GEMINI_API_KEY", "")
+    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    vision_status = 'no_key'
+    vision_error = ''
     
     # Step 1: Run native Apple Vision OCR on the local image file
     ocr_text = ""
@@ -653,17 +664,24 @@ def analyze_with_gemini(image_path: str = "", image_base64: str = "", mime_type:
         except Exception as e:
             print(f"[OCR Error]: {e}")
             
-    # Step 2: If Gemini API Key is provided, call Gemini 1.5 Flash Vision for cloud AI analysis
+    # Step 2: If Gemini API Key is provided, call Gemini Vision for cloud AI analysis
     if key and (image_base64 or (image_path and os.path.exists(image_path))):
         try:
             b64_content = image_base64
             if not b64_content and image_path:
                 with open(image_path, 'rb') as f:
                     b64_content = base64.b64encode(f.read()).decode('utf-8')
-                    
+
+            food_schema = (
+                "Respond ONLY with JSON matching: "
+                '{"category":"food","dish_name":string,"meal_type":"Breakfast"|"Lunch"|"Dinner"|"Snack",'
+                '"calories":int,"protein":float,"carbs":float,"fat":float,"fiber":float,"quality_score":int,"portion_multiplier":1,'
+                '"items":[{"id":"item_1","name":string,"weight_g":int,"unit":"g","calories":int,"protein":float,"carbs":float,"fat":float,"fiber":float,"cal_per_g":float,"p_per_g":float,"c_per_g":float,"f_per_g":float,"fib_per_g":float}],'
+                '"notes":string}'
+            )
             prompts = {
-                "auto": "Examine this health image (food/meal plate/packaging, Garmin sleep, Garmin workout, or weighing scale). Identify category ('food', 'sleep', 'fitness', or 'weight'). CRITICAL: Any meal, food, beverage, food label, or food tracker app MUST be 'food' (never 'weight' even if net weight/kg/g appears). Respond ONLY in JSON with category and metrics.",
-                "food": "Analyze this food picture. Identify dish name, meal type, calories (int), protein (float), carbs (float), fat (float), fiber (float). Respond ONLY in JSON.",
+                "auto": f"Examine this health image (food/meal plate/packaging, Garmin sleep, Garmin workout, or weighing scale). Identify category ('food', 'sleep', 'fitness', or 'weight'). CRITICAL: Any meal, food, beverage, food label, or food tracker app MUST be 'food' (never 'weight'). If food, identify EVERY visible food item accurately and populate the items array with realistic weights and macros. {food_schema}",
+                "food": f"You are an expert HealthifyMe / NIN & USDA nutritionist. Inspect this food image carefully and identify EVERY visible item/ingredient and portion weight in grams. Do not guess unrelated dishes. {food_schema}",
                 "fitness": "Analyze this workout screenshot. Extract activity_type, duration_min, calories_burned, avg_hr, distance_km, steps. Respond ONLY in JSON.",
                 "sleep": "Analyze this sleep screenshot. Extract total_hours, sleep_score, deep_hours, rem_hours, light_hours, awake_min, resting_hr. Respond ONLY in JSON.",
                 "weight": "Analyze this scale screenshot. Extract weight_kg, body_fat_pct, muscle_mass_kg, bmi, visceral_fat. Respond ONLY in JSON."
@@ -691,18 +709,23 @@ def analyze_with_gemini(image_path: str = "", image_base64: str = "", mime_type:
                         if category and category != "auto":
                             data['category'] = category
                         data['_source'] = model_name
+                        data['_vision_status'] = 'verified'
                         return data
-                except Exception:
+                except Exception as model_err:
+                    vision_status = 'api_error'
+                    vision_error = f"{model_name}: {model_err}"
                     continue
         except Exception as e:
+            vision_status = 'api_error'
+            vision_error = str(e)
             print(f"[Gemini Cloud Vision Warning]: {e}. Proceeding with native Vision OCR.")
 
     # Step 3: Use Native Vision OCR results
-    if ocr_text:
-        return extract_from_ocr_text(ocr_text, category)
-        
-    # Step 4: Fallback based on image heuristics
-    return extract_from_ocr_text("", category)
+    out = extract_from_ocr_text(ocr_text, category)
+    out['_vision_status'] = vision_status
+    if vision_error:
+        out['_vision_error'] = vision_error
+    return out
 
 def heuristic_vision_extract(category: str):
     if category == "food":
@@ -887,23 +910,27 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                         }
                     })
 
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={key}"
-            payload = {
-                "contents": [{"parts": parts}],
-                "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"}
-            }
-            req = urllib.request.Request(
-                url, data=json.dumps(payload).encode('utf-8'),
-                headers={"Content-Type": "application/json"}, method="POST"
-            )
-            with urllib.request.urlopen(req, timeout=20) as response:
-                res_body = response.read().decode('utf-8')
-                res_json = json.loads(res_body)
-                raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
-                clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
-                data = json.loads(clean_text)
-                data['_source'] = 'gemini-recipe-ai'
-                return data
+            for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                    payload = {
+                        "contents": [{"parts": parts}],
+                        "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"}
+                    }
+                    req = urllib.request.Request(
+                        url, data=json.dumps(payload).encode('utf-8'),
+                        headers={"Content-Type": "application/json"}, method="POST"
+                    )
+                    with urllib.request.urlopen(req, timeout=20) as response:
+                        res_body = response.read().decode('utf-8')
+                        res_json = json.loads(res_body)
+                        raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
+                        clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
+                        data = json.loads(clean_text)
+                        data['_source'] = f'gemini-recipe-ai ({model_name})'
+                        return data
+                except Exception:
+                    continue
         except Exception as e:
             print(f"[Gemini Recipe AI Warning]: {e}. Falling back to Rule-Based Culinary Heuristic.")
 
@@ -923,7 +950,12 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         {"kw": ["whey", "protein powder", "whey protein"], "name": "Whey Protein", "cal": 120, "p": 24.0, "c": 2.0, "f": 1.5, "fib": 0.0, "unit": "1 scoop"},
         {"kw": ["rice", "chawal"], "name": "Cooked Rice", "cal": 195, "p": 4.0, "c": 42.0, "f": 0.5, "fib": 0.6, "unit": "150g"},
         {"kw": ["roti", "chapati", "phulka"], "name": "Wheat Roti", "cal": 85, "p": 3.0, "c": 18.0, "f": 0.4, "fib": 2.2, "unit": "1 piece"},
+        {"kw": ["protein bread", "high protein bread"], "name": "High-Protein Bread", "cal": 110, "p": 10.0, "c": 12.0, "f": 2.0, "fib": 3.5, "unit": "1 slice"},
         {"kw": ["bread", "toast", "sourdough"], "name": "Bread / Toast", "cal": 75, "p": 2.5, "c": 14.0, "f": 1.0, "fib": 1.5, "unit": "1 slice"},
+        {"kw": ["mushroom", "mushrooms", "khumb"], "name": "Sautéed Mushrooms", "cal": 35, "p": 3.1, "c": 4.5, "f": 0.5, "fib": 1.5, "unit": "100g"},
+        {"kw": ["veggie", "veggies", "vegetables", "bell pepper", "capsicum", "onion", "tomato", "spinach", "salad"], "name": "Mixed Sautéed Veggies", "cal": 45, "p": 2.0, "c": 8.5, "f": 0.4, "fib": 3.0, "unit": "100g"},
+        {"kw": ["dal", "lentil", "moong", "toor"], "name": "Cooked Dal / Lentils", "cal": 150, "p": 9.0, "c": 24.0, "f": 2.0, "fib": 4.0, "unit": "150g"},
+        {"kw": ["tofu", "soya", "soy"], "name": "Tofu / Soya", "cal": 145, "p": 15.0, "c": 3.5, "f": 8.0, "fib": 1.5, "unit": "100g"},
         {"kw": ["milk", "doodh"], "name": "Milk", "cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "unit": "100ml"},
         {"kw": ["ghee", "butter", "oil", "olive oil"], "name": "Cooking Fat (Ghee/Oil)", "cal": 115, "p": 0.0, "c": 0.0, "f": 13.0, "fib": 0.0, "unit": "1 tbsp"},
         {"kw": ["curd", "dahi", "yogurt"], "name": "Curd / Dahi", "cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "unit": "100g"},
@@ -934,7 +966,11 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
 
     matched_names = []
     for r in rules:
-        if any(k in vt_low for k in r["kw"]):
+        if r["name"] == "Bread / Toast" and "High-Protein Bread" in matched_names:
+            continue
+        if r["name"] == "Eggs" and "Egg Whites" in matched_names and not re.search(r'\bwhole\s+eggs?\b', vt_low):
+            continue
+        if any(re.search(rf'\b{re.escape(k)}\b', vt_low) for k in r["kw"]):
             # Detect quantity in voice text (e.g., "2 eggs", "200g paneer", "2 slices bread")
             qty_multiplier = 1.0
             qty_str = r["unit"]
@@ -989,12 +1025,13 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         })
         dish_title = "Homestyle Healthy Preparation"
     else:
+        style_suffix = "Sandwich" if "sandwich" in vt_low else ("Salad" if "salad" in vt_low else "Bowl")
         if len(matched_names) == 1:
-            dish_title = f"Prepared {matched_names[0]} Specialty"
+            dish_title = f"Prepared {matched_names[0]} {style_suffix if style_suffix != 'Bowl' else 'Specialty'}"
         elif len(matched_names) == 2:
-            dish_title = f"{matched_names[0]} & {matched_names[1]} Fusion"
+            dish_title = f"{matched_names[0]} & {matched_names[1]} {style_suffix if style_suffix != 'Bowl' else 'Fusion'}"
         else:
-            dish_title = f"High-Protein {matched_names[0]} & {matched_names[1]} Bowl"
+            dish_title = f"High-Protein {matched_names[0]} & {matched_names[1]} {style_suffix}"
 
     # Determine Meal Type
     m_type = default_meal_type
@@ -2541,9 +2578,9 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 except Exception as e:
                     print(f"[File write error]: {e}")
 
-            user_api_key = user.get('gemini_api_key', '')
+            user_api_key = body.get('gemini_api_key', '').strip() or user.get('gemini_api_key', '')
             analysis_result = analyze_with_gemini(image_path=filepath, image_base64=b64_data, mime_type=mime_type, category=category, api_key=user_api_key)
-            detected_cat = analysis_result.get('category', category if category != 'auto' else 'sleep')
+            detected_cat = analysis_result.get('category', category if category != 'auto' else 'food')
             conn.close()
             return self.send_json({"success": True, "category": detected_cat, "detected_category": detected_cat, "data": analysis_result})
 
@@ -2921,7 +2958,7 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             if not query_text:
                 conn.close()
                 return self.send_json({"error": "Query cannot be empty."}, status=400)
-            user_api_key = user.get('gemini_api_key', '')
+            user_api_key = body.get('gemini_api_key', '').strip() or user.get('gemini_api_key', '')
             estimate = estimate_indian_food_macros(query_text, user_api_key)
             conn.close()
             return self.send_json({"success": True, "result": estimate})
@@ -2979,7 +3016,7 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             images = body.get('images', [])
             voice_text = body.get('voice_text', '').strip()
             meal_type = body.get('meal_type', 'Lunch')
-            user_api_key = user.get('gemini_api_key', '')
+            user_api_key = body.get('gemini_api_key', '').strip() or user.get('gemini_api_key', '')
             analysis = analyze_recipe_from_voice_and_labels(images, voice_text, user_api_key, meal_type)
             conn.close()
             return self.send_json({"success": True, "result": analysis})

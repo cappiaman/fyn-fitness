@@ -426,6 +426,12 @@ window.FYN_SUPABASE = {
         const { data: uRows } = await sb.from('users').select('*').eq('id', activeUserId).limit(1);
         if (uRows && uRows.length > 0) {
           activeUser = uRows[0];
+          try {
+            const { data: sRows } = await sb.from('user_settings').select('gemini_api_key').eq('user_id', activeUserId).limit(1);
+            if (sRows && sRows.length > 0 && sRows[0].gemini_api_key) {
+              activeUser.gemini_api_key = sRows[0].gemini_api_key;
+            }
+          } catch (e) {}
         }
       }
     }
@@ -1838,7 +1844,8 @@ window.FYN_SUPABASE = {
     if (path === '/api/ai/analyze' && method === 'POST') {
       const rawImg = body.image || body.image_url || '';
       const category = body.category || 'auto';
-      return await runClientVisionAnalysis(rawImg, category, activeUser);
+      const explicitKey = body.gemini_api_key || '';
+      return await runClientVisionAnalysis(rawImg, category, activeUser, explicitKey);
     }
 
     // 30. HealthifyMe-Calibrated Indian Food AI Macro Estimator (/api/food/ai-estimate)
@@ -1911,9 +1918,11 @@ window.FYN_SUPABASE = {
       const voiceText = (body.voice_text || '').trim();
       const mealType = body.meal_type || 'Lunch';
       const geminiKey = (
+        body.gemini_api_key ||
         (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') ||
         activeUser?.gemini_api_key ||
         (typeof document !== 'undefined' && document.getElementById('profGeminiKey') ? document.getElementById('profGeminiKey').value : '') ||
+        (typeof document !== 'undefined' && document.getElementById('tarGeminiKey') ? document.getElementById('tarGeminiKey').value : '') ||
         ''
       ).trim();
 
@@ -1969,12 +1978,16 @@ function downscaleImageForOCR(base64Str, maxWidth = 1000, quality = 0.85) {
   });
 }
 
-async function runClientVisionAnalysis(rawImage, category = 'auto', activeUser = null) {
+async function runClientVisionAnalysis(rawImage, category = 'auto', activeUser = null, explicitKey = '') {
+  let visionStatus = 'no_key';
+  let visionError = '';
   try {
     const geminiKey = (
+      explicitKey ||
       (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') ||
       activeUser?.gemini_api_key ||
       (typeof document !== 'undefined' && document.getElementById('profGeminiKey') ? document.getElementById('profGeminiKey').value : '') ||
+      (typeof document !== 'undefined' && document.getElementById('tarGeminiKey') ? document.getElementById('tarGeminiKey').value : '') ||
       ''
     ).trim();
 
@@ -1989,58 +2002,65 @@ async function runClientVisionAnalysis(rawImage, category = 'auto', activeUser =
         ? `The user specified category MUST be "${category}". Set "category": "${category}" and extract ${category} metrics accurately.`
         : `Identify the category ('food', 'sleep', 'fitness', or 'weight'). CRITICAL RULE: Any photo of a meal, plate of food, snack, drink, food packaging/nutrition label, or food tracker app screenshot MUST be classified as "food" (NEVER classify food or food packaging as "weight" even if net weight, g, or kg appears on a label). Only classify as "weight" if it is clearly a body weighing scale or body-composition report (BMI, body fat %, muscle mass).`;
 
-      const prompt = `You are the FYN Health AI Vision Engine. Analyze this health/fitness image.
+      const prompt = `You are an expert clinical nutritionist and FYN Health AI Vision Engine calibrated to HealthifyMe / Indian NIN and USDA food databases.
 ${catConstraint}
+
+If this image is FOOD:
+- Visually inspect EVERY food item, bread slice, curry, vegetable, grain, topping, condiment, beverage, OR nutrition label shown in the photo.
+- Name the actual dish accurately (do NOT guess random dishes).
+- Break down EVERY visible ingredient into the "items" array with realistic estimated weight in grams ("weight_g"), calories, protein, carbs, fat, fiber, and exact per-gram rates ("cal_per_g", "p_per_g", "c_per_g", "f_per_g", "fib_per_g").
+- Ensure the top-level "calories", "protein", "carbs", "fat", "fiber" match the exact sum of "items".
+
 Respond ONLY with a valid JSON object matching this schema:
 {
   "category": "food" | "sleep" | "fitness" | "weight",
-  "dish_name": "Name of meal",
+  "dish_name": "Exact name of visible meal",
   "meal_type": "Breakfast" | "Lunch" | "Dinner" | "Snack",
-  "calories": 480,
-  "protein": 28.0,
-  "carbs": 52.0,
-  "fat": 14.0,
-  "fiber": 7.5,
+  "calories": 0,
+  "protein": 0.0,
+  "carbs": 0.0,
+  "fat": 0.0,
+  "fiber": 0.0,
   "quality_score": 8,
   "portion_multiplier": 1,
   "items": [
     {
       "id": "item_1",
-      "name": "Food Item",
-      "weight_g": 150,
+      "name": "Specific Visible Ingredient",
+      "weight_g": 100,
       "unit": "g",
       "quantity": 1,
-      "calories": 200,
-      "protein": 12.0,
-      "carbs": 24.0,
-      "fat": 6.0,
-      "fiber": 3.0,
-      "cal_per_g": 1.33,
-      "p_per_g": 0.08,
-      "c_per_g": 0.16,
-      "f_per_g": 0.04,
+      "calories": 150,
+      "protein": 10.0,
+      "carbs": 15.0,
+      "fat": 5.0,
+      "fiber": 2.0,
+      "cal_per_g": 1.5,
+      "p_per_g": 0.10,
+      "c_per_g": 0.15,
+      "f_per_g": 0.05,
       "fib_per_g": 0.02
     }
   ],
-  "total_hours": 8.5,
-  "sleep_score": 88,
-  "deep_hours": 1.45,
-  "rem_hours": 2.30,
-  "light_hours": 4.75,
-  "awake_min": 15,
-  "resting_hr": 52,
-  "activity_type": "Workout / Training",
-  "calories_burned": 480,
-  "duration_min": 45,
-  "avg_hr": 142,
-  "max_hr": 174,
-  "distance_km": 0.0,
-  "steps": 6500,
-  "weight_kg": 74.5,
-  "body_fat_pct": 16.8,
-  "muscle_mass_kg": 59.4,
-  "bmi": 23.5,
-  "visceral_fat": 6,
+  "total_hours": 0,
+  "sleep_score": 0,
+  "deep_hours": 0,
+  "rem_hours": 0,
+  "light_hours": 0,
+  "awake_min": 0,
+  "resting_hr": 0,
+  "activity_type": "",
+  "calories_burned": 0,
+  "duration_min": 0,
+  "avg_hr": 0,
+  "max_hr": 0,
+  "distance_km": 0,
+  "steps": 0,
+  "weight_kg": 0,
+  "body_fat_pct": 0,
+  "muscle_mass_kg": 0,
+  "bmi": 0,
+  "visceral_fat": 0,
   "notes": "Extracted via Gemini Flash Vision"
 }`;
 
@@ -2072,6 +2092,7 @@ Respond ONLY with a valid JSON object matching this schema:
             const detCat = (category && category !== 'auto') ? category : (parsed.category || 'food');
             parsed.category = detCat;
             parsed._source = modelName;
+            parsed._vision_status = 'verified';
             return {
               success: true,
               category: detCat,
@@ -2079,9 +2100,19 @@ Respond ONLY with a valid JSON object matching this schema:
               data: parsed
             };
           }
+        } else {
+          visionStatus = 'api_error';
+          try {
+            const errJson = await res.json();
+            visionError = `${modelName}: ${errJson?.error?.message || res.status}`;
+          } catch (_) {
+            visionError = `${modelName}: HTTP ${res.status}`;
+          }
         }
       }
     } catch (gErr) {
+      visionStatus = 'api_error';
+      visionError = gErr?.message || 'Gemini Vision request failed';
       console.warn('[Gemini Cloud Vision API Warning]:', gErr, 'Falling back to client-side OCR & heuristics.');
     }
   }
@@ -2103,14 +2134,14 @@ Respond ONLY with a valid JSON object matching this schema:
   }
 
   // Step 3: Pattern & Telemetry Extraction Engine
-  return extractTelemetryFromTextAndContext(ocrText, category, activeUser);
+  return extractTelemetryFromTextAndContext(ocrText, category, activeUser, { visionStatus, visionError });
   } catch (err) {
     console.error('[Vision Analysis Safe Fallback]:', err);
-    return extractTelemetryFromTextAndContext('', category, activeUser);
+    return extractTelemetryFromTextAndContext('', category, activeUser, { visionStatus, visionError });
   }
 }
 
-function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'auto', activeUser = null) {
+function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'auto', activeUser = null, visionMeta = {}) {
   const text = (ocrText || '').toLowerCase();
   let detectedCat = requestedCategory !== 'auto' ? requestedCategory : 'food';
 
@@ -2375,75 +2406,27 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
     };
   } else {
     // Food / Meal Plate Parser with HealthifyMe-style interactive item breakdown
-    let dishName = 'Aloo Gobhi and Roti Meal';
+    let dishName = 'Unidentified Meal Photo';
     let mealType = 'Lunch';
-    let items = [
-      {
-        id: "item_1",
-        name: "Aloo Gobhi",
-        weight_g: 200,
-        unit: "g",
-        quantity: 1,
-        calories: 220,
-        protein: 5.0,
-        carbs: 28.0,
-        fat: 10.0,
-        fiber: 5.5,
-        cal_per_g: 1.10,
-        p_per_g: 0.025,
-        c_per_g: 0.14,
-        f_per_g: 0.05,
-        fib_per_g: 0.0275
-      },
-      {
-        id: "item_2",
-        name: "Curd",
-        weight_g: 140,
-        unit: "g",
-        quantity: 1,
-        calories: 90,
-        protein: 4.5,
-        carbs: 6.0,
-        fat: 4.8,
-        fiber: 0.0,
-        cal_per_g: 0.643,
-        p_per_g: 0.032,
-        c_per_g: 0.043,
-        f_per_g: 0.034,
-        fib_per_g: 0.0
-      },
-      {
-        id: "item_3",
-        name: "Roti",
-        weight_g: 60,
-        unit: "piece",
-        quantity: 1,
-        calories: 171,
-        protein: 5.5,
-        carbs: 39.0,
-        fat: 0.5,
-        fiber: 4.5,
-        cal_per_g: 2.85,
-        p_per_g: 0.092,
-        c_per_g: 0.65,
-        f_per_g: 0.008,
-        fib_per_g: 0.075
-      }
-    ];
+    let items = [];
+    let needsDescription = true;
 
     if (text.includes('mushroom') || text.includes('sandwich') || text.includes('bread')) {
+      needsDescription = false;
       dishName = text.includes('mushroom') ? 'Grilled Mushroom & Paneer Protein Sandwich' : 'High-Protein Sandwich Meal';
       items = [
         { id: "item_1", name: "Protein Bread (2 Slices)", weight_g: 80, unit: "g", quantity: 2, calories: 190, protein: 16.0, carbs: 18.0, fat: 4.0, fiber: 6.0, cal_per_g: 2.375, p_per_g: 0.20, c_per_g: 0.225, f_per_g: 0.05, fib_per_g: 0.075 },
         { id: "item_2", name: "Paneer & Sautéed Mushrooms", weight_g: 140, unit: "g", quantity: 1, calories: 220, protein: 16.0, carbs: 6.0, fat: 14.0, fiber: 2.0, cal_per_g: 1.57, p_per_g: 0.114, c_per_g: 0.043, f_per_g: 0.10, fib_per_g: 0.014 }
       ];
     } else if (text.includes('paneer')) {
+      needsDescription = false;
       dishName = 'Paneer Bhurji & Multigrain Roti';
       items = [
         { id: "item_1", name: "Paneer Bhurji", weight_g: 150, unit: "g", quantity: 1, calories: 260, protein: 18.0, carbs: 6.0, fat: 19.0, fiber: 1.5, cal_per_g: 1.73, p_per_g: 0.12, c_per_g: 0.04, f_per_g: 0.127, fib_per_g: 0.01 },
         { id: "item_2", name: "Multigrain Roti", weight_g: 70, unit: "piece", quantity: 1, calories: 195, protein: 6.5, carbs: 38.0, fat: 1.2, fiber: 5.0, cal_per_g: 2.78, p_per_g: 0.093, c_per_g: 0.54, f_per_g: 0.017, fib_per_g: 0.071 }
       ];
     } else if (text.includes('egg') || text.includes('omelet')) {
+      needsDescription = false;
       dishName = 'Whole Eggs, Sourdough & Avocado';
       mealType = 'Breakfast';
       items = [
@@ -2451,6 +2434,7 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
         { id: "item_2", name: "Toasted Bread / Sweet Potato", weight_g: 80, unit: "g", quantity: 1, calories: 180, protein: 4.0, carbs: 36.0, fat: 1.0, fiber: 3.5, cal_per_g: 2.25, p_per_g: 0.05, c_per_g: 0.45, f_per_g: 0.012, fib_per_g: 0.044 }
       ];
     } else if (text.includes('oats') || text.includes('whey')) {
+      needsDescription = false;
       dishName = 'High-Protein Oats & Whey Bowl';
       mealType = 'Breakfast';
       items = [
@@ -2458,6 +2442,7 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
         { id: "item_2", name: "Whey Protein Isolate", weight_g: 32, unit: "g", quantity: 1, calories: 120, protein: 24.0, carbs: 2.0, fat: 1.5, fiber: 0.0, cal_per_g: 3.75, p_per_g: 0.75, c_per_g: 0.0625, f_per_g: 0.047, fib_per_g: 0.0 }
       ];
     } else if (text.includes('chicken')) {
+      needsDescription = false;
       dishName = 'Grilled Chicken & Rice Bowl';
       items = [
         { id: "item_1", name: "Grilled Chicken Breast", weight_g: 180, unit: "g", quantity: 1, calories: 295, protein: 55.0, carbs: 0.0, fat: 6.5, fiber: 0.0, cal_per_g: 1.64, p_per_g: 0.305, c_per_g: 0.0, f_per_g: 0.036, fib_per_g: 0.0 },
@@ -2470,6 +2455,7 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
       const lblCarb = text.match(/carb(?:ohydrate)?s?[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?/i);
       const lblFat = text.match(/(?:total\s*)?fat[:\s]*(\d{1,3}(?:\.\d+)?)\s*g?/i);
       if (lblCal || lblPro) {
+        needsDescription = false;
         const cVal = lblCal ? parseInt(lblCal[1], 10) : 250;
         const pVal = lblPro ? parseFloat(lblPro[1]) : 12.0;
         const cbVal = lblCarb ? parseFloat(lblCarb[1]) : 28.0;
@@ -2496,10 +2482,16 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
       carbs: totC,
       fat: totF,
       fiber: totFib,
-      quality_score: 8,
+      quality_score: needsDescription ? 5 : 8,
       portion_multiplier: 1,
       items: items,
-      notes: `Itemized food breakdown with weight and macro tracking: ${items.map(it => `${it.name} (${it.calories} Cal)`).join(', ')}. Total: ${totCal} Cal.`
+      _source: result._source,
+      _vision_status: visionMeta.visionStatus || 'no_key',
+      _vision_error: visionMeta.visionError || '',
+      _needs_description: needsDescription,
+      notes: needsDescription
+        ? 'Cloud Vision API key not connected for unlabeled plate photo. Describe the dish or connect a Gemini API key to auto-detect items.'
+        : `Itemized food breakdown with weight and macro tracking: ${items.map(it => `${it.name} (${it.calories} Cal)`).join(', ')}. Total: ${totCal} Cal.`
     };
   }
 
@@ -2688,23 +2680,26 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
         }
       }
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`;
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: { temperature: 0.15, responseMimeType: 'application/json' }
-        })
-      });
+      const recipeModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+      for (const modelName of recipeModels) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { temperature: 0.15, responseMimeType: 'application/json' }
+          })
+        });
 
-      if (resp.ok) {
-        const resJson = await resp.json();
-        const rawText = resJson.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const cleanText = rawText.replace(/^```json\s*|\s*```$/g, '').trim();
-        const data = JSON.parse(cleanText);
-        data._source = 'gemini-recipe-ai';
-        return data;
+        if (resp.ok) {
+          const resJson = await resp.json();
+          const rawText = resJson.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cleanText = rawText.replace(/^```json\s*|\s*```$/g, '').trim();
+          const data = JSON.parse(cleanText);
+          data._source = `gemini-recipe-ai (${modelName})`;
+          return data;
+        }
       }
     } catch (e) {
       console.warn('[Gemini Recipe AI Direct Client Warning]:', e);
@@ -2725,7 +2720,12 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     { kw: ['whey', 'protein powder', 'protein shake'], name: 'Whey Protein', cal: 120, p: 24.0, c: 2.0, f: 1.5, fib: 0.0, unit: '1 scoop' },
     { kw: ['rice', 'chawal'], name: 'Cooked Rice', cal: 195, p: 4.0, c: 42.0, f: 0.5, fib: 0.6, unit: '150g' },
     { kw: ['roti', 'chapati', 'phulka'], name: 'Wheat Roti', cal: 85, p: 3.0, c: 18.0, f: 0.4, fib: 2.2, unit: '1 piece' },
+    { kw: ['protein bread', 'high protein bread'], name: 'High-Protein Bread', cal: 110, p: 10.0, c: 12.0, f: 2.0, fib: 3.5, unit: '1 slice' },
     { kw: ['bread', 'toast', 'sourdough'], name: 'Bread / Toast', cal: 75, p: 2.5, c: 14.0, f: 1.0, fib: 1.5, unit: '1 slice' },
+    { kw: ['mushroom', 'mushrooms', 'khumb'], name: 'Sautéed Mushrooms', cal: 35, p: 3.1, c: 4.5, f: 0.5, fib: 1.5, unit: '100g' },
+    { kw: ['veggie', 'veggies', 'vegetables', 'bell pepper', 'capsicum', 'onion', 'tomato', 'spinach', 'salad'], name: 'Mixed Sautéed Veggies', cal: 45, p: 2.0, c: 8.5, f: 0.4, fib: 3.0, unit: '100g' },
+    { kw: ['dal', 'lentil', 'moong', 'toor'], name: 'Cooked Dal / Lentils', cal: 150, p: 9.0, c: 24.0, f: 2.0, fib: 4.0, unit: '150g' },
+    { kw: ['tofu', 'soya', 'soy'], name: 'Tofu / Soya', cal: 145, p: 15.0, c: 3.5, f: 8.0, fib: 1.5, unit: '100g' },
     { kw: ['milk', 'doodh'], name: 'Milk', cal: 65, p: 3.3, c: 4.8, f: 3.6, fib: 0.0, unit: '100ml' },
     { kw: ['ghee', 'butter', 'oil', 'olive oil'], name: 'Cooking Fat (Ghee/Oil)', cal: 115, p: 0.0, c: 0.0, f: 13.0, fib: 0.0, unit: '1 tbsp' },
     { kw: ['curd', 'dahi', 'yogurt'], name: 'Curd / Dahi', cal: 60, p: 3.5, c: 4.5, f: 3.0, fib: 0.0, unit: '100g' },
@@ -2735,7 +2735,9 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
 
   const matchedNames = [];
   for (const r of rules) {
-    if (r.kw.some(k => vtLow.includes(k))) {
+    if (r.name === 'Bread / Toast' && matchedNames.includes('High-Protein Bread')) continue;
+    if (r.name === 'Whole Eggs' && matchedNames.includes('Egg Whites') && !/\bwhole\s+eggs?\b/i.test(vtLow)) continue;
+    if (r.kw.some(k => new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(vtLow))) {
       let mult = 1.0;
       let qtyStr = r.unit;
       for (const k of r.kw) {
@@ -2783,12 +2785,13 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
   }
 
   let dishTitle = 'Chef Custom Dish';
+  const styleSuffix = /\bsandwich\b/i.test(vtLow) ? 'Sandwich' : (/\bsalad\b/i.test(vtLow) ? 'Salad' : 'Bowl');
   if (matchedNames.length === 1) {
-    dishTitle = `Prepared ${matchedNames[0]} Specialty`;
+    dishTitle = `Prepared ${matchedNames[0]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Specialty'}`;
   } else if (matchedNames.length === 2) {
-    dishTitle = `${matchedNames[0]} & ${matchedNames[1]} Fusion`;
+    dishTitle = `${matchedNames[0]} & ${matchedNames[1]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Fusion'}`;
   } else if (matchedNames.length > 2) {
-    dishTitle = `High-Protein ${matchedNames[0]} & ${matchedNames[1]} Bowl`;
+    dishTitle = `High-Protein ${matchedNames[0]} & ${matchedNames[1]} ${styleSuffix}`;
   } else {
     totCal = 420; totP = 24; totC = 45; totF = 14; totFib = 5;
     ingredients.push({
