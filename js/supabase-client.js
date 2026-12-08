@@ -1356,11 +1356,36 @@ window.FYN_SUPABASE = {
         const { data, error } = await sb.from('food_logs').insert([payload]).select();
         if (error) throw error;
 
+        // Auto-deduct ingredients from user's grocery inventory
+        const groceryDeductions = await deductGroceryInSupabase(sb, activeUserId, userScope, payload.dish_name, body.items || [], body.ingredients_deduct || []);
+
         // Auto-update real-time daily AI audit across active biometrics
         await recalculateSupabaseAiAudit(sb, activeUserId, logDate);
 
-        return { message: 'Food item saved to Supabase!', item: data[0] };
+        return { message: 'Food item saved to Supabase!', item: data[0], grocery_deductions: groceryDeductions };
       }
+    }
+
+    // 11b. Manual Update Existing Food Log (/api/food/update)
+    if (path === '/api/food/update' && method === 'POST') {
+      const id = body.id;
+      if (!id) throw new Error('Food ID required');
+      const updateData = {
+        dish_name: body.dish_name || 'Logged Meal',
+        meal_type: body.meal_type || 'Lunch',
+        logged_time: body.logged_time || '',
+        calories: parseInt(body.calories || 0, 10),
+        protein: parseFloat(body.protein || 0),
+        carbs: parseFloat(body.carbs || 0),
+        fat: parseFloat(body.fat || 0),
+        fiber: parseFloat(body.fiber || 0),
+        notes: body.notes || ''
+      };
+      const { data, error } = await sb.from('food_logs').update(updateData).eq('id', id).select();
+      if (error) throw error;
+      const logDate = data?.[0]?.logged_date || new Date().toISOString().split('T')[0];
+      await recalculateSupabaseAiAudit(sb, activeUserId, logDate);
+      return { message: 'Food entry updated!', item: data?.[0] };
     }
 
     // 12. Food Log Edit / Delete (/api/food/:id)
@@ -1736,9 +1761,10 @@ window.FYN_SUPABASE = {
       const { data, error } = await sb.from('food_logs').insert([foodPayload]).select();
       if (error) throw error;
 
+      const deductions = await deductGroceryInSupabase(sb, activeUserId, userScope, tmpl.meal_name, [], []);
       await recalculateSupabaseAiAudit(sb, activeUserId, qDate);
 
-      return { message: `${tmpl.meal_name} added to today's food log in Supabase!`, item: data[0] };
+      return { message: `${tmpl.meal_name} added to today's food log in Supabase!`, item: data[0], grocery_deductions: deductions };
     }
 
     // 23. Workout Sessions (/api/workout-sessions)
@@ -1928,6 +1954,124 @@ window.FYN_SUPABASE = {
 
       const analysis = await runClientRecipeVoiceAnalysis(images, voiceText, mealType, geminiKey);
       return { success: true, result: analysis };
+    }
+
+    // 35. Grocery Inventory List & Add (/api/grocery)
+    if (path === '/api/grocery') {
+      if (method === 'GET') {
+        const { data, error } = await sb.from('grocery_items').select('*').in('user_id', userScope).order('updated_at', { ascending: false }).order('id', { ascending: true });
+        if (error) throw error;
+        return { items: data || [], master_catalog: window.FYN_MASTER_GROCERY };
+      }
+      if (method === 'POST') {
+        const rawName = (body.item_name || '').trim();
+        if (!rawName) throw new Error('Item name is required.');
+        const master = matchMasterGroceryItem(rawName);
+        const canonName = (master && body.normalize !== false) ? master.item_name : rawName;
+        const addQty = parseFloat(body.quantity || 0);
+        const unit = (body.unit || (master ? master.unit : 'g')).trim();
+        const category = (body.category || (master ? master.category : 'Pantry')).trim();
+        const validUpto = (body.valid_upto || '').trim();
+        const imageUrl = (body.image_url || '').trim();
+        const mode = body.mode || 'add';
+        const nowIso = new Date().toISOString();
+
+        const { data: existingRows } = await sb.from('grocery_items').select('*').in('user_id', userScope);
+        const ex = (existingRows || []).find(r => r.item_name.toLowerCase() === canonName.toLowerCase());
+        if (ex) {
+          const prevQty = parseFloat(ex.quantity || 0);
+          const newQty = +(mode === 'set' ? addQty : prevQty + addQty).toFixed(1);
+          const note = mode === 'set' ? `Manual adjust to ${newQty}${unit}` : `Restocked +${addQty}${unit} (prev left ${prevQty}${unit})`;
+          const finalExp = validUpto || ex.valid_upto || '';
+          const upd = { category: category || ex.category, previous_qty: prevQty, quantity: newQty, unit: unit || ex.unit, valid_upto: finalExp, last_change_note: note, updated_at: nowIso };
+          if (imageUrl) upd.image_url = imageUrl;
+          const { data: updated, error } = await sb.from('grocery_items').update(upd).eq('id', ex.id).select();
+          if (error) throw error;
+          return { message: `${canonName} updated in grocery inventory!`, item: updated?.[0] };
+        } else {
+          const prevQty = parseFloat(body.previous_qty || 0);
+          const newQty = +(addQty).toFixed(1);
+          const note = `Added ${newQty}${unit} (prev left ${prevQty}${unit})`;
+          const { data: inserted, error } = await sb.from('grocery_items').insert([{
+            user_id: activeUserId, item_name: canonName, category, quantity: newQty, previous_qty: prevQty,
+            unit, valid_upto: validUpto, last_change_note: note, image_url: imageUrl, updated_at: nowIso
+          }]).select();
+          if (error) throw error;
+          return { message: `${canonName} added to grocery inventory!`, item: inserted?.[0] };
+        }
+      }
+    }
+
+    // 36. Grocery Photo Scanner (/api/grocery/scan)
+    if (path === '/api/grocery/scan' && method === 'POST') {
+      const rawImg = body.image || '';
+      const geminiKey = (
+        body.gemini_api_key ||
+        (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') ||
+        activeUser?.gemini_api_key ||
+        (typeof document !== 'undefined' && document.getElementById('profGeminiKey') ? document.getElementById('profGeminiKey').value : '') ||
+        (typeof document !== 'undefined' && document.getElementById('tarGeminiKey') ? document.getElementById('tarGeminiKey').value : '') ||
+        ''
+      ).trim();
+      const scanned = await scanGroceryPhotoClient(rawImg, geminiKey);
+      const { data: existingRows } = await sb.from('grocery_items').select('*').in('user_id', userScope);
+      const sLow = (scanned.item_name || '').toLowerCase();
+      const master = matchMasterGroceryItem(sLow);
+      const match = (existingRows || []).find(r => {
+        const rLow = r.item_name.toLowerCase();
+        return rLow === sLow || (master && rLow === master.item_name.toLowerCase()) || (sLow && (sLow.includes(rLow) || rLow.includes(sLow)));
+      });
+      scanned.previous_qty_left = match ? parseFloat(match.quantity || 0) : 0;
+      scanned.existing_id = match ? match.id : null;
+      return { success: true, result: scanned };
+    }
+
+    // 37. Manual Adjust Grocery Item (/api/grocery/adjust)
+    if (path === '/api/grocery/adjust' && method === 'POST') {
+      const gid = body.id;
+      const { data: ex } = await sb.from('grocery_items').select('*').eq('id', gid).maybeSingle();
+      if (!ex) throw new Error('Grocery item not found');
+      const prevQty = parseFloat(ex.quantity || 0);
+      let newQty = prevQty;
+      if (body.delta !== undefined && body.delta !== null) {
+        newQty = +Math.max(0, prevQty + parseFloat(body.delta)).toFixed(1);
+      } else if (body.quantity !== undefined && body.quantity !== null) {
+        newQty = +Math.max(0, parseFloat(body.quantity)).toFixed(1);
+      }
+      const validUpto = body.valid_upto !== undefined ? body.valid_upto : (ex.valid_upto || '');
+      const note = `Manual adjust: ${prevQty} -> ${newQty}${ex.unit}`;
+      const { data: updated, error } = await sb.from('grocery_items').update({
+        previous_qty: prevQty, quantity: newQty, valid_upto: validUpto, last_change_note: note, updated_at: new Date().toISOString()
+      }).eq('id', gid).select();
+      if (error) throw error;
+      return { message: 'Grocery quantity updated!', previous_qty: prevQty, quantity: newQty, item: updated?.[0] };
+    }
+
+    // 38. Seed Master Weekly Grocery Checklist (/api/grocery/seed-checklist)
+    if (path === '/api/grocery/seed-checklist' && method === 'POST') {
+      const { data: existingRows } = await sb.from('grocery_items').select('item_name').in('user_id', userScope);
+      const existingSet = new Set((existingRows || []).map(r => r.item_name.toLowerCase()));
+      const defExp = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+      const nowIso = new Date().toISOString();
+      const rowsToInsert = window.FYN_MASTER_GROCERY
+        .filter(m => !existingSet.has(m.item_name.toLowerCase()))
+        .map(m => ({
+          user_id: activeUserId, item_name: m.item_name, category: m.category,
+          quantity: m.default_qty, previous_qty: 0, unit: m.unit, valid_upto: defExp,
+          last_change_note: 'Seeded from Master Weekly Grocery Plan', image_url: '', updated_at: nowIso
+        }));
+      if (rowsToInsert.length > 0) {
+        const { error } = await sb.from('grocery_items').insert(rowsToInsert);
+        if (error) throw error;
+      }
+      return { message: `Added ${rowsToInsert.length} items from your Master Weekly Grocery Checklist!`, added: rowsToInsert.length };
+    }
+
+    // 39. Delete Grocery Item (/api/grocery/:id)
+    if (path.startsWith('/api/grocery/') && method === 'DELETE') {
+      const gid = parseInt(path.split('/').pop(), 10);
+      await sb.from('grocery_items').delete().eq('id', gid);
+      return { message: 'Grocery item removed.' };
     }
 
     // Fallback for unhandled endpoints
@@ -2521,6 +2665,24 @@ function estimateFoodMacrosClient(query) {
     };
   }
 
+  // 0. Check User's Go-To Recipes PDF Catalog first
+  for (const r of (window.FYN_GO_TO_RECIPES || [])) {
+    if (r.name.toLowerCase() === q || r.name.toLowerCase().includes(q) || (r.alias || []).some(a => q.includes(a))) {
+      return {
+        dish_name: r.name,
+        meal_type: r.type,
+        calories: r.cal,
+        protein: r.p,
+        carbs: r.c,
+        fat: r.f,
+        fiber: r.fib,
+        ingredients: r.ingredients,
+        notes: r.notes,
+        source: 'Your Go-To Recipes PDF'
+      };
+    }
+  }
+
   const db = [
     { name: 'Salted Peanuts (30g)', match: ['salted peanut', 'namkeen peanut', 'peanut salted', 'salted peanuts'], cal: 170, p: 8.0, c: 5.0, f: 14.0, fib: 2.5, type: 'Snack', notes: 'HealthifyMe: 30g salted peanuts' },
     { name: 'Salted Peanuts (100g)', match: ['100g peanut', '100g salted peanut', 'peanuts 100g', 'salted peanuts 100g'], cal: 567, p: 26.0, c: 16.0, f: 49.0, fib: 8.5, type: 'Snack', notes: 'HealthifyMe: 100g salted peanuts' },
@@ -2838,5 +3000,234 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     clinical_dietitian_summary: `Balanced recipe with ${Math.round(totP)}g complete protein and optimal essential micronutrient density.`,
     health_score: totP >= 25 ? 9 : 8,
     _source: 'clinical-culinary-engine'
+  };
+}
+
+// ===================================================================
+// GO-TO RECIPES CATALOG & GROCERY AUTO-DEDUCTION ENGINE (FROM PLAN PDF)
+// ===================================================================
+window.FYN_MASTER_GROCERY = [
+  { item_name: 'Low-Fat / Fresh Paneer', category: 'Protein & Dairy', default_qty: 700, unit: 'g', aliases: ['paneer', 'low-fat paneer', 'fresh paneer', 'paneer cubes', 'grated paneer', 'crumbled paneer'] },
+  { item_name: 'Skyr / High-Protein Greek Yogurt', category: 'Protein & Dairy', default_qty: 700, unit: 'g', aliases: ['skyr', 'skyr yogurt', 'greek yogurt', 'hung curd', 'curd', 'yogurt'] },
+  { item_name: 'Silken Tofu', category: 'Protein & Dairy', default_qty: 200, unit: 'g', aliases: ['silken tofu', 'tofu'] },
+  { item_name: 'Button Mushrooms', category: 'Produce', default_qty: 450, unit: 'g', aliases: ['button mushrooms', 'mushroom', 'mushrooms', 'sauteed mushrooms', 'sliced mushrooms'] },
+  { item_name: 'Broccoli', category: 'Produce', default_qty: 500, unit: 'g', aliases: ['broccoli', 'broccoli florets', 'blanched broccoli', 'boiled broccoli', 'steamed broccoli'] },
+  { item_name: 'Onions, Tomatoes, Cucumber', category: 'Produce', default_qty: 750, unit: 'g', aliases: ['onion', 'onions', 'tomato', 'tomatoes', 'cucumber', 'tomato puree', 'tomato-onion'] },
+  { item_name: 'Carrots', category: 'Produce', default_qty: 400, unit: 'g', aliases: ['carrot', 'carrots'] },
+  { item_name: 'Bell Peppers / Capsicum', category: 'Produce', default_qty: 250, unit: 'g', aliases: ['bell pepper', 'bell peppers', 'capsicum'] },
+  { item_name: 'Green Peas (Matar)', category: 'Produce', default_qty: 250, unit: 'g', aliases: ['green peas', 'peas', 'matar'] },
+  { item_name: 'Lauki (Bottle Gourd)', category: 'Produce', default_qty: 300, unit: 'g', aliases: ['lauki', 'bottle gourd'] },
+  { item_name: 'Potatoes', category: 'Produce', default_qty: 250, unit: 'g', aliases: ['potato', 'potatoes', 'aloo'] },
+  { item_name: 'French Beans', category: 'Produce', default_qty: 150, unit: 'g', aliases: ['french beans', 'beans'] },
+  { item_name: 'Cauliflower', category: 'Produce', default_qty: 250, unit: 'g', aliases: ['cauliflower', 'gobi', 'gobhi'] },
+  { item_name: 'Beetroot', category: 'Produce', default_qty: 200, unit: 'g', aliases: ['beetroot', 'beet'] },
+  { item_name: 'Sweet Corn', category: 'Produce', default_qty: 100, unit: 'g', aliases: ['sweet corn', 'corn'] },
+  { item_name: 'Spinach (Palak) + Sarson & Bathua', category: 'Produce', default_qty: 500, unit: 'g', aliases: ['spinach', 'palak', 'sarson', 'bathua', 'greens'] },
+  { item_name: 'Herbs & Aromatics', category: 'Produce', default_qty: 300, unit: 'g', aliases: ['coriander', 'mint', 'basil', 'fresh basil', 'ginger', 'garlic', 'green chilies', 'lemon', 'lime'] },
+  { item_name: 'Golden Kiwi', category: 'Fruits', default_qty: 75, unit: 'g', aliases: ['golden kiwi', 'kiwi'] },
+  { item_name: 'Dragon Fruit', category: 'Fruits', default_qty: 150, unit: 'g', aliases: ['dragon fruit'] },
+  { item_name: 'Pomegranate', category: 'Fruits', default_qty: 150, unit: 'g', aliases: ['pomegranate', 'pomegranate pearls', 'anar'] },
+  { item_name: 'Zero-Maida Whole-Wheat Bread', category: 'Grains & Bread', default_qty: 250, unit: 'g', aliases: ['zero-maida whole-wheat bread', 'whole-wheat bread', 'whole wheat bread', 'brown bread'] },
+  { item_name: 'Sourdough Bread', category: 'Grains & Bread', default_qty: 250, unit: 'g', aliases: ['sourdough bread', 'sourdough'] },
+  { item_name: 'Raw Quinoa', category: 'Grains & Bread', default_qty: 500, unit: 'g', aliases: ['quinoa', 'raw quinoa', 'cooked quinoa'] },
+  { item_name: 'Dry Soya Chunks', category: 'Pantry & Protein', default_qty: 200, unit: 'g', aliases: ['soya chunks', 'dry soya chunks', 'raw soya chunks', 'soya'] },
+  { item_name: 'Dry Rajma, White Chole & Moong/Masoor Dal', category: 'Pantry & Protein', default_qty: 500, unit: 'g', aliases: ['rajma', 'boiled rajma', 'chole', 'chickpeas', 'boiled chickpeas', 'moong', 'masoor', 'dal', 'urad dal'] },
+  { item_name: 'Avvatar Unflavoured Whey', category: 'Supplements', default_qty: 1000, unit: 'g', aliases: ['avvatar', 'avvatar whey', 'unflavoured whey', 'whey protein', 'whey'] },
+  { item_name: 'Chia Seeds', category: 'Nuts & Seeds', default_qty: 250, unit: 'g', aliases: ['chia seeds', 'chia'] },
+  { item_name: 'Walnuts', category: 'Nuts & Seeds', default_qty: 150, unit: 'g', aliases: ['walnuts', 'walnut', 'chopped walnuts', 'roasted walnuts'] },
+  { item_name: 'Almonds', category: 'Nuts & Seeds', default_qty: 150, unit: 'g', aliases: ['almonds', 'almond', 'badam'] },
+  { item_name: 'Cashews', category: 'Nuts & Seeds', default_qty: 100, unit: 'g', aliases: ['cashews', 'cashew', 'kaju'] },
+  { item_name: 'Pumpkin, Hemp & White Sesame Seeds', category: 'Nuts & Seeds', default_qty: 300, unit: 'g', aliases: ['sesame seeds', 'white sesame seeds', 'pumpkin seeds', 'hemp seeds', 'mixed seeds', 'roasted mixed seeds'] },
+  { item_name: 'Makhana (Fox Nuts)', category: 'Nuts & Seeds', default_qty: 100, unit: 'g', aliases: ['makhana', 'fox nuts'] },
+  { item_name: 'Besan (Gram Flour)', category: 'Pantry & Flours', default_qty: 500, unit: 'g', aliases: ['besan', 'gram flour'] },
+  { item_name: 'Suji / Rava (Semolina)', category: 'Pantry & Flours', default_qty: 500, unit: 'g', aliases: ['suji', 'rava', 'semolina'] },
+  { item_name: 'Whole-Wheat Atta', category: 'Pantry & Flours', default_qty: 1000, unit: 'g', aliases: ['atta', 'whole-wheat atta', 'roti', 'rotis', 'whole-wheat rotis'] },
+  { item_name: 'Rice (Raw)', category: 'Grains & Bread', default_qty: 1000, unit: 'g', aliases: ['rice', 'cooked rice', 'herbed rice'] },
+  { item_name: 'Mozzarella Cheese', category: 'Protein & Dairy', default_qty: 200, unit: 'g', aliases: ['mozzarella', 'grated mozzarella', 'cheese'] },
+  { item_name: 'Basil Pesto', category: 'Pantry & Condiments', default_qty: 150, unit: 'g', aliases: ['basil pesto', 'pesto'] }
+];
+
+window.FYN_GO_TO_RECIPES = [
+  { name: 'Grilled Paneer & Crunchy Walnut Veggie Platter (Post-Workout)', alias: ['grilled paneer', 'walnut veggie platter', 'crunchy walnut', 'post-workout platter'], cal: 545, p: 33.0, c: 12.0, f: 40.0, fib: 6.0, type: 'Dinner', notes: 'Gut Score: 9/10 | Micros: Omega-3 ALA (walnuts), Calcium & B12 (paneer), Vitamin C & Sulforaphane (broccoli).', ingredients: [{ name: 'Low-Fat / Fresh Paneer', qty: 150, unit: 'g' }, { name: 'French Beans', qty: 80, unit: 'g' }, { name: 'Broccoli', qty: 80, unit: 'g' }, { name: 'Bell Peppers / Capsicum', qty: 60, unit: 'g' }, { name: 'Walnuts', qty: 10, unit: 'g' }, { name: 'Pumpkin, Hemp & White Sesame Seeds', qty: 3, unit: 'g' }] },
+  { name: 'Creamy Broccoli & Corn Toast + Skyr Fruit Bowl', alias: ['creamy broccoli', 'corn toast', 'skyr fruit bowl', 'broccoli & corn toast'], cal: 590, p: 36.0, c: 78.0, f: 14.0, fib: 13.0, type: 'Breakfast', notes: 'Gut Score: 8.5/10 | Micros: Potassium & Vitamin K (kiwi/broccoli), Polyphenols (pomegranate), Probiotics (Skyr).', ingredients: [{ name: 'Zero-Maida Whole-Wheat Bread', qty: 90, unit: 'g' }, { name: 'Broccoli', qty: 50, unit: 'g' }, { name: 'Sweet Corn', qty: 50, unit: 'g' }, { name: 'Low-Fat / Fresh Paneer', qty: 50, unit: 'g' }, { name: 'Cashews', qty: 6, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 70, unit: 'g' }, { name: 'Golden Kiwi', qty: 75, unit: 'g' }, { name: 'Dragon Fruit', qty: 50, unit: 'g' }, { name: 'Pomegranate', qty: 20, unit: 'g' }, { name: 'Pumpkin, Hemp & White Sesame Seeds', qty: 10, unit: 'g' }] },
+  { name: 'Stir-Fried Broccoli, Mushroom & Paneer Bowl', alias: ['stir-fried broccoli', 'stir fried broccoli', 'mushroom & paneer bowl'], cal: 520, p: 36.0, c: 22.0, f: 32.0, fib: 7.0, type: 'Lunch', notes: 'Gut Score: 8.5/10 | Micros: Selenium & Ergothioneine (mushrooms), Calcium, Iron. (+100g rice = +130 kcal)', ingredients: [{ name: 'Button Mushrooms', qty: 150, unit: 'g' }, { name: 'Low-Fat / Fresh Paneer', qty: 150, unit: 'g' }, { name: 'Broccoli', qty: 100, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 50, unit: 'g' }, { name: 'Pumpkin, Hemp & White Sesame Seeds', qty: 3, unit: 'g' }] },
+  { name: 'Healthy Steamed Superfood Salad with Greek Yogurt Dressing', alias: ['healthy steamed superfood salad', 'steamed superfood salad', 'greek yogurt dressing salad'], cal: 415, p: 28.0, c: 22.0, f: 24.0, fib: 8.0, type: 'Lunch', notes: 'Gut Score: 9.5/10 | Micros: Beta-carotene/Vitamin A (carrots), Vitamin C, Calcium, Probiotics.', ingredients: [{ name: 'Low-Fat / Fresh Paneer', qty: 100, unit: 'g' }, { name: 'Broccoli', qty: 60, unit: 'g' }, { name: 'Carrots', qty: 40, unit: 'g' }, { name: 'French Beans', qty: 40, unit: 'g' }, { name: 'Bell Peppers / Capsicum', qty: 50, unit: 'g' }, { name: 'Sweet Corn', qty: 25, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 60, unit: 'g' }] },
+  { name: 'High-Protein Broccoli, Paneer & Skyr Jar Salad', alias: ['jar salad', 'skyr jar salad', 'broccoli, paneer & skyr jar salad'], cal: 370, p: 35.0, c: 25.0, f: 14.0, fib: 7.0, type: 'Lunch', notes: 'Gut Score: 9/10 | Micros: Calcium, Phosphorus, Folate, Vitamin C (zero oil).', ingredients: [{ name: 'Broccoli', qty: 100, unit: 'g' }, { name: 'Low-Fat / Fresh Paneer', qty: 100, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 100, unit: 'g' }, { name: 'Sweet Corn', qty: 40, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 120, unit: 'g' }] },
+  { name: 'Mushroom Mutter Masala with Creamy Skyr Finish', alias: ['mushroom mutter masala', 'mushroom matar', 'creamy skyr finish'], cal: 450, p: 35.0, c: 34.0, f: 18.0, fib: 9.0, type: 'Dinner', notes: 'Gut Score: 9/10 | Micros: Vitamin D precursors & Selenium (mushrooms), B-vitamins, Zinc.', ingredients: [{ name: 'Button Mushrooms', qty: 200, unit: 'g' }, { name: 'Green Peas (Matar)', qty: 100, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 225, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 100, unit: 'g' }, { name: 'Bell Peppers / Capsicum', qty: 60, unit: 'g' }] },
+  { name: 'Creamy Mushroom over Herbed Rice', alias: ['creamy mushroom', 'herbed rice', 'creamy mushroom over herbed rice'], cal: 565, p: 12.0, c: 48.0, f: 36.0, fib: 4.0, type: 'Lunch', notes: 'Gut Score: 6.5/10 | Micros: Niacin (B3), Pantothenic Acid (B5), Copper. (Pair with 1 scoop Avvatar Whey = +130 kcal/+28g P)', ingredients: [{ name: 'Button Mushrooms', qty: 120, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 40, unit: 'g' }, { name: 'Rice (Raw)', qty: 50, unit: 'g' }] },
+  { name: 'Homemade Walnut-Basil Pesto & Mushroom Grilled Cheese', alias: ['walnut-basil pesto', 'walnut basil pesto', 'mushroom grilled cheese'], cal: 580, p: 24.0, c: 44.0, f: 34.0, fib: 6.0, type: 'Snack', notes: 'Gut Score: 7.5/10 | Micros: Omega-3 fatty acids, Calcium, Vitamin K (basil).', ingredients: [{ name: 'Sourdough Bread', qty: 80, unit: 'g' }, { name: 'Button Mushrooms', qty: 100, unit: 'g' }, { name: 'Mozzarella Cheese', qty: 35, unit: 'g' }, { name: 'Walnuts', qty: 15, unit: 'g' }, { name: 'Herbs & Aromatics', qty: 15, unit: 'g' }] },
+  { name: 'Caramelised Onion, Basil Pesto & Mozzarella Sourdough Toastie', alias: ['caramelised onion', 'caramelized onion', 'sourdough toastie', 'mozzarella sourdough toastie'], cal: 565, p: 21.0, c: 48.0, f: 32.0, fib: 5.0, type: 'Snack', notes: 'Gut Score: 7.5/10 | Micros: Quercetin (onions), Calcium, Vitamin E (pesto).', ingredients: [{ name: 'Sourdough Bread', qty: 80, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 100, unit: 'g' }, { name: 'Mozzarella Cheese', qty: 35, unit: 'g' }, { name: 'Basil Pesto', qty: 20, unit: 'g' }] },
+  { name: 'Roasted Masala Soya Chunks Curry', alias: ['roasted masala soya chunks', 'soya chunks curry', 'masala soya'], cal: 540, p: 38.0, c: 48.0, f: 21.0, fib: 13.0, type: 'Lunch', notes: 'Gut Score: 8/10 | Micros: Plant Iron, Isoflavones, Folate, Potassium.', ingredients: [{ name: 'Dry Soya Chunks', qty: 60, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 50, unit: 'g' }, { name: 'Besan (Gram Flour)', qty: 15, unit: 'g' }, { name: 'Bell Peppers / Capsicum', qty: 60, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 140, unit: 'g' }] },
+  { name: 'Air-Fried Rainbow Veggies & Paneer over Spiced Skyr Bowl', alias: ['air-fried rainbow veggies', 'rainbow veggies', 'spiced skyr bowl'], cal: 550, p: 50.0, c: 36.0, f: 22.0, fib: 10.0, type: 'Dinner', notes: 'Gut Score: 9.5/10 | Micros: Nitrates & Betalains (beetroot), Vitamin A, Calcium.', ingredients: [{ name: 'Low-Fat / Fresh Paneer', qty: 100, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 225, unit: 'g' }, { name: 'Beetroot', qty: 100, unit: 'g' }, { name: 'Carrots', qty: 80, unit: 'g' }, { name: 'Cauliflower', qty: 100, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 50, unit: 'g' }] },
+  { name: 'High-Protein Paneer & Spinach Stuffed Besan-Suji Chilla', alias: ['besan-suji chilla', 'besan suji chilla', 'paneer & spinach stuffed', 'spinach stuffed chilla'], cal: 497, p: 51.0, c: 39.0, f: 16.0, fib: 7.5, type: 'Breakfast', notes: 'Gut Score: 9/10 | Micros: Iron & Lutein (spinach), Calcium, Folate, Magnesium.', ingredients: [{ name: 'Besan (Gram Flour)', qty: 40, unit: 'g' }, { name: 'Suji / Rava (Semolina)', qty: 10, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 100, unit: 'g' }, { name: 'Low-Fat / Fresh Paneer', qty: 100, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 20, unit: 'g' }, { name: 'Carrots', qty: 20, unit: 'g' }, { name: 'Bell Peppers / Capsicum', qty: 20, unit: 'g' }, { name: 'Spinach (Palak) + Sarson & Bathua', qty: 50, unit: 'g' }, { name: 'Pumpkin, Hemp & White Sesame Seeds', qty: 3, unit: 'g' }] },
+  { name: 'Nepali-Style Soya Chukani (Tempered Yogurt & Soya Bowl)', alias: ['nepali-style soya chukani', 'soya chukani', 'chukani', 'tempered yogurt & soya'], cal: 445, p: 39.0, c: 26.0, f: 20.0, fib: 8.0, type: 'Dinner', notes: 'Gut Score: 9/10 | Micros: Curcumin (turmeric), Probiotics, Iron, Calcium.', ingredients: [{ name: 'Dry Soya Chunks', qty: 50, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 125, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 50, unit: 'g' }] },
+  { name: 'Spicy Peri-Peri Chickpea, Paneer & Rice Skillet', alias: ['peri-peri chickpea', 'peri peri chickpea', 'chickpea, paneer & rice skillet'], cal: 565, p: 34.0, c: 64.0, f: 19.0, fib: 11.0, type: 'Lunch', notes: 'Gut Score: 8.5/10 | Micros: Manganese, Folate, Zinc, Calcium.', ingredients: [{ name: 'Dry Rajma, White Chole & Moong/Masoor Dal', qty: 50, unit: 'g' }, { name: 'Low-Fat / Fresh Paneer', qty: 100, unit: 'g' }, { name: 'Rice (Raw)', qty: 50, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 40, unit: 'g' }] },
+  { name: 'Melt-in-Mouth High-Protein Lauki Kebabs (4 Kebabs)', alias: ['lauki kebabs', 'melt-in-mouth', 'bottle gourd kebabs'], cal: 380, p: 36.0, c: 30.0, f: 12.0, fib: 8.0, type: 'Snack', notes: 'Gut Score: 9.5/10 | Micros: Electrolytes/Potassium (lauki), Calcium, Iron.', ingredients: [{ name: 'Lauki (Bottle Gourd)', qty: 200, unit: 'g' }, { name: 'Low-Fat / Fresh Paneer', qty: 100, unit: 'g' }, { name: 'Besan (Gram Flour)', qty: 35, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 30, unit: 'g' }] },
+  { name: 'Creamy Silken Tofu & Skyr Rava Upma', alias: ['silken tofu', 'rava upma', 'skyr rava upma', 'tofu & skyr rava upma'], cal: 435, p: 25.0, c: 48.0, f: 15.0, fib: 7.0, type: 'Breakfast', notes: 'Gut Score: 8.5/10 | Micros: Soy Isoflavones, Selenium, Probiotics, Vitamin A.', ingredients: [{ name: 'Suji / Rava (Semolina)', qty: 50, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 100, unit: 'g' }, { name: 'Silken Tofu', qty: 100, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 40, unit: 'g' }, { name: 'Carrots', qty: 30, unit: 'g' }, { name: 'Green Peas (Matar)', qty: 30, unit: 'g' }] },
+  { name: '15-Minute Garlic-Ginger Veggie Quinoa Stir-Fry', alias: ['quinoa stir-fry', 'quinoa stir fry', 'garlic-ginger veggie quinoa'], cal: 295, p: 9.0, c: 45.0, f: 9.0, fib: 7.0, type: 'Lunch', notes: 'Gut Score: 9/10 | Micros: Magnesium, Manganese, Folate, Vitamin C. (Pair with 1.5 scoops Avvatar Whey = +195 kcal/+42g P)', ingredients: [{ name: 'Raw Quinoa', qty: 55, unit: 'g' }, { name: 'Carrots', qty: 40, unit: 'g' }, { name: 'French Beans', qty: 40, unit: 'g' }, { name: 'Bell Peppers / Capsicum', qty: 40, unit: 'g' }, { name: 'Sweet Corn', qty: 25, unit: 'g' }] },
+  { name: 'Spinach-Paneer Besan Wrap + Classic / Beetroot / Avocado Hummus', alias: ['spinach-paneer besan wrap', 'besan wrap', 'hummus wrap'], cal: 465, p: 31.0, c: 44.0, f: 18.0, fib: 9.0, type: 'Lunch', notes: 'Gut Score: 9/10 | Micros: Folate (B9), Iron, Vitamin E.', ingredients: [{ name: 'Besan (Gram Flour)', qty: 45, unit: 'g' }, { name: 'Low-Fat / Fresh Paneer', qty: 30, unit: 'g' }, { name: 'Spinach (Palak) + Sarson & Bathua', qty: 30, unit: 'g' }, { name: 'Skyr / High-Protein Greek Yogurt', qty: 50, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 30, unit: 'g' }, { name: 'Bell Peppers / Capsicum', qty: 30, unit: 'g' }, { name: 'Dry Rajma, White Chole & Moong/Masoor Dal', qty: 20, unit: 'g' }] },
+  { name: 'Punjabi Rajma Rice Bowl (Controlled Portion)', alias: ['punjabi rajma rice bowl', 'rajma rice bowl'], cal: 465, p: 15.0, c: 76.0, f: 10.0, fib: 12.0, type: 'Lunch', notes: 'Gut Score: 8/10 | Micros: Folate (B9), Molybdenum, Iron, Potassium. (Pair with 1 scoop Avvatar Whey = +130 kcal/+28g P)', ingredients: [{ name: 'Dry Rajma, White Chole & Moong/Masoor Dal', qty: 55, unit: 'g' }, { name: 'Rice (Raw)', qty: 50, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 110, unit: 'g' }] },
+  { name: 'Homestyle Mix Veg Sabzi with 2 Whole-Wheat Rotis', alias: ['homestyle mix veg', 'mix veg sabzi', 'mix veg'], cal: 410, p: 13.0, c: 64.0, f: 11.0, fib: 10.0, type: 'Dinner', notes: 'Gut Score: 8.5/10 | Micros: Vitamin A (beta-carotene), Vitamin K, Manganese, Selenium. (Pair with 1.5 scoops Avvatar Whey = +195 kcal/+42g P)', ingredients: [{ name: 'Cauliflower', qty: 60, unit: 'g' }, { name: 'Carrots', qty: 60, unit: 'g' }, { name: 'French Beans', qty: 60, unit: 'g' }, { name: 'Green Peas (Matar)', qty: 40, unit: 'g' }, { name: 'Onions, Tomatoes, Cucumber', qty: 40, unit: 'g' }, { name: 'Whole-Wheat Atta', qty: 70, unit: 'g' }] },
+  { name: 'Avvatar Unflavoured Whey (1 Scoop / 35g)', alias: ['avvatar', 'avvatar whey', 'unflavoured whey'], cal: 130, p: 28.0, c: 2.0, f: 1.0, fib: 0.0, type: 'Snack', notes: 'Pairing Whey Scoop: +130 kcal / +28g Protein.', ingredients: [{ name: 'Avvatar Unflavoured Whey', qty: 35, unit: 'g' }] }
+];
+
+function matchMasterGroceryItem(rawName = '') {
+  const n = (rawName || '').toLowerCase().trim();
+  if (!n) return null;
+  for (const m of window.FYN_MASTER_GROCERY) {
+    if (m.item_name.toLowerCase() === n || (m.aliases || []).some(a => a === n)) return m;
+  }
+  for (const m of window.FYN_MASTER_GROCERY) {
+    if ((m.aliases || []).some(a => a.length >= 3 && (n.includes(a) || a.includes(n)))) return m;
+  }
+  return null;
+}
+
+async function deductGroceryInSupabase(sb, activeUserId, userScope, dishName, rawItems = [], explicitDeduct = []) {
+  let toDeduct = Array.isArray(explicitDeduct) && explicitDeduct.length > 0 ? explicitDeduct : [];
+  if (toDeduct.length === 0) {
+    const dnLow = (dishName || '').toLowerCase().trim();
+    const matchedRecipe = window.FYN_GO_TO_RECIPES.find(r =>
+      r.name.toLowerCase() === dnLow || dnLow.includes(r.name.toLowerCase()) || (r.alias || []).some(a => dnLow.includes(a))
+    );
+    if (matchedRecipe) toDeduct = matchedRecipe.ingredients || [];
+  }
+  if (toDeduct.length === 0 && Array.isArray(rawItems) && rawItems.length > 0) {
+    toDeduct = rawItems.map(it => ({
+      name: it.name || it.ingredient || '',
+      qty: parseFloat(it.weight_g || it.qty || 50),
+      unit: it.unit || 'g'
+    })).filter(x => x.name && x.qty > 0);
+  }
+  if (toDeduct.length === 0) return [];
+
+  const { data: existingRows, error } = await sb.from('grocery_items').select('*').in('user_id', userScope);
+  if (error || !existingRows || existingRows.length === 0) return [];
+
+  const deductions = [];
+  const nowIso = new Date().toISOString();
+  for (const ing of toDeduct) {
+    const ingName = (ing.name || '').trim();
+    const deductQty = parseFloat(ing.qty || 0);
+    if (!ingName || deductQty <= 0) continue;
+
+    const ingLow = ingName.toLowerCase();
+    const master = matchMasterGroceryItem(ingName);
+    let row = existingRows.find(r => r.item_name.toLowerCase() === ingLow || (master && r.item_name.toLowerCase() === master.item_name.toLowerCase()));
+    if (!row) {
+      row = existingRows.find(r => {
+        const rLow = r.item_name.toLowerCase();
+        return rLow.includes(ingLow) || ingLow.includes(rLow) || (master && (master.aliases || []).some(a => rLow.includes(a)));
+      });
+    }
+    if (row) {
+      const prevQty = parseFloat(row.quantity || 0);
+      const newQty = +Math.max(0, prevQty - deductQty).toFixed(1);
+      const note = `-${deductQty}${row.unit} (${dishName.slice(0, 40)})`;
+      await sb.from('grocery_items').update({
+        previous_qty: prevQty,
+        quantity: newQty,
+        last_change_note: note,
+        updated_at: nowIso
+      }).eq('id', row.id);
+      row.previous_qty = prevQty;
+      row.quantity = newQty;
+      deductions.push({
+        item_name: row.item_name,
+        deducted: deductQty,
+        previous_qty: prevQty,
+        remaining: newQty,
+        unit: row.unit
+      });
+    }
+  }
+  return deductions;
+}
+
+async function scanGroceryPhotoClient(rawImage = '', geminiKey = '') {
+  if (geminiKey && rawImage) {
+    try {
+      const cleanB64 = rawImage.replace(/^data:[^;]+;base64,/, '');
+      const mimeMatch = rawImage.match(/^data:([^;]+);base64/);
+      const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+      const masterNames = window.FYN_MASTER_GROCERY.map(m => m.item_name).join(', ');
+      const prompt = `Inspect this grocery package, nutrition label, or receipt photo.
+Extract:
+- "item_name": product name (prefer matching one of: ${masterNames} if applicable)
+- "category": e.g. "Protein & Dairy", "Produce", "Grains & Bread", "Nuts & Seeds", "Pantry & Protein", "Fruits", "Supplements"
+- "quantity": numeric net weight or count (e.g. 200 for 200g, 500 for 500ml, 1000 for 1kg)
+- "unit": "g", "ml", "pcs", or "slices"
+- "valid_upto": expiry / best-before / use-by date in YYYY-MM-DD format if visible (else "")
+- "notes": brief note
+
+Respond ONLY with JSON.`;
+
+      for (const modelName of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']) {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: cleanB64 } }] }],
+            generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+          })
+        });
+        if (res.ok) {
+          const jsonRes = await res.json();
+          const cand = jsonRes?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (cand) {
+            const parsed = JSON.parse(cand.replace(/```json/g, '').replace(/```/g, '').trim());
+            parsed._source = modelName;
+            return parsed;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[Grocery Gemini Vision fallback]:', e);
+    }
+  }
+
+  let ocrText = '';
+  if (typeof window !== 'undefined' && window.Tesseract && rawImage && rawImage.startsWith('data:image')) {
+    try {
+      const scaledImg = await downscaleImageForOCR(rawImage, 1000);
+      const tRes = await Promise.race([
+        window.Tesseract.recognize(scaledImg, 'eng'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000))
+      ]);
+      ocrText = (tRes?.data?.text || '').toLowerCase();
+    } catch (_) {}
+  }
+
+  const matchedMaster = matchMasterGroceryItem(ocrText);
+  let itemName = matchedMaster ? matchedMaster.item_name : 'Grocery Item';
+  let category = matchedMaster ? matchedMaster.category : 'Pantry';
+  let qty = matchedMaster ? matchedMaster.default_qty : 200;
+  let unit = matchedMaster ? matchedMaster.unit : 'g';
+
+  const mKg = ocrText.match(/(\d+(?:\.\d+)?)\s*kg\b/i);
+  const mG = ocrText.match(/(\d+(?:\.\d+)?)\s*(?:g|gm|grams?)\b/i);
+  const mMl = ocrText.match(/(\d+(?:\.\d+)?)\s*(?:ml|ltr|l)\b/i);
+  if (mKg) { qty = parseFloat(mKg[1]) * 1000; unit = 'g'; }
+  else if (mG) { qty = parseFloat(mG[1]); unit = 'g'; }
+  else if (mMl) {
+    const v = parseFloat(mMl[1]);
+    qty = /ml/i.test(mMl[0]) ? v : v * 1000;
+    unit = 'ml';
+  }
+
+  let validUpto = '';
+  const mIso = ocrText.match(/(202\d[-/]\d{2}[-/]\d{2})/);
+  const mDmy = ocrText.match(/(\d{2})[-/](\d{2})[-/](202\d)/);
+  if (mIso) validUpto = mIso[1].replace(/\//g, '-');
+  else if (mDmy) validUpto = `${mDmy[3]}-${mDmy[2]}-${mDmy[1]}`;
+
+  return {
+    item_name: itemName,
+    category,
+    quantity: qty,
+    unit,
+    valid_upto: validUpto,
+    notes: ocrText ? 'Extracted via Grocery OCR Scanner — verify quantity & Valid Upto date' : 'Photo attached — enter Item Name, Quantity & Valid Upto date',
+    _source: 'ocr-grocery-scanner'
   };
 }

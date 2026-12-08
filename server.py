@@ -406,6 +406,24 @@ def init_db():
     ]:
         if cname not in med_cols:
             c.execute(f"ALTER TABLE medical_logs ADD COLUMN {cname} {ctype}")
+
+    # Grocery Inventory & Expiry Tracker
+    c.execute('''
+    CREATE TABLE IF NOT EXISTS grocery_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        item_name TEXT NOT NULL,
+        category TEXT DEFAULT 'Pantry',
+        quantity REAL NOT NULL DEFAULT 0,
+        previous_qty REAL NOT NULL DEFAULT 0,
+        unit TEXT NOT NULL DEFAULT 'g',
+        valid_upto TEXT DEFAULT '',
+        last_change_note TEXT DEFAULT '',
+        image_url TEXT DEFAULT '',
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    )
+    ''')
     
     conn.commit()
     conn.close()
@@ -1110,10 +1128,521 @@ HEALTHIFYME_INDIAN_FOODS_DB = [
     {"name": "Plain Dosa (1 piece)", "alias": ["dosa", "plain dosa", "sada dosa"], "cal": 135, "p": 3.5, "c": 24.0, "f": 2.5, "fib": 1.5, "type": "Breakfast", "notes": "HealthifyMe: 1 medium crisp plain dosa"}
 ]
 
+# -------------------------------------------------------------
+# User Go-To Recipes & Master Grocery Catalog (From Meal Plan PDF)
+# -------------------------------------------------------------
+MASTER_GROCERY_ITEMS = [
+    {"item_name": "Low-Fat / Fresh Paneer", "category": "Protein & Dairy", "default_qty": 700, "unit": "g", "aliases": ["paneer", "low-fat paneer", "fresh paneer", "paneer cubes", "grated paneer", "crumbled paneer"]},
+    {"item_name": "Skyr / High-Protein Greek Yogurt", "category": "Protein & Dairy", "default_qty": 700, "unit": "g", "aliases": ["skyr", "skyr yogurt", "greek yogurt", "hung curd", "curd", "yogurt"]},
+    {"item_name": "Silken Tofu", "category": "Protein & Dairy", "default_qty": 200, "unit": "g", "aliases": ["silken tofu", "tofu"]},
+    {"item_name": "Button Mushrooms", "category": "Produce", "default_qty": 450, "unit": "g", "aliases": ["button mushrooms", "mushroom", "mushrooms", "sauteed mushrooms", "sliced mushrooms"]},
+    {"item_name": "Broccoli", "category": "Produce", "default_qty": 500, "unit": "g", "aliases": ["broccoli", "broccoli florets", "blanched broccoli", "boiled broccoli", "steamed broccoli"]},
+    {"item_name": "Onions, Tomatoes, Cucumber", "category": "Produce", "default_qty": 750, "unit": "g", "aliases": ["onion", "onions", "tomato", "tomatoes", "cucumber", "tomato puree", "tomato-onion"]},
+    {"item_name": "Carrots", "category": "Produce", "default_qty": 400, "unit": "g", "aliases": ["carrot", "carrots"]},
+    {"item_name": "Bell Peppers / Capsicum", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["bell pepper", "bell peppers", "capsicum"]},
+    {"item_name": "Green Peas (Matar)", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["green peas", "peas", "matar"]},
+    {"item_name": "Lauki (Bottle Gourd)", "category": "Produce", "default_qty": 300, "unit": "g", "aliases": ["lauki", "bottle gourd"]},
+    {"item_name": "Potatoes", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["potato", "potatoes", "aloo"]},
+    {"item_name": "French Beans", "category": "Produce", "default_qty": 150, "unit": "g", "aliases": ["french beans", "beans"]},
+    {"item_name": "Cauliflower", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["cauliflower", "gobi", "gobhi"]},
+    {"item_name": "Beetroot", "category": "Produce", "default_qty": 200, "unit": "g", "aliases": ["beetroot", "beet"]},
+    {"item_name": "Sweet Corn", "category": "Produce", "default_qty": 100, "unit": "g", "aliases": ["sweet corn", "corn"]},
+    {"item_name": "Spinach (Palak) + Sarson & Bathua", "category": "Produce", "default_qty": 500, "unit": "g", "aliases": ["spinach", "palak", "sarson", "bathua", "greens"]},
+    {"item_name": "Herbs & Aromatics", "category": "Produce", "default_qty": 300, "unit": "g", "aliases": ["coriander", "mint", "basil", "fresh basil", "ginger", "garlic", "green chilies", "lemon", "lime"]},
+    {"item_name": "Golden Kiwi", "category": "Fruits", "default_qty": 75, "unit": "g", "aliases": ["golden kiwi", "kiwi"]},
+    {"item_name": "Dragon Fruit", "category": "Fruits", "default_qty": 150, "unit": "g", "aliases": ["dragon fruit"]},
+    {"item_name": "Pomegranate", "category": "Fruits", "default_qty": 150, "unit": "g", "aliases": ["pomegranate", "pomegranate pearls", "anar"]},
+    {"item_name": "Zero-Maida Whole-Wheat Bread", "category": "Grains & Bread", "default_qty": 250, "unit": "g", "aliases": ["zero-maida whole-wheat bread", "whole-wheat bread", "whole wheat bread", "brown bread"]},
+    {"item_name": "Sourdough Bread", "category": "Grains & Bread", "default_qty": 250, "unit": "g", "aliases": ["sourdough bread", "sourdough"]},
+    {"item_name": "Raw Quinoa", "category": "Grains & Bread", "default_qty": 500, "unit": "g", "aliases": ["quinoa", "raw quinoa", "cooked quinoa"]},
+    {"item_name": "Dry Soya Chunks", "category": "Pantry & Protein", "default_qty": 200, "unit": "g", "aliases": ["soya chunks", "dry soya chunks", "raw soya chunks", "soya"]},
+    {"item_name": "Dry Rajma, White Chole & Moong/Masoor Dal", "category": "Pantry & Protein", "default_qty": 500, "unit": "g", "aliases": ["rajma", "boiled rajma", "chole", "chickpeas", "boiled chickpeas", "moong", "masoor", "dal", "urad dal"]},
+    {"item_name": "Avvatar Unflavoured Whey", "category": "Supplements", "default_qty": 1000, "unit": "g", "aliases": ["avvatar", "avvatar whey", "unflavoured whey", "whey protein", "whey"]},
+    {"item_name": "Chia Seeds", "category": "Nuts & Seeds", "default_qty": 250, "unit": "g", "aliases": ["chia seeds", "chia"]},
+    {"item_name": "Walnuts", "category": "Nuts & Seeds", "default_qty": 150, "unit": "g", "aliases": ["walnuts", "walnut", "chopped walnuts", "roasted walnuts"]},
+    {"item_name": "Almonds", "category": "Nuts & Seeds", "default_qty": 150, "unit": "g", "aliases": ["almonds", "almond", "badam"]},
+    {"item_name": "Cashews", "category": "Nuts & Seeds", "default_qty": 100, "unit": "g", "aliases": ["cashews", "cashew", "kaju"]},
+    {"item_name": "Pumpkin, Hemp & White Sesame Seeds", "category": "Nuts & Seeds", "default_qty": 300, "unit": "g", "aliases": ["sesame seeds", "white sesame seeds", "pumpkin seeds", "hemp seeds", "mixed seeds", "roasted mixed seeds"]},
+    {"item_name": "Makhana (Fox Nuts)", "category": "Nuts & Seeds", "default_qty": 100, "unit": "g", "aliases": ["makhana", "fox nuts"]},
+    {"item_name": "Besan (Gram Flour)", "category": "Pantry & Flours", "default_qty": 500, "unit": "g", "aliases": ["besan", "gram flour"]},
+    {"item_name": "Suji / Rava (Semolina)", "category": "Pantry & Flours", "default_qty": 500, "unit": "g", "aliases": ["suji", "rava", "semolina"]},
+    {"item_name": "Whole-Wheat Atta", "category": "Pantry & Flours", "default_qty": 1000, "unit": "g", "aliases": ["atta", "whole-wheat atta", "roti", "rotis", "whole-wheat rotis"]},
+    {"item_name": "Rice (Raw)", "category": "Grains & Bread", "default_qty": 1000, "unit": "g", "aliases": ["rice", "cooked rice", "herbed rice"]},
+    {"item_name": "Mozzarella Cheese", "category": "Protein & Dairy", "default_qty": 200, "unit": "g", "aliases": ["mozzarella", "grated mozzarella", "cheese"]},
+    {"item_name": "Basil Pesto", "category": "Pantry & Condiments", "default_qty": 150, "unit": "g", "aliases": ["basil pesto", "pesto"]},
+]
+
+GO_TO_RECIPES_DB = [
+    {
+        "name": "Grilled Paneer & Crunchy Walnut Veggie Platter (Post-Workout)",
+        "alias": ["grilled paneer", "walnut veggie platter", "crunchy walnut", "post-workout platter"],
+        "cal": 545, "p": 33.0, "c": 12.0, "f": 40.0, "fib": 6.0, "type": "Dinner",
+        "notes": "Gut Score: 9/10 | Micros: Omega-3 ALA (walnuts), Calcium & B12 (paneer), Vitamin C & Sulforaphane (broccoli).",
+        "ingredients": [
+            {"name": "Low-Fat / Fresh Paneer", "qty": 150, "unit": "g"},
+            {"name": "French Beans", "qty": 80, "unit": "g"},
+            {"name": "Broccoli", "qty": 80, "unit": "g"},
+            {"name": "Bell Peppers / Capsicum", "qty": 60, "unit": "g"},
+            {"name": "Walnuts", "qty": 10, "unit": "g"},
+            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 3, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Creamy Broccoli & Corn Toast + Skyr Fruit Bowl",
+        "alias": ["creamy broccoli", "corn toast", "skyr fruit bowl", "broccoli & corn toast"],
+        "cal": 590, "p": 36.0, "c": 78.0, "f": 14.0, "fib": 13.0, "type": "Breakfast",
+        "notes": "Gut Score: 8.5/10 | Micros: Potassium & Vitamin K (kiwi/broccoli), Polyphenols (pomegranate), Probiotics (Skyr).",
+        "ingredients": [
+            {"name": "Zero-Maida Whole-Wheat Bread", "qty": 90, "unit": "g"},
+            {"name": "Broccoli", "qty": 50, "unit": "g"},
+            {"name": "Sweet Corn", "qty": 50, "unit": "g"},
+            {"name": "Low-Fat / Fresh Paneer", "qty": 50, "unit": "g"},
+            {"name": "Cashews", "qty": 6, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 70, "unit": "g"},
+            {"name": "Golden Kiwi", "qty": 75, "unit": "g"},
+            {"name": "Dragon Fruit", "qty": 50, "unit": "g"},
+            {"name": "Pomegranate", "qty": 20, "unit": "g"},
+            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 10, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Stir-Fried Broccoli, Mushroom & Paneer Bowl",
+        "alias": ["stir-fried broccoli", "stir fried broccoli", "mushroom & paneer bowl"],
+        "cal": 520, "p": 36.0, "c": 22.0, "f": 32.0, "fib": 7.0, "type": "Lunch",
+        "notes": "Gut Score: 8.5/10 | Micros: Selenium & Ergothioneine (mushrooms), Calcium, Iron. (+100g rice = +130 kcal)",
+        "ingredients": [
+            {"name": "Button Mushrooms", "qty": 150, "unit": "g"},
+            {"name": "Low-Fat / Fresh Paneer", "qty": 150, "unit": "g"},
+            {"name": "Broccoli", "qty": 100, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 50, "unit": "g"},
+            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 3, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Healthy Steamed Superfood Salad with Greek Yogurt Dressing",
+        "alias": ["healthy steamed superfood salad", "steamed superfood salad", "greek yogurt dressing salad"],
+        "cal": 415, "p": 28.0, "c": 22.0, "f": 24.0, "fib": 8.0, "type": "Lunch",
+        "notes": "Gut Score: 9.5/10 | Micros: Beta-carotene/Vitamin A (carrots), Vitamin C, Calcium, Probiotics.",
+        "ingredients": [
+            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
+            {"name": "Broccoli", "qty": 60, "unit": "g"},
+            {"name": "Carrots", "qty": 40, "unit": "g"},
+            {"name": "French Beans", "qty": 40, "unit": "g"},
+            {"name": "Bell Peppers / Capsicum", "qty": 50, "unit": "g"},
+            {"name": "Sweet Corn", "qty": 25, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 60, "unit": "g"},
+        ]
+    },
+    {
+        "name": "High-Protein Broccoli, Paneer & Skyr Jar Salad",
+        "alias": ["jar salad", "skyr jar salad", "broccoli, paneer & skyr jar salad"],
+        "cal": 370, "p": 35.0, "c": 25.0, "f": 14.0, "fib": 7.0, "type": "Lunch",
+        "notes": "Gut Score: 9/10 | Micros: Calcium, Phosphorus, Folate, Vitamin C (zero oil).",
+        "ingredients": [
+            {"name": "Broccoli", "qty": 100, "unit": "g"},
+            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 100, "unit": "g"},
+            {"name": "Sweet Corn", "qty": 40, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 120, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Mushroom Mutter Masala with Creamy Skyr Finish",
+        "alias": ["mushroom mutter masala", "mushroom matar", "creamy skyr finish"],
+        "cal": 450, "p": 35.0, "c": 34.0, "f": 18.0, "fib": 9.0, "type": "Dinner",
+        "notes": "Gut Score: 9/10 | Micros: Vitamin D precursors & Selenium (mushrooms), B-vitamins, Zinc.",
+        "ingredients": [
+            {"name": "Button Mushrooms", "qty": 200, "unit": "g"},
+            {"name": "Green Peas (Matar)", "qty": 100, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 225, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 100, "unit": "g"},
+            {"name": "Bell Peppers / Capsicum", "qty": 60, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Creamy Mushroom over Herbed Rice",
+        "alias": ["creamy mushroom", "herbed rice", "creamy mushroom over herbed rice"],
+        "cal": 565, "p": 12.0, "c": 48.0, "f": 36.0, "fib": 4.0, "type": "Lunch",
+        "notes": "Gut Score: 6.5/10 | Micros: Niacin (B3), Pantothenic Acid (B5), Copper. (Pair with 1 scoop Avvatar Whey = +130 kcal/+28g P)",
+        "ingredients": [
+            {"name": "Button Mushrooms", "qty": 120, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
+            {"name": "Rice (Raw)", "qty": 50, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Homemade Walnut-Basil Pesto & Mushroom Grilled Cheese",
+        "alias": ["walnut-basil pesto", "walnut basil pesto", "mushroom grilled cheese"],
+        "cal": 580, "p": 24.0, "c": 44.0, "f": 34.0, "fib": 6.0, "type": "Snack",
+        "notes": "Gut Score: 7.5/10 | Micros: Omega-3 fatty acids, Calcium, Vitamin K (basil).",
+        "ingredients": [
+            {"name": "Sourdough Bread", "qty": 80, "unit": "g"},
+            {"name": "Button Mushrooms", "qty": 100, "unit": "g"},
+            {"name": "Mozzarella Cheese", "qty": 35, "unit": "g"},
+            {"name": "Walnuts", "qty": 15, "unit": "g"},
+            {"name": "Herbs & Aromatics", "qty": 15, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Caramelised Onion, Basil Pesto & Mozzarella Sourdough Toastie",
+        "alias": ["caramelised onion", "caramelized onion", "sourdough toastie", "mozzarella sourdough toastie"],
+        "cal": 565, "p": 21.0, "c": 48.0, "f": 32.0, "fib": 5.0, "type": "Snack",
+        "notes": "Gut Score: 7.5/10 | Micros: Quercetin (onions), Calcium, Vitamin E (pesto).",
+        "ingredients": [
+            {"name": "Sourdough Bread", "qty": 80, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 100, "unit": "g"},
+            {"name": "Mozzarella Cheese", "qty": 35, "unit": "g"},
+            {"name": "Basil Pesto", "qty": 20, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Roasted Masala Soya Chunks Curry",
+        "alias": ["roasted masala soya chunks", "soya chunks curry", "masala soya"],
+        "cal": 540, "p": 38.0, "c": 48.0, "f": 21.0, "fib": 13.0, "type": "Lunch",
+        "notes": "Gut Score: 8/10 | Micros: Plant Iron, Isoflavones, Folate, Potassium.",
+        "ingredients": [
+            {"name": "Dry Soya Chunks", "qty": 60, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 50, "unit": "g"},
+            {"name": "Besan (Gram Flour)", "qty": 15, "unit": "g"},
+            {"name": "Bell Peppers / Capsicum", "qty": 60, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 140, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Air-Fried Rainbow Veggies & Paneer over Spiced Skyr Bowl",
+        "alias": ["air-fried rainbow veggies", "rainbow veggies", "spiced skyr bowl"],
+        "cal": 550, "p": 50.0, "c": 36.0, "f": 22.0, "fib": 10.0, "type": "Dinner",
+        "notes": "Gut Score: 9.5/10 | Micros: Nitrates & Betalains (beetroot), Vitamin A, Calcium.",
+        "ingredients": [
+            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 225, "unit": "g"},
+            {"name": "Beetroot", "qty": 100, "unit": "g"},
+            {"name": "Carrots", "qty": 80, "unit": "g"},
+            {"name": "Cauliflower", "qty": 100, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 50, "unit": "g"},
+        ]
+    },
+    {
+        "name": "High-Protein Paneer & Spinach Stuffed Besan-Suji Chilla",
+        "alias": ["besan-suji chilla", "besan suji chilla", "paneer & spinach stuffed", "spinach stuffed chilla"],
+        "cal": 497, "p": 51.0, "c": 39.0, "f": 16.0, "fib": 7.5, "type": "Breakfast",
+        "notes": "Gut Score: 9/10 | Micros: Iron & Lutein (spinach), Calcium, Folate, Magnesium.",
+        "ingredients": [
+            {"name": "Besan (Gram Flour)", "qty": 40, "unit": "g"},
+            {"name": "Suji / Rava (Semolina)", "qty": 10, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 100, "unit": "g"},
+            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 20, "unit": "g"},
+            {"name": "Carrots", "qty": 20, "unit": "g"},
+            {"name": "Bell Peppers / Capsicum", "qty": 20, "unit": "g"},
+            {"name": "Spinach (Palak) + Sarson & Bathua", "qty": 50, "unit": "g"},
+            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 3, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Nepali-Style Soya Chukani (Tempered Yogurt & Soya Bowl)",
+        "alias": ["nepali-style soya chukani", "soya chukani", "chukani", "tempered yogurt & soya"],
+        "cal": 445, "p": 39.0, "c": 26.0, "f": 20.0, "fib": 8.0, "type": "Dinner",
+        "notes": "Gut Score: 9/10 | Micros: Curcumin (turmeric), Probiotics, Iron, Calcium.",
+        "ingredients": [
+            {"name": "Dry Soya Chunks", "qty": 50, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 125, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 50, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Spicy Peri-Peri Chickpea, Paneer & Rice Skillet",
+        "alias": ["peri-peri chickpea", "peri peri chickpea", "chickpea, paneer & rice skillet"],
+        "cal": 565, "p": 34.0, "c": 64.0, "f": 19.0, "fib": 11.0, "type": "Lunch",
+        "notes": "Gut Score: 8.5/10 | Micros: Manganese, Folate, Zinc, Calcium.",
+        "ingredients": [
+            {"name": "Dry Rajma, White Chole & Moong/Masoor Dal", "qty": 50, "unit": "g"},
+            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
+            {"name": "Rice (Raw)", "qty": 50, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Melt-in-Mouth High-Protein Lauki Kebabs (4 Kebabs)",
+        "alias": ["lauki kebabs", "melt-in-mouth", "bottle gourd kebabs"],
+        "cal": 380, "p": 36.0, "c": 30.0, "f": 12.0, "fib": 8.0, "type": "Snack",
+        "notes": "Gut Score: 9.5/10 | Micros: Electrolytes/Potassium (lauki), Calcium, Iron.",
+        "ingredients": [
+            {"name": "Lauki (Bottle Gourd)", "qty": 200, "unit": "g"},
+            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
+            {"name": "Besan (Gram Flour)", "qty": 35, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 30, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Creamy Silken Tofu & Skyr Rava Upma",
+        "alias": ["silken tofu", "rava upma", "skyr rava upma", "tofu & skyr rava upma"],
+        "cal": 435, "p": 25.0, "c": 48.0, "f": 15.0, "fib": 7.0, "type": "Breakfast",
+        "notes": "Gut Score: 8.5/10 | Micros: Soy Isoflavones, Selenium, Probiotics, Vitamin A.",
+        "ingredients": [
+            {"name": "Suji / Rava (Semolina)", "qty": 50, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 100, "unit": "g"},
+            {"name": "Silken Tofu", "qty": 100, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
+            {"name": "Carrots", "qty": 30, "unit": "g"},
+            {"name": "Green Peas (Matar)", "qty": 30, "unit": "g"},
+        ]
+    },
+    {
+        "name": "15-Minute Garlic-Ginger Veggie Quinoa Stir-Fry",
+        "alias": ["quinoa stir-fry", "quinoa stir fry", "garlic-ginger veggie quinoa"],
+        "cal": 295, "p": 9.0, "c": 45.0, "f": 9.0, "fib": 7.0, "type": "Lunch",
+        "notes": "Gut Score: 9/10 | Micros: Magnesium, Manganese, Folate, Vitamin C. (Pair with 1.5 scoops Avvatar Whey = +195 kcal/+42g P)",
+        "ingredients": [
+            {"name": "Raw Quinoa", "qty": 55, "unit": "g"},
+            {"name": "Carrots", "qty": 40, "unit": "g"},
+            {"name": "French Beans", "qty": 40, "unit": "g"},
+            {"name": "Bell Peppers / Capsicum", "qty": 40, "unit": "g"},
+            {"name": "Sweet Corn", "qty": 25, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Spinach-Paneer Besan Wrap + Classic / Beetroot / Avocado Hummus",
+        "alias": ["spinach-paneer besan wrap", "besan wrap", "hummus wrap"],
+        "cal": 465, "p": 31.0, "c": 44.0, "f": 18.0, "fib": 9.0, "type": "Lunch",
+        "notes": "Gut Score: 9/10 | Micros: Folate (B9), Iron, Vitamin E.",
+        "ingredients": [
+            {"name": "Besan (Gram Flour)", "qty": 45, "unit": "g"},
+            {"name": "Low-Fat / Fresh Paneer", "qty": 30, "unit": "g"},
+            {"name": "Spinach (Palak) + Sarson & Bathua", "qty": 30, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 50, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 30, "unit": "g"},
+            {"name": "Bell Peppers / Capsicum", "qty": 30, "unit": "g"},
+            {"name": "Dry Rajma, White Chole & Moong/Masoor Dal", "qty": 20, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Punjabi Rajma Rice Bowl (Controlled Portion)",
+        "alias": ["punjabi rajma rice bowl", "rajma rice bowl"],
+        "cal": 465, "p": 15.0, "c": 76.0, "f": 10.0, "fib": 12.0, "type": "Lunch",
+        "notes": "Gut Score: 8/10 | Micros: Folate (B9), Molybdenum, Iron, Potassium. (Pair with 1 scoop Avvatar Whey = +130 kcal/+28g P)",
+        "ingredients": [
+            {"name": "Dry Rajma, White Chole & Moong/Masoor Dal", "qty": 55, "unit": "g"},
+            {"name": "Rice (Raw)", "qty": 50, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 110, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Homestyle Mix Veg Sabzi with 2 Whole-Wheat Rotis",
+        "alias": ["homestyle mix veg", "mix veg sabzi", "mix veg"],
+        "cal": 410, "p": 13.0, "c": 64.0, "f": 11.0, "fib": 10.0, "type": "Dinner",
+        "notes": "Gut Score: 8.5/10 | Micros: Vitamin A (beta-carotene), Vitamin K, Manganese, Selenium. (Pair with 1.5 scoops Avvatar Whey = +195 kcal/+42g P)",
+        "ingredients": [
+            {"name": "Cauliflower", "qty": 60, "unit": "g"},
+            {"name": "Carrots", "qty": 60, "unit": "g"},
+            {"name": "French Beans", "qty": 60, "unit": "g"},
+            {"name": "Green Peas (Matar)", "qty": 40, "unit": "g"},
+            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
+            {"name": "Whole-Wheat Atta", "qty": 70, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Avvatar Unflavoured Whey (1 Scoop / 35g)",
+        "alias": ["avvatar", "avvatar whey", "unflavoured whey"],
+        "cal": 130, "p": 28.0, "c": 2.0, "f": 1.0, "fib": 0.0, "type": "Snack",
+        "notes": "Pairing Whey Scoop: +130 kcal / +28g Protein.",
+        "ingredients": [
+            {"name": "Avvatar Unflavoured Whey", "qty": 35, "unit": "g"},
+        ]
+    }
+]
+
+def _match_master_grocery_name(raw_name: str):
+    n = (raw_name or "").strip().lower()
+    if not n:
+        return None
+    for m in MASTER_GROCERY_ITEMS:
+        if m["item_name"].lower() == n or any(a == n for a in m["aliases"]):
+            return m
+    for m in MASTER_GROCERY_ITEMS:
+        if any(a in n or n in a for a in m["aliases"] if len(a) >= 3):
+            return m
+    return None
+
+def deduct_grocery_for_recipe(user_id: int, dish_name: str, raw_items, explicit_deduct, conn):
+    c = conn.cursor()
+    ingredients_to_deduct = []
+
+    if isinstance(explicit_deduct, list) and len(explicit_deduct) > 0:
+        ingredients_to_deduct = explicit_deduct
+    else:
+        dn_low = (dish_name or "").strip().lower()
+        for r in GO_TO_RECIPES_DB:
+            if r["name"].lower() == dn_low or r["name"].lower() in dn_low or any(a in dn_low for a in r["alias"]):
+                ingredients_to_deduct = r["ingredients"]
+                break
+
+    if not ingredients_to_deduct and isinstance(raw_items, list) and len(raw_items) > 0:
+        for it in raw_items:
+            if isinstance(it, dict) and (it.get("name") or it.get("ingredient")):
+                qty_val = float(it.get("weight_g") or it.get("qty") or 50)
+                ingredients_to_deduct.append({"name": it.get("name") or it.get("ingredient"), "qty": qty_val, "unit": it.get("unit") or "g"})
+
+    if not ingredients_to_deduct:
+        return []
+
+    c.execute('SELECT * FROM grocery_items WHERE user_id = ?', (user_id,))
+    existing_rows = [dict(r) for r in c.fetchall()]
+    now_str = datetime.now().isoformat()
+    deductions = []
+
+    for ing in ingredients_to_deduct:
+        ing_name = (ing.get("name") or "").strip()
+        deduct_qty = float(ing.get("qty") or 0)
+        if not ing_name or deduct_qty <= 0:
+            continue
+
+        # Find best matching row in user's grocery_items
+        matched_row = None
+        ing_low = ing_name.lower()
+        master = _match_master_grocery_name(ing_name)
+        for row in existing_rows:
+            r_low = row["item_name"].lower()
+            if r_low == ing_low or (master and r_low == master["item_name"].lower()):
+                matched_row = row
+                break
+        if not matched_row:
+            for row in existing_rows:
+                r_low = row["item_name"].lower()
+                if ing_low in r_low or r_low in ing_low or (master and any(a in r_low for a in master["aliases"])):
+                    matched_row = row
+                    break
+
+        if matched_row:
+            prev_qty = float(matched_row["quantity"] or 0)
+            new_qty = round(max(0.0, prev_qty - deduct_qty), 1)
+            note = f"-{deduct_qty:g}{matched_row['unit']} ({dish_name[:40]})"
+            c.execute('''
+                UPDATE grocery_items
+                SET previous_qty = ?, quantity = ?, last_change_note = ?, updated_at = ?
+                WHERE id = ? AND user_id = ?
+            ''', (prev_qty, new_qty, note, now_str, matched_row["id"], user_id))
+            matched_row["previous_qty"] = prev_qty
+            matched_row["quantity"] = new_qty
+            deductions.append({
+                "item_name": matched_row["item_name"],
+                "deducted": deduct_qty,
+                "previous_qty": prev_qty,
+                "remaining": new_qty,
+                "unit": matched_row["unit"]
+            })
+    conn.commit()
+    return deductions
+
+def analyze_grocery_photo(image_path: str = "", image_base64: str = "", mime_type: str = "image/jpeg", api_key: str = ""):
+    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    ocr_text = ""
+    if image_path and os.path.exists(image_path):
+        try:
+            ocr_bin = os.path.join(BASE_DIR, 'ocr_engine')
+            if os.path.exists(ocr_bin):
+                p = subprocess.run([ocr_bin, image_path], capture_output=True, text=True, timeout=8)
+                ocr_text = p.stdout.strip()
+        except Exception:
+            pass
+
+    if key and (image_base64 or (image_path and os.path.exists(image_path))):
+        try:
+            b64_content = image_base64
+            if not b64_content and image_path:
+                with open(image_path, 'rb') as f:
+                    b64_content = base64.b64encode(f.read()).decode('utf-8')
+            master_names = ", ".join(m["item_name"] for m in MASTER_GROCERY_ITEMS)
+            prompt = (
+                "Inspect this grocery product package, label, or store bill.\n"
+                "Extract: item_name (prefer matching one of these standard names when applicable: "
+                f"{master_names}), category, quantity (numeric net weight/count e.g. 200 for 200g, 500 for 500ml, 1000 for 1kg), "
+                "unit ('g', 'ml', 'pcs', 'slices'), and valid_upto (expiry/best-before date formatted YYYY-MM-DD if visible, else '').\n"
+                "Respond ONLY with JSON: "
+                '{"item_name": string, "category": string, "quantity": float, "unit": string, "valid_upto": string, "notes": string}'
+            )
+            for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                    payload = {
+                        "contents": [{"parts": [{"text": prompt}, {"inlineData": {"mimeType": mime_type or "image/jpeg", "data": b64_content}}]}],
+                        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
+                    }
+                    req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers={"Content-Type": "application/json"}, method="POST")
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        res_json = json.loads(resp.read().decode('utf-8'))
+                        raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
+                        clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
+                        data = json.loads(clean_text)
+                        data['_source'] = model_name
+                        return data
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    # OCR / heuristic fallback
+    tl = ocr_text.lower()
+    matched_master = _match_master_grocery_name(tl)
+    item_name = matched_master["item_name"] if matched_master else "Grocery Item"
+    category = matched_master["category"] if matched_master else "Pantry"
+    qty = float(matched_master["default_qty"]) if matched_master else 200.0
+    unit = matched_master["unit"] if matched_master else "g"
+
+    # Extract qty like 200g / 500 g / 1 kg / 700ml
+    m_kg = re.search(r'(\d+(?:\.\d+)?)\s*kg\b', tl)
+    m_g = re.search(r'(\d+(?:\.\d+)?)\s*(?:g|gm|grams?)\b', tl)
+    m_ml = re.search(r'(\d+(?:\.\d+)?)\s*(?:ml|ltr|l)\b', tl)
+    if m_kg:
+        qty = float(m_kg.group(1)) * 1000
+        unit = "g"
+    elif m_g:
+        qty = float(m_g.group(1))
+        unit = "g"
+    elif m_ml:
+        val_ml = float(m_ml.group(1))
+        qty = val_ml * 1000 if 'l' in m_ml.group(0) and 'ml' not in m_ml.group(0) else val_ml
+        unit = "ml"
+
+    # Extract Valid Upto / Expiry date
+    valid_upto = ""
+    m_iso = re.search(r'(202\d[-/]\d{2}[-/]\d{2})', tl)
+    m_dmy = re.search(r'(\d{2})[-/](\d{2})[-/](202\d)', tl)
+    if m_iso:
+        valid_upto = m_iso.group(1).replace('/', '-')
+    elif m_dmy:
+        valid_upto = f"{m_dmy.group(3)}-{m_dmy.group(2)}-{m_dmy.group(1)}"
+
+    return {
+        "item_name": item_name,
+        "category": category,
+        "quantity": qty,
+        "unit": unit,
+        "valid_upto": valid_upto,
+        "notes": "Extracted via Grocery Scanner" if ocr_text else "Review item name, qty & Valid Upto date",
+        "_source": "ocr-grocery-scanner"
+    }
+
 def estimate_indian_food_macros(query: str, api_key: str = ""):
     q = (query or "").strip().lower()
     if not q:
         return {"dish_name": "Indian Meal", "meal_type": "Lunch", "calories": 450, "protein": 20.0, "carbs": 50.0, "fat": 15.0, "fiber": 5.0, "notes": "HealthifyMe Standard Benchmark"}
+
+    # 0. Exact or Fuzzy Match against User's Go-To Recipes PDF Catalog
+    for r in GO_TO_RECIPES_DB:
+        if r["name"].lower() == q or q in r["name"].lower() or any(a in q for a in r["alias"]):
+            return {
+                "dish_name": r["name"],
+                "meal_type": r["type"],
+                "calories": r["cal"],
+                "protein": r["p"],
+                "carbs": r["c"],
+                "fat": r["f"],
+                "fiber": r["fib"],
+                "ingredients": r["ingredients"],
+                "notes": r["notes"],
+                "source": "Your Go-To Recipes PDF"
+            }
 
     # 1. Try Gemini API first if key is available
     key = api_key or os.environ.get("GEMINI_API_KEY", "")
@@ -1995,6 +2524,13 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json({"sessions": sessions})
 
+        # 4d. Grocery Inventory List
+        if path == '/api/grocery':
+            c.execute('SELECT * FROM grocery_items WHERE user_id = ? ORDER BY updated_at DESC, id ASC', (user_id,))
+            g_items = [dict(r) for r in c.fetchall()]
+            conn.close()
+            return self.send_json({"items": g_items, "master_catalog": MASTER_GROCERY_ITEMS})
+
         # 5. Daily Protocol
         if path == '/api/protocol':
             target_date = query.get('date', [date.today().isoformat()])[0]
@@ -2607,9 +3143,39 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             ''', (user_id, dish_name, meal_type, logged_time, calories, protein, carbs, fat, fiber, notes, image_url, items_json, logged_date, now_str))
             conn.commit()
             item_id = c.lastrowid
+            explicit_deduct = body.get('ingredients_deduct', [])
+            deductions = deduct_grocery_for_recipe(user_id, dish_name, raw_items, explicit_deduct, conn)
             calculate_daily_audit(user_id, logged_date, conn)
             conn.close()
-            return self.send_json({"message": "Food entry logged successfully!", "id": item_id})
+            return self.send_json({"message": "Food entry logged successfully!", "id": item_id, "grocery_deductions": deductions})
+
+        # 9b. Manual Update Existing Food Log Entry
+        if path == '/api/food/update':
+            food_id = body.get('id')
+            if not food_id:
+                conn.close()
+                return self.send_json({"error": "Food ID required."}, status=400)
+            dish_name = body.get('dish_name', 'Updated Meal').strip()
+            meal_type = body.get('meal_type', 'Lunch')
+            logged_time = body.get('logged_time', '').strip()
+            calories = int(body.get('calories', 0))
+            protein = float(body.get('protein', 0))
+            carbs = float(body.get('carbs', 0))
+            fat = float(body.get('fat', 0))
+            fiber = float(body.get('fiber', 0))
+            notes = body.get('notes', '')
+            c.execute('''
+                UPDATE food_logs
+                SET dish_name = ?, meal_type = ?, logged_time = ?, calories = ?, protein = ?, carbs = ?, fat = ?, fiber = ?, notes = ?
+                WHERE id = ? AND user_id = ?
+            ''', (dish_name, meal_type, logged_time, calories, protein, carbs, fat, fiber, notes, food_id, user_id))
+            conn.commit()
+            c.execute('SELECT logged_date FROM food_logs WHERE id = ?', (food_id,))
+            frow = c.fetchone()
+            fdate = frow['logged_date'] if frow else today_str
+            calculate_daily_audit(user_id, fdate, conn)
+            conn.close()
+            return self.send_json({"message": "Food entry updated!", "id": food_id})
 
         # 10. Add Meal Template
         if path == '/api/meals/templates':
@@ -2783,9 +3349,10 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             ''', (user_id, tmpl['meal_name'], tmpl['meal_type'], logged_time, tmpl['calories'], tmpl['protein'], tmpl['carbs'], tmpl['fat'], tmpl['fiber'], tmpl['notes'] or 'Added from Usual Meals', logged_date, now_str))
             conn.commit()
             log_id = c.lastrowid
+            deductions = deduct_grocery_for_recipe(user_id, tmpl['meal_name'], [], [], conn)
             calculate_daily_audit(user_id, logged_date, conn)
             conn.close()
-            return self.send_json({"message": f"'{tmpl['meal_name']}' added to today's log!", "log_id": log_id})
+            return self.send_json({"message": f"'{tmpl['meal_name']}' added to today's log!", "log_id": log_id, "grocery_deductions": deductions})
 
         # 12. Daily Protocol
         if path == '/api/protocol':
@@ -3021,6 +3588,133 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json({"success": True, "result": analysis})
 
+        # 24. Grocery Photo Scanner (/api/grocery/scan)
+        if path == '/api/grocery/scan':
+            raw_image = body.get('image', '')
+            b64_data = raw_image
+            mime_type = 'image/jpeg'
+            filepath = ''
+            if ',' in raw_image:
+                header, b64_data = raw_image.split(',', 1)
+                m = re.search(r'data:([^;]+);base64', header)
+                if m:
+                    mime_type = m.group(1)
+            if b64_data:
+                temp_filename = f"groc_{user_id}_{secrets.token_hex(6)}.jpg"
+                filepath = os.path.join(UPLOADS_DIR, temp_filename)
+                try:
+                    with open(filepath, 'wb') as f:
+                        f.write(base64.b64decode(b64_data))
+                except Exception:
+                    filepath = ''
+            user_api_key = body.get('gemini_api_key', '').strip() or user.get('gemini_api_key', '')
+            scanned = analyze_grocery_photo(image_path=filepath, image_base64=b64_data, mime_type=mime_type, api_key=user_api_key)
+            # Lookup previous_qty_left in user's existing inventory
+            c.execute('SELECT * FROM grocery_items WHERE user_id = ?', (user_id,))
+            existing = [dict(r) for r in c.fetchall()]
+            prev_left = 0.0
+            matched_id = None
+            sname_low = (scanned.get('item_name') or '').lower()
+            master = _match_master_grocery_name(sname_low)
+            for row in existing:
+                rlow = row['item_name'].lower()
+                if rlow == sname_low or (master and rlow == master['item_name'].lower()) or (sname_low and (sname_low in rlow or rlow in sname_low)):
+                    prev_left = float(row['quantity'] or 0)
+                    matched_id = row['id']
+                    break
+            scanned['previous_qty_left'] = prev_left
+            scanned['existing_id'] = matched_id
+            conn.close()
+            return self.send_json({"success": True, "result": scanned})
+
+        # 25. Add / Restock Grocery Item (/api/grocery)
+        if path == '/api/grocery':
+            item_name = (body.get('item_name') or '').strip()
+            if not item_name:
+                conn.close()
+                return self.send_json({"error": "Item name is required."}, status=400)
+            category = (body.get('category') or 'Pantry').strip()
+            add_qty = float(body.get('quantity') or 0)
+            unit = (body.get('unit') or 'g').strip()
+            valid_upto = (body.get('valid_upto') or '').strip()
+            image_url = (body.get('image_url') or '').strip()
+            mode = body.get('mode', 'add') # 'add' adds to previous qty, 'set' sets exact qty
+
+            master = _match_master_grocery_name(item_name)
+            canon_name = master['item_name'] if (master and body.get('normalize', True)) else item_name
+
+            c.execute('SELECT * FROM grocery_items WHERE user_id = ? AND lower(item_name) = ?', (user_id, canon_name.lower()))
+            existing_row = c.fetchone()
+            if existing_row:
+                ex = dict(existing_row)
+                prev_qty = float(ex['quantity'] or 0)
+                new_qty = round((add_qty if mode == 'set' else prev_qty + add_qty), 1)
+                note = f"Restocked +{add_qty:g}{unit} (prev left {prev_qty:g}{unit})" if mode != 'set' else f"Manual adjust to {new_qty:g}{unit}"
+                final_exp = valid_upto or ex.get('valid_upto', '')
+                c.execute('''
+                    UPDATE grocery_items
+                    SET category = ?, previous_qty = ?, quantity = ?, unit = ?, valid_upto = ?, last_change_note = ?, image_url = COALESCE(NULLIF(?, ''), image_url), updated_at = ?
+                    WHERE id = ? AND user_id = ?
+                ''', (category or ex['category'], prev_qty, new_qty, unit or ex['unit'], final_exp, note, image_url, now_str, ex['id'], user_id))
+                conn.commit()
+                gid = ex['id']
+            else:
+                prev_qty = float(body.get('previous_qty') or 0)
+                new_qty = round(add_qty, 1)
+                note = f"Added {new_qty:g}{unit} (prev left {prev_qty:g}{unit})"
+                c.execute('''
+                    INSERT INTO grocery_items (user_id, item_name, category, quantity, previous_qty, unit, valid_upto, last_change_note, image_url, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (user_id, canon_name, category, new_qty, prev_qty, unit, valid_upto, note, image_url, now_str))
+                conn.commit()
+                gid = c.lastrowid
+            conn.close()
+            return self.send_json({"message": f"{canon_name} updated in grocery inventory!", "id": gid})
+
+        # 26. Manual Adjust Grocery Item (/api/grocery/adjust)
+        if path == '/api/grocery/adjust':
+            gid = body.get('id')
+            c.execute('SELECT * FROM grocery_items WHERE id = ? AND user_id = ?', (gid, user_id))
+            ex = c.fetchone()
+            if not ex:
+                conn.close()
+                return self.send_json({"error": "Grocery item not found."}, status=404)
+            ex_d = dict(ex)
+            prev_qty = float(ex_d['quantity'] or 0)
+            if body.get('delta') is not None:
+                new_qty = round(max(0.0, prev_qty + float(body.get('delta'))), 1)
+            elif body.get('quantity') is not None:
+                new_qty = round(max(0.0, float(body.get('quantity'))), 1)
+            else:
+                new_qty = prev_qty
+            valid_upto = body.get('valid_upto') if body.get('valid_upto') is not None else ex_d.get('valid_upto', '')
+            note = f"Manual adjust: {prev_qty:g} -> {new_qty:g}{ex_d['unit']}"
+            c.execute('''
+                UPDATE grocery_items
+                SET previous_qty = ?, quantity = ?, valid_upto = ?, last_change_note = ?, updated_at = ?
+                WHERE id = ? AND user_id = ?
+            ''', (prev_qty, new_qty, valid_upto, note, now_str, gid, user_id))
+            conn.commit()
+            conn.close()
+            return self.send_json({"message": "Grocery quantity updated!", "previous_qty": prev_qty, "quantity": new_qty})
+
+        # 27. Seed Master Grocery Checklist (/api/grocery/seed-checklist)
+        if path == '/api/grocery/seed-checklist':
+            c.execute('SELECT lower(item_name) as nm FROM grocery_items WHERE user_id = ?', (user_id,))
+            existing_names = {r['nm'] for r in c.fetchall()}
+            added = 0
+            default_exp = (date.today() + timedelta(days=7)).isoformat()
+            for m in MASTER_GROCERY_ITEMS:
+                if m['item_name'].lower() not in existing_names:
+                    c.execute('''
+                        INSERT INTO grocery_items (user_id, item_name, category, quantity, previous_qty, unit, valid_upto, last_change_note, image_url, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+                    ''', (user_id, m['item_name'], m['category'], m['default_qty'], 0, m['unit'], default_exp, 'Seeded from Master Weekly Grocery Plan', now_str))
+                    added += 1
+            conn.commit()
+            conn.close()
+            return self.send_json({"message": f"Added {added} items from your Master Weekly Grocery Checklist!", "added": added})
+
         conn.close()
         self.send_error(404, "Endpoint not found")
 
@@ -3054,7 +3748,8 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 'workout-plans': 'workout_plans',
                 'workout_session': 'workout_sessions',
                 'workout-sessions': 'workout_sessions',
-                'medical': 'medical_logs'
+                'medical': 'medical_logs',
+                'grocery': 'grocery_items'
             }
             table = table_map.get(resource)
             if not table:

@@ -291,7 +291,7 @@ class FYNApp {
 
   navigate(viewName, evt = null, updateHash = true) {
     if (evt) evt.preventDefault();
-    const views = ['dashboard', 'protocol', 'food', 'fitness', 'sleep', 'weight', 'journal', 'report', 'ai-coach', 'targets', 'medical'];
+    const views = ['dashboard', 'protocol', 'food', 'grocery', 'fitness', 'sleep', 'weight', 'journal', 'report', 'ai-coach', 'targets', 'medical'];
     if (!views.includes(viewName)) viewName = 'dashboard';
 
     // Discard & wipe any unsaved data from modal or page forms when exiting/switching views
@@ -348,8 +348,11 @@ class FYNApp {
     } else if (viewName === 'protocol') {
       this.loadProtocol();
     } else if (viewName === 'food') {
+      this.renderGoToRecipesGrid();
       this.loadMealTemplates();
       this.loadFoodList();
+    } else if (viewName === 'grocery') {
+      this.loadGroceryInventory();
     } else if (viewName === 'fitness') {
       this.loadFitnessList();
     } else if (viewName === 'sleep') {
@@ -581,6 +584,7 @@ class FYNApp {
     } catch (err) {
       console.error('Failed to load dashboard:', err);
     }
+    this.applyManualDashboardAndFailsafe();
     this.refreshIcons();
   }
 
@@ -786,7 +790,7 @@ class FYNApp {
         method: 'POST',
         body: { template_id: templateId, date: this.selectedDate }
       });
-      this.showToast(res.message || 'Meal added to today!');
+      this.showToast(this.formatFoodLoggedMessage(res.message || 'Meal added to today!', res?.grocery_deductions));
       this.navigate('dashboard');
     } catch (err) {
       alert('Failed adding meal: ' + err.message);
@@ -2699,8 +2703,9 @@ class FYNApp {
   async submitFood(e) {
     e.preventDefault();
     const timeEl = document.getElementById('foodLoggedTime');
+    const dishName = document.getElementById('foodDishName').value;
     const payload = {
-      dish_name: document.getElementById('foodDishName').value,
+      dish_name: dishName,
       meal_type: document.getElementById('foodMealType').value,
       logged_time: timeEl ? timeEl.value.trim() : '',
       calories: parseInt(document.getElementById('foodCalories').value || 0),
@@ -2710,19 +2715,27 @@ class FYNApp {
       fiber: parseFloat(document.getElementById('foodFiber').value || 0),
       notes: document.getElementById('foodNotes').value,
       image_url: document.getElementById('foodImageUrl').value || this.uploadedUrls.food,
+      ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
       logged_date: this.selectedDate
     };
 
     try {
-      await this.apiFetch('/api/food', { method: 'POST', body: payload });
-      this.showToast('Meal logged! Dashboard synchronized.');
+      const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      this.showToast(this.formatFoodLoggedMessage('Meal logged!', res?.grocery_deductions));
       this.clearPreview('food');
       document.getElementById('foodForm').reset();
       this.loadFoodList();
       this.loadDashboard();
       this.loadAiAudit();
     } catch (err) {
-      alert('Error saving meal: ' + err.message);
+      console.warn('Cloud/API food save failed, saving to offline fail-safe queue:', err);
+      this.saveFailsafeFoodLocally(payload);
+      this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
+      this.clearPreview('food');
+      document.getElementById('foodForm').reset();
+      this.loadFoodList();
+      this.loadDashboard();
+      this.showToast('Saved locally (fail-safe mode) & updated dashboard + grocery!');
     }
   }
 
@@ -2824,21 +2837,35 @@ class FYNApp {
   // LIST LOG LOADERS
   // -------------------------------------------------------------
   async loadFoodList() {
+    const list = document.getElementById('foodLogList');
+    if (!list) return;
+    let items = [];
     try {
-      const data = await this.apiFetch('/api/food');
-      const list = document.getElementById('foodLogList');
-      if (!list) return;
-      if (!data.items || data.items.length === 0) {
-        list.innerHTML = `<div class="empty-state-box"><p>No food records logged yet.</p></div>`;
-        return;
-      }
-      list.innerHTML = data.items.map(f => `
+      const data = await this.apiFetch(`/api/food?date=${this.selectedDate}`);
+      items = (data && data.items) ? data.items : [];
+    } catch (err) {
+      console.warn('API loadFoodList fallback:', err);
+    }
+
+    // Merge offline fail-safe food logs for selectedDate
+    const localQueue = this.getFailsafeFoodsForDate(this.selectedDate);
+    const merged = [...items, ...localQueue];
+    this.cachedFoodItems = merged;
+
+    if (merged.length === 0) {
+      list.innerHTML = `<div class="empty-state-box"><p>No food records logged for ${this.formatDisplayDate(this.selectedDate)} yet.</p></div>`;
+      return;
+    }
+
+    list.innerHTML = merged.map(f => {
+      const isLocal = String(f.id || '').startsWith('local_');
+      return `
         <div class="timeline-item">
           <div class="timeline-icon-badge"><i data-lucide="utensils" style="width: 18px; height: 18px;"></i></div>
           <div class="timeline-content">
             <div class="timeline-title-row">
-              <span class="timeline-title">${f.dish_name}</span>
-              <span class="timeline-tag">${f.logged_date}${f.logged_time ? ' • ⏰ ' + f.logged_time : ''} • ${f.meal_type}</span>
+              <span class="timeline-title">${f.dish_name} ${isLocal ? '<span style="font-size:0.65rem;color:#f59e0b;">(Offline Saved)</span>' : ''}</span>
+              <span class="timeline-tag">${f.logged_date || this.selectedDate}${f.logged_time ? ' • ⏰ ' + f.logged_time : ''} • ${f.meal_type || 'Meal'}</span>
             </div>
             ${f.notes ? `<div class="timeline-desc">${f.notes}</div>` : ''}
             <div class="timeline-metrics-strip">
@@ -2849,13 +2876,14 @@ class FYNApp {
             </div>
             ${f.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${f.image_url}" style="width: 100%; border-radius: 4px;" alt="Food"></div>` : ''}
           </div>
-          <button class="timeline-delete-btn" onclick="app.deleteItem('food', ${f.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          <div style="display: flex; gap: 0.35rem; align-items: center;">
+            ${!isLocal ? `<button class="timeline-delete-btn" onclick="app.openEditFoodModal(${f.id})" title="Manually Edit Meal"><i data-lucide="edit-2" style="width: 14px; height: 14px;"></i></button>` : ''}
+            <button class="timeline-delete-btn" onclick="app.deleteFoodEntry('${f.id}')" title="Delete Meal"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          </div>
         </div>
-      `).join('');
-      this.refreshIcons();
-    } catch (err) {
-      console.error(err);
-    }
+      `;
+    }).join('');
+    this.refreshIcons();
   }
 
   async loadFitnessList() {
@@ -4276,15 +4304,16 @@ class FYNApp {
       items: this.activeMealEditor.items || [],
       notes: `Itemized breakdown (${(this.activeMealEditor.items || []).map(i => `${i.name}: ${i.weight_g}g`).join(', ')})`,
       image_url: this.activeMealEditor.imageUrl || this.currentUniversalScan?.imageUrl || '',
+      ingredients_deduct: this.getRecipeIngredientsForDish(this.activeMealEditor.dish_name, this.activeMealEditor.items),
       logged_date: this.selectedDate
     };
 
     try {
-      await this.apiFetch('/api/food', {
+      const res = await this.apiFetch('/api/food', {
         method: 'POST',
         body: payload
       });
-      this.showToast('Meal with itemized macros logged and synchronized!');
+      this.showToast(this.formatFoodLoggedMessage('Meal logged!', res?.grocery_deductions));
       this.closeQuickModal();
       this.clearPreview('food');
       const foodEd = document.getElementById('foodViewItemizedEditorContainer');
@@ -4298,7 +4327,11 @@ class FYNApp {
         this.loadFoodList();
       }
     } catch (err) {
-      alert('Failed to save meal: ' + err.message);
+      this.saveFailsafeFoodLocally(payload);
+      this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
+      this.closeQuickModal();
+      this.loadDashboard();
+      this.showToast('Saved locally (fail-safe mode) & deducted grocery!');
     }
   }
 
@@ -4306,24 +4339,31 @@ class FYNApp {
     e.preventDefault();
     const timeEl = document.getElementById('qFoodTime');
     const fatEl = document.getElementById('qFoodFat');
+    const dishName = document.getElementById('qFoodName').value;
     const payload = {
-      dish_name: document.getElementById('qFoodName').value,
+      dish_name: dishName,
       meal_type: document.getElementById('qFoodType').value,
       logged_time: timeEl ? timeEl.value.trim() : '',
       calories: parseInt(document.getElementById('qFoodCalories').value || 0),
       protein: parseFloat(document.getElementById('qFoodProtein').value || 0),
       carbs: parseFloat(document.getElementById('qFoodCarbs').value || 0),
       fat: parseFloat(fatEl ? fatEl.value || 0 : 0),
+      ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
       logged_date: this.selectedDate
     };
     try {
-      await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
       this.closeQuickModal();
-      this.showToast('Food logged and dashboard updated!');
+      this.showToast(this.formatFoodLoggedMessage('Food logged!', res?.grocery_deductions));
       this.loadDashboard();
       this.loadAiAudit();
+      if (this.currentView === 'food') this.loadFoodList();
     } catch (err) {
-      alert('Error: ' + err.message);
+      this.saveFailsafeFoodLocally(payload);
+      this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
+      this.closeQuickModal();
+      this.loadDashboard();
+      this.showToast('Saved locally (fail-safe mode) & updated dashboard!');
     }
   }
 
@@ -6048,7 +6088,8 @@ class FYNApp {
   // HEALTHIFYME-CALIBRATED INDIAN FOOD SEARCH & AI MACRO ENGINE
   // =============================================================
   getHealthifyMeDatabase() {
-    return [
+    const goToRecipes = (window.FYN_GO_TO_RECIPES || []).map(r => ({ ...r, isGoTo: true }));
+    const healthifyItems = [
       { name: "Salted Peanuts (30g)", alias: ["salted peanuts", "peanuts salted", "namkeen peanuts", "peanuts", "salted peanut"], cal: 170, p: 8.0, c: 5.0, f: 14.0, fib: 2.5, type: "Snack", notes: "HealthifyMe Verified: 30g salted crunchy peanuts" },
       { name: "Salted Peanuts (100g)", alias: ["salted peanuts 100g", "100g peanuts", "peanuts 100g", "100g salted peanuts"], cal: 567, p: 26.0, c: 16.0, f: 49.0, fib: 8.5, type: "Snack", notes: "HealthifyMe Verified: 100g salted peanuts" },
       { name: "Roasted Peanuts (plain / 30g)", alias: ["roasted peanuts", "bhuna peanuts", "mungfali", "singdana"], cal: 166, p: 7.8, c: 4.8, f: 14.0, fib: 2.6, type: "Snack", notes: "HealthifyMe: 30g dry roasted peanuts" },
@@ -6087,14 +6128,20 @@ class FYNApp {
       { name: "Plain Dosa (1 piece)", alias: ["plain dosa", "dosa"], cal: 135, p: 3.0, c: 22.0, f: 4.0, fib: 1.2, type: "Breakfast", notes: "HealthifyMe: 1 crisp plain dosa" },
       { name: "Masala Dosa (1 piece)", alias: ["masala dosa"], cal: 250, p: 5.0, c: 38.0, f: 9.0, fib: 3.0, type: "Breakfast", notes: "HealthifyMe: 1 masala dosa with potato filling" }
     ];
+    return [...goToRecipes, ...healthifyItems];
   }
 
   onFoodSearchInput(query, context = 'quick') {
-    const dropdown = document.getElementById(context === 'quick' ? 'qFoodSuggestions' : 'mainFoodSuggestions');
+    const mapId = {
+      quick: 'qFoodSuggestions',
+      main: 'mainFoodSuggestions',
+      manual: 'manualFoodSuggestions'
+    };
+    const dropdown = document.getElementById(mapId[context] || 'mainFoodSuggestions');
     if (!dropdown) return;
 
     const q = (query || '').trim().toLowerCase();
-    if (!q || q.length < 2) {
+    if (!q || q.length < 1) {
       dropdown.classList.remove('active');
       dropdown.innerHTML = '';
       return;
@@ -6103,8 +6150,8 @@ class FYNApp {
     const db = this.getHealthifyMeDatabase();
     const matches = db.filter(item => {
       if (item.name.toLowerCase().includes(q)) return true;
-      return item.alias.some(a => a.toLowerCase().includes(q));
-    }).slice(0, 6);
+      return (item.alias || []).some(a => a.toLowerCase().includes(q));
+    }).slice(0, 8);
 
     if (matches.length === 0) {
       dropdown.classList.remove('active');
@@ -6115,7 +6162,10 @@ class FYNApp {
     dropdown.innerHTML = matches.map(item => `
       <div class="food-suggestion-item" onclick="app.selectFoodSuggestion('${item.name.replace(/'/g, "\\'")}', '${context}')">
         <div>
-          <div class="food-suggestion-name">${item.name}</div>
+          <div class="food-suggestion-name">
+            ${item.isGoTo ? '<span style="background:rgba(212,163,89,0.2);color:var(--gold-dark);font-size:0.65rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">GO-TO RECIPE</span>' : ''}
+            ${item.name}
+          </div>
           <div class="food-suggestion-notes">${item.notes || 'HealthifyMe Calibrated'}</div>
         </div>
         <div class="food-suggestion-macros">
@@ -6150,21 +6200,20 @@ class FYNApp {
       if (typeSelect && item.type) typeSelect.value = item.type;
 
       if (noteEl) {
-        noteEl.textContent = `✓ HealthifyMe Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes})`;
+        noteEl.textContent = `✓ Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes})`;
         noteEl.style.display = 'block';
       }
 
       const dropdown = document.getElementById('qFoodSuggestions');
       if (dropdown) dropdown.classList.remove('active');
-    } else {
-      const nameInput = document.getElementById('foodDishName');
-      const calInput = document.getElementById('foodCalories');
-      const pInput = document.getElementById('foodProtein');
-      const cInput = document.getElementById('foodCarbs');
-      const fInput = document.getElementById('foodFat');
-      const fibInput = document.getElementById('foodFiber');
-      const typeSelect = document.getElementById('foodMealType');
-      const noteEl = document.getElementById('mainFoodAiResultNote');
+    } else if (context === 'manual') {
+      const nameInput = document.getElementById('manFoodName');
+      const calInput = document.getElementById('manFoodCal');
+      const pInput = document.getElementById('manFoodP');
+      const cInput = document.getElementById('manFoodC');
+      const fInput = document.getElementById('manFoodF');
+      const fibInput = document.getElementById('manFoodFib');
+      const typeSelect = document.getElementById('manFoodType');
 
       if (nameInput) nameInput.value = item.name;
       if (calInput) calInput.value = item.cal;
@@ -6174,8 +6223,30 @@ class FYNApp {
       if (fibInput) fibInput.value = item.fib || 0;
       if (typeSelect && item.type) typeSelect.value = item.type;
 
+      const dropdown = document.getElementById('manualFoodSuggestions');
+      if (dropdown) dropdown.classList.remove('active');
+    } else {
+      const nameInput = document.getElementById('foodDishName');
+      const calInput = document.getElementById('foodCalories');
+      const pInput = document.getElementById('foodProtein');
+      const cInput = document.getElementById('foodCarbs');
+      const fInput = document.getElementById('foodFat');
+      const fibInput = document.getElementById('foodFiber');
+      const notesInput = document.getElementById('foodNotes');
+      const typeSelect = document.getElementById('foodMealType');
+      const noteEl = document.getElementById('mainFoodAiResultNote');
+
+      if (nameInput) nameInput.value = item.name;
+      if (calInput) calInput.value = item.cal;
+      if (pInput) pInput.value = item.p;
+      if (cInput) cInput.value = item.c;
+      if (fInput) fInput.value = item.f;
+      if (fibInput) fibInput.value = item.fib || 0;
+      if (notesInput && item.notes) notesInput.value = item.notes;
+      if (typeSelect && item.type) typeSelect.value = item.type;
+
       if (noteEl) {
-        noteEl.textContent = `✓ HealthifyMe Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes})`;
+        noteEl.textContent = `✓ Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes})`;
         noteEl.style.display = 'block';
       }
 
@@ -6183,7 +6254,7 @@ class FYNApp {
       if (dropdown) dropdown.classList.remove('active');
     }
 
-    this.showToast(`Macros loaded for ${item.name}!`);
+    this.showToast(`Loaded "${item.name}" (${item.cal} kcal, ${item.p}g P)!`);
   }
 
   async estimateFoodWithAI(context = 'quick') {
@@ -7011,7 +7082,7 @@ class FYNApp {
       let analysis = null;
 
       try {
-        const res = await this.request('/api/ai/recipe-voice-analyze', {
+        const res = await this.apiFetch('/api/ai/recipe-voice-analyze', {
           method: 'POST',
           body: payload
         });
@@ -7019,7 +7090,7 @@ class FYNApp {
           analysis = res.result;
         }
       } catch (reqErr) {
-        console.warn('this.request failed, trying direct Supabase bridge fallback...', reqErr);
+        console.warn('apiFetch failed, trying direct Supabase bridge fallback...', reqErr);
         if (window.FYN_SUPABASE && window.FYN_SUPABASE.handleApiRequest) {
           const fbRes = await window.FYN_SUPABASE.handleApiRequest('/api/ai/recipe-voice-analyze', {
             method: 'POST',
@@ -7209,7 +7280,7 @@ class FYNApp {
     const notes = `[Recipe AI Lab & Packaging OCR] ${data.cooking_method_notes ? data.cooking_method_notes + '. ' : ''}${microSummary}`;
 
     const mealPayload = {
-      meal_name: dishName,
+      dish_name: dishName,
       meal_type: mealType,
       logged_time: loggedTime,
       calories: Math.round(data.calories || 0),
@@ -7219,19 +7290,24 @@ class FYNApp {
       fiber: Number((Number(data.fiber) || 0).toFixed(1)),
       notes: notes,
       image_url: (this.recipeLabelImages[scope] && this.recipeLabelImages[scope][0]) ? this.recipeLabelImages[scope][0] : '',
-      date: this.selectedDate || this.getTodayDateString()
+      ingredients_deduct: (data.ingredients_breakdown || []).map(ing => {
+        const wm = String(ing.quantity || '').match(/(\d+(?:\.\d+)?)/);
+        return { name: ing.ingredient || '', qty: wm ? parseFloat(wm[1]) : 50, unit: 'g' };
+      }).filter(x => x.name),
+      logged_date: this.selectedDate || this.getTodayDateString()
     };
 
     try {
-      await this.request('/api/food', {
+      const res = await this.apiFetch('/api/food', {
         method: 'POST',
         body: mealPayload
       });
 
-      this.showToast(`Logged "${dishName}" (${mealPayload.calories} kcal) into food log!`);
+      this.showToast(this.formatFoodLoggedMessage(`Logged "${dishName}" (${mealPayload.calories} kcal)!`, res?.grocery_deductions));
 
-      await this.fetchFood();
-      await this.fetchDashboard();
+      await this.loadFoodList();
+      await this.loadDashboard();
+      await this.loadAiAudit();
 
       if (scope === 'quick') {
         this.closeQuickModal();
@@ -7242,8 +7318,13 @@ class FYNApp {
         }
       }
     } catch (err) {
-      console.error('Error logging recipe dish:', err);
-      alert('Could not save meal: ' + err.message);
+      console.error('Error logging recipe dish, saving to fail-safe queue:', err);
+      this.saveFailsafeFoodLocally(mealPayload);
+      this.deductLocalGroceryFallback(mealPayload.dish_name, mealPayload.ingredients_deduct);
+      await this.loadFoodList();
+      await this.loadDashboard();
+      if (scope === 'quick') this.closeQuickModal();
+      this.showToast(`Saved "${dishName}" locally (fail-safe) & deducted grocery!`);
     }
   }
 
@@ -7274,6 +7355,653 @@ class FYNApp {
     if (banner) banner.style.display = 'none';
 
     this.renderRecipeLabelsThumbnails(scope);
+  }
+
+  // ===================================================================
+  // GO-TO RECIPES CATALOG + GROCERY AUTO-DEDUCTION HELPERS
+  // ===================================================================
+  getRecipeIngredientsForDish(dishName, fallbackItems = []) {
+    const dnLow = (dishName || '').toLowerCase().trim();
+    const recipes = window.FYN_GO_TO_RECIPES || [];
+    const matched = recipes.find(r =>
+      r.name.toLowerCase() === dnLow || dnLow.includes(r.name.toLowerCase()) || (r.alias || []).some(a => dnLow.includes(a))
+    );
+    if (matched && Array.isArray(matched.ingredients)) {
+      return matched.ingredients;
+    }
+    if (Array.isArray(fallbackItems) && fallbackItems.length > 0) {
+      return fallbackItems.map(it => ({
+        name: it.name || it.ingredient || '',
+        qty: parseFloat(it.weight_g || it.qty || 50),
+        unit: it.unit || 'g'
+      })).filter(x => x.name && x.qty > 0);
+    }
+    return [];
+  }
+
+  formatFoodLoggedMessage(baseMsg, deductions) {
+    if (Array.isArray(deductions) && deductions.length > 0) {
+      const summary = deductions.slice(0, 3).map(d => `${d.item_name} (-${d.deducted}${d.unit})`).join(', ');
+      const extra = deductions.length > 3 ? ` +${deductions.length - 3} more` : '';
+      return `${baseMsg} Grocery deducted: ${summary}${extra}`;
+    }
+    return baseMsg;
+  }
+
+  renderGoToRecipesGrid(filterText = '') {
+    const grid = document.getElementById('goToRecipesGrid');
+    if (!grid) return;
+    const recipes = window.FYN_GO_TO_RECIPES || [];
+    const q = (filterText || '').trim().toLowerCase();
+    const list = q
+      ? recipes.filter(r => r.name.toLowerCase().includes(q) || (r.alias || []).some(a => a.includes(q)) || (r.notes || '').toLowerCase().includes(q))
+      : recipes;
+
+    if (list.length === 0) {
+      grid.innerHTML = `<div class="empty-state-box"><p>No Go-To Recipes matched "${filterText}".</p></div>`;
+      return;
+    }
+
+    grid.innerHTML = list.map(r => {
+      const safeName = r.name.replace(/'/g, "\\'");
+      const ingText = (r.ingredients || []).slice(0, 4).map(i => `${i.name.split(' ')[0]} ${i.qty}${i.unit}`).join(', ');
+      return `
+        <div class="usual-meal-card">
+          <div class="usual-meal-top">
+            <span class="usual-meal-day">${r.type}</span>
+            <span class="usual-meal-cals">${r.cal} kcal</span>
+          </div>
+          <div class="usual-meal-title">${r.name}</div>
+          <div class="usual-meal-macros">
+            <span>P: ${r.p}g</span>
+            <span>C: ${r.c}g</span>
+            <span>F: ${r.f}g</span>
+            <span>Fib: ${r.fib}g</span>
+          </div>
+          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.35;">
+            Deducts: ${ingText}${(r.ingredients || []).length > 4 ? '…' : ''}
+          </div>
+          <div style="display: flex; gap: 0.4rem; margin-top: 0.65rem;">
+            <button type="button" class="btn-secondary" onclick="app.loadGoToRecipeToForm('${safeName}')" style="flex: 1; font-size: 0.74rem; padding: 0.35rem 0.5rem;">
+              Fill Form
+            </button>
+            <button type="button" class="btn-add-meal-direct" onclick="app.quickLogGoToRecipe('${safeName}')" style="flex: 1.4; margin-top: 0;">
+              <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
+              <span>Log &amp; Deduct</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+    this.refreshIcons();
+  }
+
+  loadGoToRecipeToForm(recipeName) {
+    this.selectFoodSuggestion(recipeName, 'main');
+    const formEl = document.getElementById('foodForm');
+    if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async quickLogGoToRecipe(recipeName) {
+    const recipes = window.FYN_GO_TO_RECIPES || [];
+    const r = recipes.find(x => x.name === recipeName);
+    if (!r) return;
+
+    const payload = {
+      dish_name: r.name,
+      meal_type: r.type || 'Lunch',
+      logged_time: new Date().toTimeString().substring(0, 5),
+      calories: r.cal,
+      protein: r.p,
+      carbs: r.c,
+      fat: r.f,
+      fiber: r.fib,
+      notes: r.notes || '',
+      ingredients_deduct: r.ingredients || [],
+      logged_date: this.selectedDate
+    };
+
+    try {
+      const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      this.showToast(this.formatFoodLoggedMessage(`Logged "${r.name}"!`, res?.grocery_deductions));
+      this.loadFoodList();
+      this.loadDashboard();
+      this.loadAiAudit();
+    } catch (err) {
+      this.saveFailsafeFoodLocally(payload);
+      this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
+      this.loadFoodList();
+      this.loadDashboard();
+      this.showToast(`Logged "${r.name}" locally (fail-safe) & deducted grocery!`);
+    }
+  }
+
+  // ===================================================================
+  // GROCERY CHECK, PHOTO SCANNER & EXPIRY TRACKER CONTROLLER
+  // ===================================================================
+  getLocalGroceryKey() {
+    const uid = this.currentUser?.id || 'guest';
+    return `fyn_grocery_inventory_${uid}`;
+  }
+
+  populateMasterGroceryDatalist() {
+    const dl = document.getElementById('masterGroceryOptions');
+    if (!dl) return;
+    const master = window.FYN_MASTER_GROCERY || [];
+    dl.innerHTML = master.map(m => `<option value="${m.item_name}">`).join('');
+  }
+
+  async loadGroceryInventory() {
+    this.populateMasterGroceryDatalist();
+    let items = [];
+    try {
+      const res = await this.apiFetch('/api/grocery');
+      if (res && Array.isArray(res.items)) {
+        items = res.items;
+        localStorage.setItem(this.getLocalGroceryKey(), JSON.stringify(items));
+      }
+    } catch (err) {
+      console.warn('Grocery API fallback to localStorage:', err);
+      try {
+        items = JSON.parse(localStorage.getItem(this.getLocalGroceryKey()) || '[]');
+      } catch (_) {
+        items = [];
+      }
+    }
+    this.groceryItems = items;
+    this.renderGroceryList();
+  }
+
+  renderGroceryList() {
+    const container = document.getElementById('groceryInventoryList');
+    const countBadge = document.getElementById('groceryCountBadge');
+    if (!container) return;
+
+    const searchQ = (document.getElementById('grocerySearchInput')?.value || '').trim().toLowerCase();
+    const filterMode = document.getElementById('groceryFilterSelect')?.value || 'all';
+    const todayStr = this.getTodayDateString();
+    const soonCutoff = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+
+    let list = (this.groceryItems || []).filter(item => {
+      if (searchQ && !item.item_name.toLowerCase().includes(searchQ) && !(item.category || '').toLowerCase().includes(searchQ)) {
+        return false;
+      }
+      if (filterMode === 'expiring') {
+        return item.valid_upto && item.valid_upto <= soonCutoff;
+      }
+      if (filterMode === 'low') {
+        return Number(item.quantity || 0) <= 50;
+      }
+      return true;
+    });
+
+    if (countBadge) {
+      countBadge.textContent = `${list.length} item${list.length === 1 ? '' : 's'}`;
+    }
+
+    if (list.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state-box" style="grid-column: 1 / -1;">
+          <i data-lucide="shopping-basket" style="width: 32px; height: 32px;"></i>
+          <p>No grocery items tracked yet. Click a photo of a grocery item above or tap "Load Weekly Grocery List".</p>
+        </div>
+      `;
+      this.refreshIcons();
+      return;
+    }
+
+    container.innerHTML = list.map(item => {
+      const qty = Number(item.quantity || 0);
+      const prev = Number(item.previous_qty || 0);
+      const unit = item.unit || 'g';
+      const exp = item.valid_upto || '';
+
+      let expClass = 'fresh';
+      let expLabel = exp ? `Valid upto ${exp}` : 'No expiry date';
+      if (exp) {
+        if (exp < todayStr) {
+          expClass = 'expired';
+          expLabel = `Expired (${exp})`;
+        } else if (exp <= soonCutoff) {
+          expClass = 'soon';
+          const diffDays = Math.max(0, Math.ceil((new Date(exp) - new Date(todayStr)) / 86400000));
+          expLabel = `Expiring in ${diffDays}d (${exp})`;
+        }
+      }
+
+      return `
+        <div class="grocery-card">
+          <div class="grocery-card-top">
+            <div>
+              <div class="grocery-item-title">${item.item_name}</div>
+              <span class="grocery-cat-pill">${item.category || 'Pantry'}</span>
+            </div>
+            <span class="grocery-expiry-badge ${expClass}">${expLabel}</span>
+          </div>
+
+          <div class="grocery-qty-row">
+            <div>
+              <div style="font-size: 0.66rem; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Current Qty Left</div>
+              <div class="grocery-qty-main" style="color: ${qty <= 20 ? '#ef4444' : 'var(--text-primary)'};">${qty} ${unit}</div>
+            </div>
+            <div style="text-align: right;">
+              <div style="font-size: 0.66rem; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Previous Qty Left</div>
+              <div class="grocery-prev-qty">${prev} ${unit}</div>
+            </div>
+          </div>
+
+          ${item.last_change_note ? `<div style="font-size: 0.72rem; color: var(--text-secondary);">${item.last_change_note}</div>` : ''}
+
+          <div class="grocery-card-actions">
+            <div style="display: flex; gap: 0.3rem;">
+              <button type="button" class="grocery-mini-btn" onclick="app.adjustGroceryItem(${item.id}, -25)" title="Use 25">-25</button>
+              <button type="button" class="grocery-mini-btn" onclick="app.adjustGroceryItem(${item.id}, 50)" title="Add 50">+50</button>
+              <button type="button" class="grocery-mini-btn" onclick="app.promptManualEditGrocery(${item.id})" title="Manually Edit Qty & Valid Upto">Adjust</button>
+            </div>
+            <button type="button" class="timeline-delete-btn" onclick="app.deleteGroceryItem(${item.id})" title="Remove Item">
+              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+    this.refreshIcons();
+  }
+
+  onGroceryItemNameInput(val) {
+    const q = (val || '').trim().toLowerCase();
+    const prevEl = document.getElementById('grocPrevQty');
+    const unitEl = document.getElementById('grocUnit');
+    const catEl = document.getElementById('grocCategory');
+    const existing = (this.groceryItems || []).find(r => r.item_name.toLowerCase() === q || r.item_name.toLowerCase().includes(q));
+    if (prevEl) prevEl.value = existing ? Number(existing.quantity || 0) : 0;
+    if (existing) {
+      if (unitEl && existing.unit) unitEl.value = existing.unit;
+      if (catEl && existing.category) catEl.value = existing.category;
+    } else {
+      const m = (window.FYN_MASTER_GROCERY || []).find(x => x.item_name.toLowerCase() === q || (x.aliases || []).some(a => q.includes(a)));
+      if (m) {
+        if (unitEl) unitEl.value = m.unit || 'g';
+        if (catEl) catEl.value = m.category || 'Pantry & Protein';
+      }
+    }
+  }
+
+  async handleGroceryPhotoSelected(e) {
+    const file = e.target.files ? e.target.files[0] : null;
+    if (!file) return;
+
+    const banner = document.getElementById('groceryScanBanner');
+    const previewBox = document.getElementById('groceryPhotoPreviewBox');
+    const previewImg = document.getElementById('groceryPhotoPreviewImg');
+    if (banner) banner.style.display = 'flex';
+
+    try {
+      const b64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      if (previewImg) previewImg.src = b64;
+      if (previewBox) previewBox.style.display = 'block';
+      const hiddenUrl = document.getElementById('grocImageUrl');
+      if (hiddenUrl) hiddenUrl.value = b64.slice(0, 120000);
+
+      const res = await this.apiFetch('/api/grocery/scan', {
+        method: 'POST',
+        body: { image: b64, gemini_api_key: this.getConfiguredGeminiKey() }
+      });
+
+      const r = res && res.result ? res.result : null;
+      if (r) {
+        if (document.getElementById('grocItemName')) document.getElementById('grocItemName').value = r.item_name || '';
+        if (document.getElementById('grocQuantity')) document.getElementById('grocQuantity').value = r.quantity || 200;
+        if (document.getElementById('grocUnit') && r.unit) document.getElementById('grocUnit').value = r.unit;
+        if (document.getElementById('grocValidUpto') && r.valid_upto) document.getElementById('grocValidUpto').value = r.valid_upto;
+        if (document.getElementById('grocCategory') && r.category) document.getElementById('grocCategory').value = r.category;
+        if (document.getElementById('grocPrevQty')) document.getElementById('grocPrevQty').value = r.previous_qty_left || 0;
+
+        const srcBadge = document.getElementById('groceryScanSourceBadge');
+        const prevNote = document.getElementById('groceryPrevLeftNote');
+        if (srcBadge) srcBadge.textContent = `Scanned: ${r.item_name || 'Item'} (${r._source || 'OCR'})`;
+        if (prevNote) prevNote.textContent = `Previous Qty Left: ${r.previous_qty_left || 0} ${r.unit || 'g'} + Adding ${r.quantity || 0} ${r.unit || 'g'}`;
+        this.showToast(`Scanned "${r.item_name}" — verify Valid Upto & tap Add to Grocery!`);
+      }
+    } catch (err) {
+      console.warn('Grocery scan fallback:', err);
+      this.showToast('Photo attached — enter Item Name, Quantity & Valid Upto date.');
+    } finally {
+      if (banner) banner.style.display = 'none';
+    }
+  }
+
+  async submitGroceryForm(e) {
+    e.preventDefault();
+    const payload = {
+      item_name: document.getElementById('grocItemName').value.trim(),
+      quantity: parseFloat(document.getElementById('grocQuantity').value || 0),
+      unit: document.getElementById('grocUnit').value || 'g',
+      previous_qty: parseFloat(document.getElementById('grocPrevQty').value || 0),
+      valid_upto: document.getElementById('grocValidUpto').value || '',
+      category: document.getElementById('grocCategory').value || 'Pantry',
+      image_url: document.getElementById('grocImageUrl').value || ''
+    };
+
+    try {
+      const res = await this.apiFetch('/api/grocery', { method: 'POST', body: payload });
+      this.showToast(res?.message || `${payload.item_name} added to grocery!`);
+      document.getElementById('groceryForm').reset();
+      const previewBox = document.getElementById('groceryPhotoPreviewBox');
+      if (previewBox) previewBox.style.display = 'none';
+      await this.loadGroceryInventory();
+    } catch (err) {
+      alert('Failed adding grocery item: ' + err.message);
+    }
+  }
+
+  async adjustGroceryItem(id, delta) {
+    try {
+      const res = await this.apiFetch('/api/grocery/adjust', { method: 'POST', body: { id, delta } });
+      this.showToast(`Updated stock (prev left ${res.previous_qty} -> now ${res.quantity})`);
+      await this.loadGroceryInventory();
+    } catch (err) {
+      alert('Adjust failed: ' + err.message);
+    }
+  }
+
+  async promptManualEditGrocery(id) {
+    const item = (this.groceryItems || []).find(x => x.id === id);
+    if (!item) return;
+    const newQtyStr = prompt(`Adjust "${item.item_name}" quantity (${item.unit}):\nPrevious Qty Left: ${item.previous_qty} ${item.unit}`, item.quantity);
+    if (newQtyStr === null) return;
+    const newQty = parseFloat(newQtyStr);
+    if (isNaN(newQty) || newQty < 0) {
+      alert('Please enter a valid number >= 0.');
+      return;
+    }
+    const newExp = prompt(`Adjust Valid Upto date (YYYY-MM-DD) for "${item.item_name}":`, item.valid_upto || '');
+    try {
+      await this.apiFetch('/api/grocery/adjust', {
+        method: 'POST',
+        body: { id, quantity: newQty, valid_upto: newExp === null ? item.valid_upto : newExp.trim() }
+      });
+      this.showToast(`Updated ${item.item_name} to ${newQty} ${item.unit}!`);
+      await this.loadGroceryInventory();
+    } catch (err) {
+      alert('Edit failed: ' + err.message);
+    }
+  }
+
+  async seedMasterGroceryList() {
+    try {
+      const res = await this.apiFetch('/api/grocery/seed-checklist', { method: 'POST', body: {} });
+      this.showToast(res?.message || 'Weekly grocery list loaded!');
+      await this.loadGroceryInventory();
+    } catch (err) {
+      alert('Could not seed grocery checklist: ' + err.message);
+    }
+  }
+
+  async deleteGroceryItem(id) {
+    if (!confirm('Remove this grocery item from inventory?')) return;
+    try {
+      await this.apiFetch(`/api/grocery/${id}`, { method: 'DELETE' });
+      this.showToast('Grocery item removed.');
+      await this.loadGroceryInventory();
+    } catch (err) {
+      alert('Delete failed: ' + err.message);
+    }
+  }
+
+  deductLocalGroceryFallback(dishName, ingredients) {
+    try {
+      const key = this.getLocalGroceryKey();
+      const rows = JSON.parse(localStorage.getItem(key) || '[]');
+      if (!rows.length || !Array.isArray(ingredients)) return;
+      for (const ing of ingredients) {
+        const iLow = (ing.name || '').toLowerCase();
+        const row = rows.find(r => r.item_name.toLowerCase() === iLow || r.item_name.toLowerCase().includes(iLow));
+        if (row) {
+          const prev = Number(row.quantity || 0);
+          row.previous_qty = prev;
+          row.quantity = +Math.max(0, prev - Number(ing.qty || 0)).toFixed(1);
+          row.last_change_note = `-${ing.qty}${row.unit} (${dishName})`;
+        }
+      }
+      localStorage.setItem(key, JSON.stringify(rows));
+    } catch (_) {}
+  }
+
+  // ===================================================================
+  // MANUAL DASHBOARD ADJUST & OFFLINE FAIL-SAFE FOOD CONTROLLER
+  // ===================================================================
+  getFailsafeFoodKey(dateStr) {
+    const uid = this.currentUser?.id || 'guest';
+    return `fyn_failsafe_food_logs_${uid}_${dateStr || this.selectedDate}`;
+  }
+
+  getManualOverrideKey(dateStr) {
+    const uid = this.currentUser?.id || 'guest';
+    return `fyn_manual_dash_overrides_${uid}_${dateStr || this.selectedDate}`;
+  }
+
+  getFailsafeFoodsForDate(dateStr) {
+    try {
+      return JSON.parse(localStorage.getItem(this.getFailsafeFoodKey(dateStr)) || '[]');
+    } catch (_) {
+      return [];
+    }
+  }
+
+  saveFailsafeFoodLocally(payload) {
+    const dStr = payload.logged_date || this.selectedDate;
+    const arr = this.getFailsafeFoodsForDate(dStr);
+    arr.push({
+      ...payload,
+      id: `local_${Date.now()}`,
+      logged_date: dStr
+    });
+    localStorage.setItem(this.getFailsafeFoodKey(dStr), JSON.stringify(arr));
+  }
+
+  async deleteFoodEntry(id) {
+    const strId = String(id);
+    if (strId.startsWith('local_')) {
+      if (!confirm('Remove this offline food log?')) return;
+      const arr = this.getFailsafeFoodsForDate(this.selectedDate).filter(x => String(x.id) !== strId);
+      localStorage.setItem(this.getFailsafeFoodKey(this.selectedDate), JSON.stringify(arr));
+      this.showToast('Offline food entry removed.');
+      this.loadFoodList();
+      this.loadDashboard();
+      return;
+    }
+    await this.deleteItem('food', id);
+  }
+
+  toggleManualDashAdjustPanel(forceState = null) {
+    const card = document.getElementById('manualDashAdjustCard');
+    if (!card) return;
+    const show = forceState !== null ? forceState : (card.style.display === 'none' || !card.style.display);
+    card.style.display = show ? 'block' : 'none';
+    if (show) {
+      const ov = JSON.parse(localStorage.getItem(this.getManualOverrideKey(this.selectedDate)) || '{}');
+      const setIf = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+      setIf('manDashCal', ov.calories ?? '');
+      setIf('manDashP', ov.protein ?? '');
+      setIf('manDashC', ov.carbs ?? '');
+      setIf('manDashF', ov.fat ?? '');
+      setIf('manDashBurn', ov.burn ?? '');
+      setIf('manDashSteps', ov.steps ?? '');
+      setIf('manDashSleep', ov.sleep_hours ?? '');
+    }
+  }
+
+  saveManualDashboardOverrides() {
+    const numOrNull = (id) => {
+      const raw = document.getElementById(id)?.value;
+      return (raw !== undefined && raw !== null && raw.trim() !== '') ? parseFloat(raw) : null;
+    };
+    const ov = {
+      calories: numOrNull('manDashCal'),
+      protein: numOrNull('manDashP'),
+      carbs: numOrNull('manDashC'),
+      fat: numOrNull('manDashF'),
+      burn: numOrNull('manDashBurn'),
+      steps: numOrNull('manDashSteps'),
+      sleep_hours: numOrNull('manDashSleep')
+    };
+    localStorage.setItem(this.getManualOverrideKey(this.selectedDate), JSON.stringify(ov));
+    this.toggleManualDashAdjustPanel(false);
+    this.applyManualDashboardAndFailsafe();
+    this.showToast('Manual dashboard numbers applied!');
+  }
+
+  clearManualDashboardOverrides() {
+    localStorage.removeItem(this.getManualOverrideKey(this.selectedDate));
+    this.toggleManualDashAdjustPanel(false);
+    this.loadDashboard();
+    this.showToast('Cleared manual dashboard overrides. Restored live data.');
+  }
+
+  applyManualDashboardAndFailsafe() {
+    const localFoods = this.getFailsafeFoodsForDate(this.selectedDate);
+    if (localFoods.length > 0) {
+      const extraCal = localFoods.reduce((s, f) => s + Number(f.calories || 0), 0);
+      const extraP = localFoods.reduce((s, f) => s + Number(f.protein || 0), 0);
+      const extraC = localFoods.reduce((s, f) => s + Number(f.carbs || 0), 0);
+      const extraF = localFoods.reduce((s, f) => s + Number(f.fat || 0), 0);
+
+      const calEl = document.getElementById('dashCaloriesVal');
+      const curCal = parseInt((calEl?.textContent || '0').replace(/,/g, ''), 10) || 0;
+      const newCal = curCal + Math.round(extraCal);
+      if (calEl) calEl.textContent = newCal.toLocaleString();
+
+      const pEl = document.getElementById('dashProteinVal');
+      if (pEl) pEl.textContent = `${Math.round((parseFloat(pEl.textContent) || 0) + extraP)}g`;
+      const cEl = document.getElementById('dashCarbsVal');
+      if (cEl) cEl.textContent = `${Math.round((parseFloat(cEl.textContent) || 0) + extraC)}g`;
+      const fEl = document.getElementById('dashFatVal');
+      if (fEl) fEl.textContent = `${Math.round((parseFloat(fEl.textContent) || 0) + extraF)}g`;
+    }
+
+    try {
+      const ov = JSON.parse(localStorage.getItem(this.getManualOverrideKey(this.selectedDate)) || '{}');
+      if (ov.calories !== null && ov.calories !== undefined) {
+        const el = document.getElementById('dashCaloriesVal');
+        if (el) el.textContent = Math.round(ov.calories).toLocaleString();
+      }
+      if (ov.protein !== null && ov.protein !== undefined) {
+        const el = document.getElementById('dashProteinVal');
+        if (el) el.textContent = `${Math.round(ov.protein)}g`;
+      }
+      if (ov.carbs !== null && ov.carbs !== undefined) {
+        const el = document.getElementById('dashCarbsVal');
+        if (el) el.textContent = `${Math.round(ov.carbs)}g`;
+      }
+      if (ov.fat !== null && ov.fat !== undefined) {
+        const el = document.getElementById('dashFatVal');
+        if (el) el.textContent = `${Math.round(ov.fat)}g`;
+      }
+      if (ov.burn !== null && ov.burn !== undefined) {
+        const el = document.getElementById('dashBurnVal');
+        if (el) el.textContent = Math.round(ov.burn).toLocaleString();
+      }
+      if (ov.steps !== null && ov.steps !== undefined) {
+        const el = document.getElementById('dashStepsVal');
+        if (el) el.textContent = Math.round(ov.steps).toLocaleString();
+      }
+      if (ov.sleep_hours !== null && ov.sleep_hours !== undefined) {
+        const el = document.getElementById('dashSleepHoursVal');
+        if (el) el.textContent = this.formatSleepDuration(ov.sleep_hours);
+      }
+    } catch (_) {}
+  }
+
+  toggleManualFailsafeFoodPanel(forceState = null) {
+    const card = document.getElementById('manualFailsafeFoodCard');
+    if (!card) return;
+    const show = forceState !== null ? forceState : (card.style.display === 'none' || !card.style.display);
+    card.style.display = show ? 'block' : 'none';
+  }
+
+  async submitFailsafeFoodEntry(e) {
+    e.preventDefault();
+    const dishName = document.getElementById('manFoodName').value.trim();
+    const payload = {
+      dish_name: dishName,
+      meal_type: document.getElementById('manFoodType').value || 'Lunch',
+      logged_time: document.getElementById('manFoodTime').value || new Date().toTimeString().substring(0, 5),
+      calories: parseInt(document.getElementById('manFoodCal').value || 0, 10),
+      protein: parseFloat(document.getElementById('manFoodP').value || 0),
+      carbs: parseFloat(document.getElementById('manFoodC').value || 0),
+      fat: parseFloat(document.getElementById('manFoodF').value || 0),
+      fiber: parseFloat(document.getElementById('manFoodFib').value || 0),
+      notes: 'Manual Fail-Safe Food Log',
+      ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
+      logged_date: this.selectedDate
+    };
+
+    try {
+      const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      this.showToast(this.formatFoodLoggedMessage(`Logged "${dishName}"!`, res?.grocery_deductions));
+    } catch (err) {
+      this.saveFailsafeFoodLocally(payload);
+      this.deductLocalGroceryFallback(dishName, payload.ingredients_deduct);
+      this.showToast(`Saved "${dishName}" locally (offline fail-safe) & deducted grocery!`);
+    }
+
+    e.target.reset();
+    this.toggleManualFailsafeFoodPanel(false);
+    await this.loadDashboard();
+    if (this.currentView === 'food') await this.loadFoodList();
+  }
+
+  openEditFoodModal(foodId) {
+    const f = (this.cachedFoodItems || []).find(x => String(x.id) === String(foodId));
+    if (!f) {
+      alert('Food entry not loaded. Refresh food log first.');
+      return;
+    }
+    document.getElementById('editFoodId').value = f.id;
+    document.getElementById('editFoodName').value = f.dish_name || '';
+    document.getElementById('editFoodType').value = f.meal_type || 'Lunch';
+    document.getElementById('editFoodTime').value = f.logged_time || '';
+    document.getElementById('editFoodCal').value = f.calories || 0;
+    document.getElementById('editFoodP').value = f.protein || 0;
+    document.getElementById('editFoodC').value = f.carbs || 0;
+    document.getElementById('editFoodF').value = f.fat || 0;
+    document.getElementById('editFoodFib').value = f.fiber || 0;
+    document.getElementById('editFoodNotes').value = f.notes || '';
+    document.getElementById('editFoodModal').classList.add('active');
+  }
+
+  async submitEditFoodModal(e) {
+    e.preventDefault();
+    const payload = {
+      id: parseInt(document.getElementById('editFoodId').value, 10),
+      dish_name: document.getElementById('editFoodName').value.trim(),
+      meal_type: document.getElementById('editFoodType').value,
+      logged_time: document.getElementById('editFoodTime').value,
+      calories: parseInt(document.getElementById('editFoodCal').value || 0, 10),
+      protein: parseFloat(document.getElementById('editFoodP').value || 0),
+      carbs: parseFloat(document.getElementById('editFoodC').value || 0),
+      fat: parseFloat(document.getElementById('editFoodF').value || 0),
+      fiber: parseFloat(document.getElementById('editFoodFib').value || 0),
+      notes: document.getElementById('editFoodNotes').value.trim()
+    };
+
+    try {
+      await this.apiFetch('/api/food/update', { method: 'POST', body: payload });
+      document.getElementById('editFoodModal').classList.remove('active');
+      this.showToast(`Updated "${payload.dish_name}"!`);
+      await this.loadFoodList();
+      await this.loadDashboard();
+      await this.loadAiAudit();
+    } catch (err) {
+      alert('Failed updating meal: ' + err.message);
+    }
   }
 
   showToast(message) {
