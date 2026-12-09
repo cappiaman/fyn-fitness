@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.1.0-iphone-notifications">
+  <link rel="stylesheet" href="css/styles.css?v=5.1.2-notif-ui-polish">
 </head>
 <body>
 
@@ -3629,11 +3629,11 @@
   <!-- ===================================================================
        MODAL: MANUAL EDIT FOOD LOG ENTRY
        =================================================================== -->
-  <div id="editFoodModal" class="modal-overlay" onclick="if(event.target === this) this.classList.remove('active')">
+  <div id="editFoodModal" class="modal-overlay" onclick="if(event.target === this) this.classList.remove('open')">
     <div class="modal-dialog" style="max-width: 500px;">
       <div class="modal-header">
         <h3 class="modal-title">Manually Adjust Logged Meal</h3>
-        <button class="modal-close-btn" onclick="document.getElementById('editFoodModal').classList.remove('active')"><i data-lucide="x" style="width: 18px; height: 18px;"></i></button>
+        <button class="modal-close-btn" onclick="document.getElementById('editFoodModal').classList.remove('open')"><i data-lucide="x" style="width: 18px; height: 18px;"></i></button>
       </div>
       <div class="modal-body">
         <form id="editFoodForm" onsubmit="app.submitEditFoodModal(event)">
@@ -3832,6 +3832,18 @@
     </div>
   </div>
 
+  <!-- Live Floating iPhone / PWA Alert Banner -->
+  <div id="liveAlertBanner" class="live-alert-banner">
+    <div style="width: 34px; height: 34px; border-radius: 9px; background: rgba(212, 163, 89, 0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--gold-dark);">
+      <i data-lucide="bell-ring" style="width: 18px; height: 18px;"></i>
+    </div>
+    <div style="flex: 1; min-width: 0;">
+      <div id="liveAlertBannerTitle" style="font-size: 0.84rem; font-weight: 800; color: #ffffff;">FYN Reminder</div>
+      <div id="liveAlertBannerBody" style="font-size: 0.74rem; color: #cbd5e1; margin-top: 2px; line-height: 1.3;"></div>
+    </div>
+    <button type="button" class="grocery-mini-btn" onclick="document.getElementById('liveAlertBanner').classList.remove('show'); app.openNotificationPanel();" style="border-color: var(--gold-dark); color: var(--gold-dark); flex-shrink: 0;">View</button>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toastNotice" class="toast-notice">
     <i data-lucide="check-circle" style="width: 17px; height: 17px;"></i>
@@ -3844,7 +3856,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.1.0-iphone-notifications"></script>
-  <script src="js/app.js?v=5.1.0-iphone-notifications"></script>
+  <script src="js/supabase-client.js?v=5.1.2-notif-ui-polish"></script>
+  <script src="js/app.js?v=5.1.2-notif-ui-polish"></script>
 </body>
 </html>

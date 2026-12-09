@@ -1535,7 +1535,8 @@ body.light-theme .site-header {
   transition: all var(--transition-fast);
 }
 
-.modal-overlay.open {
+.modal-overlay.open,
+.modal-overlay.active {
   opacity: 1;
   visibility: visible;
 }
@@ -1557,7 +1558,8 @@ body.light-theme .site-header {
   z-index: 1000;
 }
 
-.modal-overlay.open .modal-dialog {
+.modal-overlay.open .modal-dialog,
+.modal-overlay.active .modal-dialog {
   transform: scale(1) translateY(0);
 }
 
@@ -4372,12 +4374,16 @@ body.light-theme .garmin-brand-pill {
 
 .notif-filter-tabs {
   display: flex;
-  gap: 0.4rem;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding-bottom: 0.45rem;
+  gap: 0.38rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.35rem;
   margin-bottom: 0.75rem;
-  -webkit-overflow-scrolling: touch;
+}
+
+.notif-filter-tabs .filter-pill {
+  white-space: nowrap;
+  font-size: 0.75rem;
+  padding: 0.35rem 0.65rem;
 }
 
 .notif-water-card {
@@ -4430,7 +4436,46 @@ body.light-theme .garmin-brand-pill {
   font-size: 0.82rem;
   color: var(--text-primary);
   cursor: pointer;
+  flex: 1 1 200px;
 }
+
+.notif-toggle-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+  accent-color: var(--gold-dark);
+}
+
+.live-alert-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-130%);
+  z-index: 2500;
+  width: min(92vw, 430px);
+  background: rgba(18, 18, 22, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(212, 163, 89, 0.55);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.live-alert-banner.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
 
 
 

@@ -7985,7 +7985,7 @@ class FYNApp {
     document.getElementById('editFoodF').value = f.fat || 0;
     document.getElementById('editFoodFib').value = f.fiber || 0;
     document.getElementById('editFoodNotes').value = f.notes || '';
-    document.getElementById('editFoodModal').classList.add('active');
+    document.getElementById('editFoodModal').classList.add('open');
   }
 
   async submitEditFoodModal(e) {
@@ -8005,7 +8005,7 @@ class FYNApp {
 
     try {
       await this.apiFetch('/api/food/update', { method: 'POST', body: payload });
-      document.getElementById('editFoodModal').classList.remove('active');
+      document.getElementById('editFoodModal').classList.remove('open');
       this.showToast(`Updated "${payload.dish_name}"!`);
       await this.loadFoodList();
       await this.loadDashboard();
@@ -8144,9 +8144,28 @@ class FYNApp {
     }
   }
 
+  showLiveAlertBanner(title, body) {
+    const banner = document.getElementById('liveAlertBanner');
+    const titleEl = document.getElementById('liveAlertBannerTitle');
+    const bodyEl = document.getElementById('liveAlertBannerBody');
+    if (!banner || !titleEl || !bodyEl) return;
+    titleEl.textContent = title || 'FYN Routine Alert';
+    bodyEl.textContent = body || '';
+    banner.classList.add('show');
+    if (this.liveBannerTimer) clearTimeout(this.liveBannerTimer);
+    this.liveBannerTimer = setTimeout(() => {
+      banner.classList.remove('show');
+    }, 6500);
+    if (typeof this.haptic === 'function') this.haptic('light');
+  }
+
   async requestNotificationPermission() {
     if (typeof Notification === 'undefined') {
-      alert('Notification API is unavailable in this Safari tab. On iPhone, make sure you open FYN from your Home Screen app icon (iOS 16.4+), or use "iPhone Alarms (.ics)" to add lock-screen reminders.');
+      this.showLiveAlertBanner(
+        'Use iPhone Home Screen App or Calendar Alarms',
+        'Add FYN to your Home Screen (iOS 16.4+) for Web Push, or tap "iPhone Alarms (.ics)" below for lock-screen alerts.'
+      );
+      this.showToast('Use iPhone Home Screen App or iPhone Alarms (.ics) for lock-screen reminders.');
       return;
     }
     try {
@@ -8159,11 +8178,14 @@ class FYNApp {
         this.showToast(`Notification permission: ${perm}`);
       }
     } catch (err) {
-      alert('Could not request notifications: ' + err.message);
+      this.showToast('Could not request notifications: ' + err.message);
     }
   }
 
-  async fireSystemNotification(title, body, viewTarget = 'dashboard', tag = 'fyn-alert') {
+  async fireSystemNotification(title, body, viewTarget = 'dashboard', tag = 'fyn-alert', showInApp = true) {
+    if (showInApp) {
+      this.showLiveAlertBanner(title, body);
+    }
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
     const opts = {
       body,
@@ -8179,8 +8201,15 @@ class FYNApp {
         return true;
       }
       if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
+        let reg = await navigator.serviceWorker.getRegistration();
+        if (!reg || !reg.active) {
+          reg = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((resolve) => setTimeout(() => resolve(null), 1500))
+          ]);
+        }
         if (reg && reg.showNotification) {
+          this.swRegistration = reg;
           await reg.showNotification(title, opts);
           return true;
         }
@@ -8201,19 +8230,20 @@ class FYNApp {
       'FYN Test Reminder ✨',
       'Water • Habits • Supplements • Skincare • Grocery alerts are working!',
       'dashboard',
-      'fyn-test-' + Date.now()
+      'fyn-test-' + Date.now(),
+      true
     );
     if (fired) {
-      this.showToast('Test notification sent! Check your iPhone banner/Notification Center.');
+      this.showToast('Test alert banner + iPhone notification sent!');
     } else {
-      this.showToast('In-app reminder active (allow notifications or use iPhone Alarms .ics for lock-screen alerts).');
+      this.showToast('In-app live alert triggered! Tap Enable Notifications or iPhone Alarms (.ics) for lock-screen alerts.');
     }
   }
 
   async openNotificationPanel() {
     const modal = document.getElementById('notificationPanelModal');
     if (!modal) return;
-    modal.classList.add('active');
+    modal.classList.add('open');
     this.updateNotificationPermissionBanner();
     this.updateWaterUI();
     await this.refreshNotificationCenter(true);
@@ -8222,7 +8252,7 @@ class FYNApp {
 
   closeNotificationPanel() {
     const modal = document.getElementById('notificationPanelModal');
-    if (modal) modal.classList.remove('active');
+    if (modal) modal.classList.remove('open');
   }
 
   switchNotificationCategory(cat) {
@@ -8495,6 +8525,9 @@ class FYNApp {
 
   startNotificationScheduler() {
     if (this.notifTimer) clearInterval(this.notifTimer);
+    if (this._notifVisibilityHandler) {
+      document.removeEventListener('visibilitychange', this._notifVisibilityHandler);
+    }
     const checkTick = () => {
       if (!this.currentUser) return;
       const s = this.getNotificationSettings();
@@ -8506,7 +8539,7 @@ class FYNApp {
         const lsKey = `fyn_notif_sent_${todayKey}_${slotId}`;
         if (localStorage.getItem(lsKey)) return;
         localStorage.setItem(lsKey, '1');
-        this.fireSystemNotification(title, body, view, lsKey);
+        this.fireSystemNotification(title, body, view, lsKey, true);
       };
 
       // Water interval notification between 08:00 and 22:00
@@ -8519,22 +8552,38 @@ class FYNApp {
           fireOnce(`water_${bucket}`, '💧 Time to Hydrate (FYN)', `Logged ${curWater}/${tgtWater} ml today. Drink a 250ml glass of water!`, 'dashboard');
         }
       }
-      if (s.habitsEnabled && hhmm === s.habitsTime) {
-        fireOnce(`habits_${hhmm}`, '✅ Daily Habits Check-In', 'Stay consistent — check off your daily FYN protocol habits.', 'protocol');
+      if (s.habitsEnabled && hhmm >= s.habitsTime) {
+        fireOnce(`habits_${s.habitsTime}`, '✅ Daily Habits Check-In', 'Stay consistent — check off your daily FYN protocol habits.', 'protocol');
       }
-      if (s.suppEnabled && (hhmm === s.suppAmTime || hhmm === s.suppPmTime)) {
-        const phase = hhmm === s.suppAmTime ? 'AM' : 'PM';
-        fireOnce(`supp_${phase}`, `💊 ${phase} Supplement Intake`, 'Time for your scheduled supplement stack in FYN.', 'protocol');
+      if (s.suppEnabled) {
+        if (hhmm >= s.suppAmTime && hhmm < s.suppPmTime) {
+          fireOnce(`supp_AM_${s.suppAmTime}`, '💊 AM Supplement Intake', 'Time for your scheduled AM supplement stack in FYN.', 'protocol');
+        }
+        if (hhmm >= s.suppPmTime) {
+          fireOnce(`supp_PM_${s.suppPmTime}`, '💊 PM Supplement Intake', 'Time for your scheduled PM supplement stack in FYN.', 'protocol');
+        }
       }
-      if (s.skinEnabled && (hhmm === s.skinAmTime || hhmm === s.skinPmTime)) {
-        const phase = hhmm === s.skinAmTime ? 'AM' : 'PM';
-        fireOnce(`skin_${phase}`, `✨ ${phase} Skincare Routine`, `Don't skip your ${phase} skincare routine.`, 'protocol');
+      if (s.skinEnabled) {
+        if (hhmm >= s.skinAmTime && hhmm < s.skinPmTime) {
+          fireOnce(`skin_AM_${s.skinAmTime}`, '✨ AM Skincare Routine', 'Don\'t skip your AM skincare routine.', 'protocol');
+        }
+        if (hhmm >= s.skinPmTime) {
+          fireOnce(`skin_PM_${s.skinPmTime}`, '✨ PM Skincare Routine', 'Don\'t skip your PM skincare routine.', 'protocol');
+        }
       }
-      if (s.groceryEnabled && hhmm === s.groceryTime) {
-        fireOnce(`grocery_${hhmm}`, '🛒 Grocery Expiry & Stock Check', 'Check expiring items or low stock in your FYN Grocery panel.', 'grocery');
+      if (s.groceryEnabled && hhmm >= s.groceryTime) {
+        fireOnce(`grocery_${s.groceryTime}`, '🛒 Grocery Expiry & Stock Check', 'Check expiring items or low stock in your FYN Grocery panel.', 'grocery');
       }
     };
 
+    this._notifVisibilityHandler = () => {
+      if (document.visibilityState === 'visible') {
+        checkTick();
+        if (this.currentUser) this.refreshNotificationCenter(false);
+      }
+    };
+    document.addEventListener('visibilitychange', this._notifVisibilityHandler);
+    setTimeout(checkTick, 1500);
     this.notifTimer = setInterval(checkTick, 30000);
   }
 
