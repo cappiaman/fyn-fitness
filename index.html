@@ -35,9 +35,9 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.2.1-alarms-studio">
+  <link rel="stylesheet" href="css/styles.css?v=5.2.3-qa-bugfix-pass">
 </head>
-<body>
+<body class="unauth-mode">
 
   <!-- ===================================================================
        GRAPHICAL MOUNTAIN LINES IN BACKGROUND AT THE BOTTOM (BLACK COLOR)
@@ -2477,7 +2477,7 @@
               <div class="context-mini-card">
                 <h4>Active Athlete</h4>
                 <div style="font-weight: 600;" id="aiSidebarName">Aman Yadav</div>
-                <div style="color: var(--text-muted); font-size: 0.75rem;">Height: 178 cm • Weight: 74.5 kg</div>
+                <div style="color: var(--text-muted); font-size: 0.75rem;" id="aiSidebarMetrics">Height: 178 cm • Weight: 74.5 kg</div>
               </div>
 
               <div class="context-mini-card">
@@ -3202,7 +3202,7 @@
                 <button type="button" class="auth-link-btn" onclick="app.closeProfileModal(); app.openAuthModal('forgot');">Reset via Auth</button>
               </div>
               <div class="password-input-wrap">
-                <input type="password" id="profPassword" placeholder="Leave blank to keep unchanged" autocomplete="new-password">
+                <input type="password" id="profPassword" placeholder="Optional (leave blank to keep)" autocomplete="new-password">
                 <button type="button" class="password-toggle-btn" onclick="app.togglePasswordVisibility('profPassword', this)" title="Show password" aria-label="Show password">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -3816,14 +3816,14 @@
             </div>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem;">
+          <div class="form-grid-2" style="align-items: end;">
             <div>
               <label class="form-label" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase;">Phone / WhatsApp</label>
               <input type="tel" id="inqPhone" class="form-control" placeholder="+91 98765 43210">
             </div>
             <div>
               <label class="form-label" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase;">Primary Goal</label>
-              <select id="inqGoal" class="form-control">
+              <select id="inqGoal" class="form-control" style="text-overflow: ellipsis;">
                 <option value="Fat Loss & Metabolic Health">Fat Loss & Metabolic Health</option>
                 <option value="Muscle Hypertrophy & Strength">Muscle Hypertrophy & Strength</option>
                 <option value="Garmin Endurance & Zone 2 Cardio">Garmin Endurance & Zone 2 Cardio</option>
@@ -4091,7 +4091,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.2.1-alarms-studio"></script>
-  <script src="js/app.js?v=5.2.1-alarms-studio"></script>
+  <script src="js/supabase-client.js?v=5.2.3-qa-bugfix-pass"></script>
+  <script src="js/app.js?v=5.2.3-qa-bugfix-pass"></script>
 </body>
 </html>

@@ -1774,6 +1774,35 @@ body.light-theme .site-header {
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
+/* Unauthenticated Lock Screen Clean Header */
+body.unauth-mode .main-nav,
+body.unauth-mode .header-actions .btn-update-header,
+body.unauth-mode #notifUnreadBadge {
+  display: none !important;
+}
+
+@media (max-width: 1440px) and (min-width: 769px) {
+  .nav-wrapper {
+    height: auto;
+    padding: 0.6rem 0;
+    flex-wrap: wrap;
+    row-gap: 0.45rem;
+  }
+  .main-nav {
+    order: 3;
+    width: 100%;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    border-radius: var(--radius-lg);
+    padding: 0.3rem;
+  }
+  .nav-btn {
+    padding: 0.34rem 0.62rem;
+    font-size: 0.76rem;
+  }
+}
+
 @media (max-width: 1024px) {
   .metrics-grid-4, .subscores-grid-4 {
     grid-template-columns: repeat(2, 1fr);
@@ -4394,6 +4423,8 @@ body.light-theme .garmin-brand-pill {
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
   display: inline-block;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .grocery-expiry-badge.fresh {

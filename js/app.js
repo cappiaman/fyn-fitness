@@ -160,7 +160,7 @@ class FYNApp {
         if (sbErr.message && sbErr.message.includes('Authentication required') && !url.includes('/api/auth/')) {
           this.renderUnauthenticatedState();
         }
-        console.error('[Supabase Cloud API Error]:', sbErr);
+        console.error('[Supabase Cloud API Error]:', sbErr?.message || sbErr);
         throw sbErr;
       }
     }
@@ -212,6 +212,7 @@ class FYNApp {
   }
 
   renderAuthenticatedState() {
+    document.body.classList.remove('unauth-mode');
     const authContent = document.getElementById('authenticatedAppContent');
     const lockScreen = document.getElementById('unauthenticatedLockScreen');
     if (authContent) authContent.style.display = 'block';
@@ -219,6 +220,7 @@ class FYNApp {
   }
 
   renderUnauthenticatedState() {
+    document.body.classList.add('unauth-mode');
     this.currentUser = null;
     const authContent = document.getElementById('authenticatedAppContent');
     const lockScreen = document.getElementById('unauthenticatedLockScreen');
@@ -246,6 +248,12 @@ class FYNApp {
     if (nameEl && user) nameEl.textContent = user.name || user.username;
     if (avatarEl && user) avatarEl.textContent = (user.name || user.username).charAt(0).toUpperCase();
     if (aiSidebarName && user) aiSidebarName.textContent = user.name || user.username;
+    const activeWeight = Number(user?.weight_kg || 74.5);
+    const activeHeight = Number(user?.height_cm || 178);
+    const aiMetrics = document.getElementById('aiSidebarMetrics');
+    if (aiMetrics && user) aiMetrics.textContent = `Height: ${activeHeight} cm • Weight: ${activeWeight} kg`;
+    const calcW = document.getElementById('calcUserWeight');
+    if (calcW && user && user.weight_kg) calcW.value = activeWeight;
 
     // Strict Admin Visibility Guard: Show Client Intelligence window only to admin
     const isAdmin = !!(user && user.role === 'admin');
@@ -657,7 +665,11 @@ class FYNApp {
         icon = 'scale';
         title = `Scale Weigh-in: ${item.weight_kg} kg`;
         tag = `HealthifyMe Scale`;
-        meta = `<span>Body Fat: ${item.body_fat_pct}%</span> <span>Muscle: ${item.muscle_mass_kg} kg</span> <span>BMI: ${item.bmi}</span>`;
+        const parts = [];
+        if (item.body_fat_pct != null && item.body_fat_pct !== '') parts.push(`<span>Body Fat: ${item.body_fat_pct}%</span>`);
+        if (item.muscle_mass_kg != null && item.muscle_mass_kg !== '') parts.push(`<span>Muscle: ${item.muscle_mass_kg} kg</span>`);
+        if (item.bmi != null && item.bmi !== '') parts.push(`<span>BMI: ${item.bmi}</span>`);
+        meta = parts.join(' ');
       }
 
       const imgTag = item.image_url ? `
@@ -1564,7 +1576,11 @@ class FYNApp {
             <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">4. HealthifyMe Smart Scale</div>
             <div style="font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem;">${w ? (w.weight_kg + ' kg') : 'Not logged'}</div>
             <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.2rem;">
-              ${w ? `Body Fat: ${w.body_fat_pct}% • Muscle: ${w.muscle_mass_kg} kg • BMI: ${w.bmi}` : 'Sync scale screenshot'}
+              ${w ? [
+                w.body_fat_pct != null && w.body_fat_pct !== '' ? `Body Fat: ${w.body_fat_pct}%` : null,
+                w.muscle_mass_kg != null && w.muscle_mass_kg !== '' ? `Muscle: ${w.muscle_mass_kg} kg` : null,
+                w.bmi != null && w.bmi !== '' ? `BMI: ${w.bmi}` : null
+              ].filter(Boolean).join(' • ') || 'Scale weight logged' : 'Sync scale screenshot'}
             </div>
           </div>
 
@@ -2931,6 +2947,8 @@ class FYNApp {
       this.refreshIcons();
     } catch (err) {
       console.error(err);
+      const list = document.getElementById('fitnessLogList');
+      if (list) list.innerHTML = `<div class="empty-state-box"><p>Could not load workouts right now. Try refreshing.</p></div>`;
     }
   }
 
@@ -2965,6 +2983,8 @@ class FYNApp {
       this.refreshIcons();
     } catch (err) {
       console.error(err);
+      const list = document.getElementById('sleepLogList');
+      if (list) list.innerHTML = `<div class="empty-state-box"><p>Could not load sleep logs right now. Try refreshing.</p></div>`;
     }
   }
 
@@ -2987,10 +3007,10 @@ class FYNApp {
             </div>
             ${w.notes ? `<div class="timeline-desc">${w.notes}</div>` : ''}
             <div class="timeline-metrics-strip">
-              <span>Body Fat: ${w.body_fat_pct}%</span>
-              <span>Muscle: ${w.muscle_mass_kg} kg</span>
-              <span>BMI: ${w.bmi}</span>
-              <span>Visceral: ${w.visceral_fat}</span>
+              ${w.body_fat_pct != null && w.body_fat_pct !== '' ? `<span>Body Fat: ${w.body_fat_pct}%</span>` : ''}
+              ${w.muscle_mass_kg != null && w.muscle_mass_kg !== '' ? `<span>Muscle: ${w.muscle_mass_kg} kg</span>` : ''}
+              ${w.bmi != null && w.bmi !== '' ? `<span>BMI: ${w.bmi}</span>` : ''}
+              ${w.visceral_fat != null && w.visceral_fat !== '' ? `<span>Visceral: ${w.visceral_fat}</span>` : ''}
             </div>
             ${w.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${w.image_url}" style="width: 100%; border-radius: 4px;" alt="Scale screenshot"></div>` : ''}
           </div>
@@ -6533,7 +6553,11 @@ class FYNApp {
         }
       }
     } catch (e) {
-      console.error('Failed to load medical logs:', e);
+      console.error('Failed to load medical logs:', e?.message || e);
+      ['medTabletsList', 'medIllnessList', 'medBloodTestsList'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = `<div class="empty-state-box" style="padding: 1.25rem;"><p>No records available right now.</p></div>`;
+      });
     }
     this.refreshIcons();
   }
@@ -7567,7 +7591,8 @@ class FYNApp {
       const qty = Number(item.quantity || 0);
       const prev = Number(item.previous_qty || 0);
       const unit = item.unit || 'g';
-      const exp = item.valid_upto || '';
+      const rawExp = String(item.valid_upto || '').trim();
+      const exp = /^\d{4}-\d{2}-\d{2}$/.test(rawExp) ? rawExp : '';
 
       let expClass = 'fresh';
       let expLabel = exp ? `Valid upto ${exp}` : 'No expiry date';

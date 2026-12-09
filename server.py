@@ -1910,7 +1910,8 @@ def calculate_daily_audit(user_id: int, target_date: str, conn):
             improvements_list.append(f"Step deficit: {steps_rem:,} steps remaining to hit your 10,000 target. Take a brisk walk.")
             
         if prot_done < prot_total:
-            improvements_list.append(f"{prot_total - prot_done} protocol habits remaining for today. Check off pending items.")
+            rem_h = prot_total - prot_done
+            improvements_list.append(f"{rem_h} daily protocol {'habit' if rem_h == 1 else 'habits'} remaining for today. Check off pending items.")
         if not improvements_list:
             improvements_list.append("All daytime targets reached! Maintain hydration and prepare for evening recovery.")
         improvements = " ".join(improvements_list)

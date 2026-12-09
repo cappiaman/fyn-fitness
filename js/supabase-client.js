@@ -191,7 +191,8 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       improvementsList.push(`Step deficit: ${(targetSteps - totalSteps).toLocaleString()} steps remaining to hit your ${targetSteps.toLocaleString()} target`);
     }
     if (habitsDone < habitsTotal) {
-      improvementsList.push(`${habitsTotal - habitsDone} protocol habits remaining for today`);
+      const remH = habitsTotal - habitsDone;
+      improvementsList.push(`${remH} daily protocol ${remH === 1 ? 'habit' : 'habits'} remaining for today`);
     }
     if (improvementsList.length === 0) {
       improvementsList.push('Optimal physiological profile maintained. Proceed with evening gut motility protocol.');
