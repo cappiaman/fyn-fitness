@@ -8159,6 +8159,26 @@ class FYNApp {
     if (typeof this.haptic === 'function') this.haptic('light');
   }
 
+  playNotifChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.36);
+    } catch (_) {}
+  }
+
   async requestNotificationPermission() {
     if (typeof Notification === 'undefined') {
       this.showLiveAlertBanner(
@@ -8169,15 +8189,30 @@ class FYNApp {
       return;
     }
     try {
-      const perm = await Notification.requestPermission();
+      const perm = await Promise.race([
+        Notification.requestPermission(),
+        new Promise((resolve) => setTimeout(() => resolve('timeout'), 4000))
+      ]);
       this.updateNotificationPermissionBanner();
       if (perm === 'granted') {
+        this.playNotifChime();
         await this.fireSystemNotification('FYN Routine Alerts Active', 'You will receive reminders for Water, Habits, Grocery, Supplements & Skincare.', 'dashboard', 'fyn-enabled');
         this.showToast('Notifications enabled!');
+      } else if (perm === 'denied') {
+        this.showLiveAlertBanner(
+          'Browser Blocked System Notifications',
+          'Allow Notifications in browser/iPhone Settings > FYN, or tap "Test Alert" & "iPhone Alarms (.ics)" for lock-screen alarms.'
+        );
+        this.showToast('Notifications are blocked in browser settings — use iPhone Alarms (.ics) or enable in Site Settings.');
       } else {
-        this.showToast(`Notification permission: ${perm}`);
+        this.showLiveAlertBanner(
+          'In-App Live Alerts & Calendar Alarms Ready',
+          'Browser push prompt was dismissed or unavailable here. Tap "iPhone Alarms (.ics)" for lock-screen alarms anytime.'
+        );
+        this.showToast('System prompt skipped — in-app alerts & iPhone Alarms (.ics) are ready.');
       }
     } catch (err) {
+      this.showLiveAlertBanner('Notification Notice', err.message || 'Use Test Alert or iPhone Alarms (.ics).');
       this.showToast('Could not request notifications: ' + err.message);
     }
   }
@@ -8223,8 +8258,13 @@ class FYNApp {
   }
 
   async sendTestNotification() {
+    this.playNotifChime();
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      await this.requestNotificationPermission();
+      await Promise.race([
+        Notification.requestPermission(),
+        new Promise((resolve) => setTimeout(() => resolve('timeout'), 3000))
+      ]).catch(() => {});
+      this.updateNotificationPermissionBanner();
     }
     const fired = await this.fireSystemNotification(
       'FYN Test Reminder ✨',
@@ -8234,9 +8274,9 @@ class FYNApp {
       true
     );
     if (fired) {
-      this.showToast('Test alert banner + iPhone notification sent!');
+      this.showToast('Test alert banner + system notification sent!');
     } else {
-      this.showToast('In-app live alert triggered! Tap Enable Notifications or iPhone Alarms (.ics) for lock-screen alerts.');
+      this.showToast('In-app live alert triggered! Tap Enable Alerts or iPhone Alarms (.ics) for lock-screen alerts.');
     }
   }
 
@@ -8292,8 +8332,7 @@ class FYNApp {
   }
 
   async refreshNotificationCenter(forceFetch = false) {
-    if (!this.currentUser) return;
-    if (forceFetch || !this.cachedProtocolItems) {
+    if (this.currentUser && (forceFetch || !this.cachedProtocolItems)) {
       try {
         const pRes = await this.apiFetch(`/api/protocol?date=${this.selectedDate}`);
         this.cachedProtocolItems = pRes?.items || [];
@@ -8301,7 +8340,7 @@ class FYNApp {
         this.cachedProtocolItems = this.cachedProtocolItems || [];
       }
     }
-    if (forceFetch || !this.groceryItems) {
+    if (this.currentUser && (forceFetch || !this.groceryItems)) {
       try {
         const gRes = await this.apiFetch('/api/grocery');
         this.groceryItems = gRes?.items || [];

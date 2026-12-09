@@ -365,6 +365,8 @@ body.light-theme .site-header {
   border-radius: var(--radius-full);
   border: 1px solid var(--border-light);
   overflow-x: auto;
+  min-width: 0;
+  flex: 1 1 auto;
   max-width: 100%;
 }
 
@@ -408,6 +410,8 @@ body.light-theme .site-header {
   align-items: center;
   gap: 0.5rem;
   flex-shrink: 0;
+  position: relative;
+  z-index: 25;
 }
 
 .btn-update-header {
@@ -4325,6 +4329,12 @@ body.light-theme .garmin-brand-pill {
    =================================================================== */
 .notif-bell-btn {
   position: relative;
+  cursor: pointer;
+}
+
+.notif-bell-btn svg,
+.notif-bell-btn .notif-badge-dot {
+  pointer-events: none;
 }
 
 .notif-badge-dot {
@@ -4453,7 +4463,7 @@ body.light-theme .garmin-brand-pill {
   top: 16px;
   left: 50%;
   transform: translateX(-50%) translateY(-130%);
-  z-index: 2500;
+  z-index: 3000;
   width: min(92vw, 430px);
   background: rgba(18, 18, 22, 0.96);
   backdrop-filter: blur(14px);
