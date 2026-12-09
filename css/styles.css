@@ -4832,6 +4832,127 @@ body.light-theme .garmin-brand-pill {
   font-family: var(--font-mono);
 }
 
+/* ===================================================================
+   KITCHEN-TO-COACH AI CHEF & BARCODE / PORTION BAR
+   =================================================================== */
+.kitchen-chef-strip {
+  background: rgba(212, 163, 89, 0.06);
+  border: 1px solid rgba(212, 163, 89, 0.32);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.kitchen-chef-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.65rem;
+}
+
+.kitchen-chef-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.barcode-portion-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.7rem;
+  margin-bottom: 0.9rem;
+}
+
+@media (max-width: 768px) {
+  .kitchen-chef-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .muscle-heatmap-grid,
+  .biomarker-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ===================================================================
+   MUSCLE HEATMAP, BIOMARKER ANALYZER & COMMAND PALETTE
+   =================================================================== */
+.muscle-heatmap-grid {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.muscle-svg-stage {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.overload-pr-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.biomarker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.biomarker-stat-pill {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.biomarker-stat-pill.optimal { border-left: 3px solid #10b981; }
+.biomarker-stat-pill.borderline { border-left: 3px solid #f59e0b; }
+.biomarker-stat-pill.alert { border-left: 3px solid #ef4444; }
+
+.cmd-palette-item {
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--text-primary);
+  font-size: 0.84rem;
+}
+
+.cmd-palette-item:hover {
+  background: var(--bg-elevated);
+}
+
 
 
 

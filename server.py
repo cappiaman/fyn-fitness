@@ -125,6 +125,10 @@ def init_db():
         water_target_ml INTEGER DEFAULT 3000,
         gemini_api_key TEXT DEFAULT '',
         theme TEXT DEFAULT 'dark',
+        custom_alarms_json TEXT DEFAULT '[]',
+        alarm_prefs_json TEXT DEFAULT '{}',
+        water_logs_json TEXT DEFAULT '{}',
+        alert_acks_json TEXT DEFAULT '{}',
         updated_at TEXT NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
     )
@@ -136,7 +140,11 @@ def init_db():
     new_setting_cols = [
         ('burn_target_kcal', 'INTEGER DEFAULT 500'),
         ('sleep_target_hours', 'REAL DEFAULT 8.0'),
-        ('water_target_ml', 'INTEGER DEFAULT 3000')
+        ('water_target_ml', 'INTEGER DEFAULT 3000'),
+        ('custom_alarms_json', "TEXT DEFAULT '[]'"),
+        ('alarm_prefs_json', "TEXT DEFAULT '{}'"),
+        ('water_logs_json', "TEXT DEFAULT '{}'"),
+        ('alert_acks_json', "TEXT DEFAULT '{}'")
     ]
     for col_name, col_type in new_setting_cols:
         if col_name not in setting_cols:
@@ -2601,6 +2609,28 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json({"settings": dict(row) if row else {}})
 
+        # 12b. Cloud-Synced Alarms, Quiet Hours & Water Logs
+        if path == '/api/alarms-sync':
+            c.execute('SELECT custom_alarms_json, alarm_prefs_json, water_logs_json, alert_acks_json, water_target_ml FROM user_settings WHERE user_id = ?', (user_id,))
+            row = c.fetchone()
+            conn.close()
+            if not row:
+                return self.send_json({"custom_alarms_json": [], "alarm_prefs_json": {}, "water_logs_json": {}, "alert_acks_json": {}, "water_target_ml": 3500})
+            def safe_json(v, fb):
+                if isinstance(v, (dict, list)):
+                    return v
+                try:
+                    return json.loads(v) if v else fb
+                except Exception:
+                    return fb
+            return self.send_json({
+                "custom_alarms_json": safe_json(row["custom_alarms_json"], []),
+                "alarm_prefs_json": safe_json(row["alarm_prefs_json"], {}),
+                "water_logs_json": safe_json(row["water_logs_json"], {}),
+                "alert_acks_json": safe_json(row["alert_acks_json"], {}),
+                "water_target_ml": row["water_target_ml"] or 3500
+            })
+
         # 13. Inquiries List (Admin access)
         if path == '/api/inquiries':
             c.execute('SELECT * FROM inquiries ORDER BY created_at DESC')
@@ -3519,6 +3549,29 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.commit()
             conn.close()
             return self.send_json({"message": "Daily targets customized and updated successfully!"})
+
+        # 19b. Cloud-Sync Alarms, Preferences, Water Logs & Alert Acks
+        if path == '/api/alarms-sync':
+            now_str = datetime.now().isoformat()
+            c_alarms = json.dumps(body.get('custom_alarms_json', []))
+            c_prefs = json.dumps(body.get('alarm_prefs_json', {}))
+            c_water = json.dumps(body.get('water_logs_json', {}))
+            c_acks = json.dumps(body.get('alert_acks_json', {}))
+            w_target = int(body.get('water_target_ml', user.get('water_target_ml', 3500)) or 3500)
+            c.execute('''
+                INSERT INTO user_settings (user_id, custom_alarms_json, alarm_prefs_json, water_logs_json, alert_acks_json, water_target_ml, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    custom_alarms_json=excluded.custom_alarms_json,
+                    alarm_prefs_json=excluded.alarm_prefs_json,
+                    water_logs_json=excluded.water_logs_json,
+                    alert_acks_json=excluded.alert_acks_json,
+                    water_target_ml=excluded.water_target_ml,
+                    updated_at=excluded.updated_at
+            ''', (user_id, c_alarms, c_prefs, c_water, c_acks, w_target, now_str))
+            conn.commit()
+            conn.close()
+            return self.send_json({"success": True, "message": "Alarms & hydration synced."})
 
         # 20. AI Food Macro Estimator (HealthifyMe Calibrated Database + Gemini 1.5/2.0 Flash)
         if path == '/api/food/ai-estimate':

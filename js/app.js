@@ -52,6 +52,14 @@ class FYNApp {
         document.querySelectorAll('.food-suggestions-dropdown').forEach(el => el.classList.remove('active'));
       }
     });
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        this.openCommandPalette();
+      } else if (e.key === 'Escape') {
+        this.closeCommandPalette();
+      }
+    });
     await this.checkAuth();
     this.resumeActiveHevySession();
     this.refreshIcons();
@@ -367,6 +375,7 @@ class FYNApp {
       this.loadProtocol();
     } else if (viewName === 'food') {
       this.renderGoToRecipesGrid();
+      this.renderKitchenChefSuggestions();
       this.loadMealTemplates();
       this.loadFoodList();
     } else if (viewName === 'grocery') {
@@ -1029,6 +1038,7 @@ class FYNApp {
     await this.loadWorkoutPlans();
     await this.loadCompletedWorkoutSessions();
     this.renderHevySession();
+    this.renderMuscleHeatmapAndOverload();
   }
 
   renderProtocol(items) {
@@ -6211,9 +6221,128 @@ class FYNApp {
     try {
       const data = await this.apiFetch(`/api/workout-sessions?date=${this.selectedDate}`);
       const sessions = data.sessions || [];
+      this.cachedWorkoutSessions = sessions;
       this.renderCompletedWorkoutSessions(sessions);
+      this.renderMuscleHeatmapAndOverload(sessions);
     } catch (err) {
       console.warn("Could not load workout sessions:", err);
+      this.renderMuscleHeatmapAndOverload([]);
+    }
+  }
+
+  renderMuscleHeatmapAndOverload(sessionsList = null) {
+    const stageEl = document.getElementById('muscleHeatmapVisual');
+    const prListEl = document.getElementById('overloadPrList');
+    if (!stageEl || !prListEl) return;
+
+    const sessions = sessionsList || this.cachedWorkoutSessions || [];
+    const volumeByMuscle = {
+      chest: 0, shoulders: 0, arms: 0, core: 0, quads: 0, back: 0, hamstrings: 0
+    };
+    const exerciseBests = {};
+
+    const classifyMuscle = (txt) => {
+      const s = String(txt || '').toLowerCase();
+      if (s.includes('chest') || s.includes('bench') || s.includes('fly') || s.includes('pec')) return 'chest';
+      if (s.includes('delt') || s.includes('shoulder') || s.includes('lateral') || s.includes('ohp') || s.includes('press')) return 'shoulders';
+      if (s.includes('curl') || s.includes('bicep') || s.includes('tricep') || s.includes('pushdown')) return 'arms';
+      if (s.includes('lat') || s.includes('row') || s.includes('pull') || s.includes('back')) return 'back';
+      if (s.includes('squat') || s.includes('quad') || s.includes('leg press') || s.includes('extension') || s.includes('lunge')) return 'quads';
+      if (s.includes('rdl') || s.includes('deadlift') || s.includes('hamstring') || s.includes('glute') || s.includes('calf')) return 'hamstrings';
+      if (s.includes('ab') || s.includes('plank') || s.includes('crunch') || s.includes('core')) return 'core';
+      return 'core';
+    };
+
+    const collectExercises = (exs) => {
+      for (const ex of (exs || [])) {
+        const grp = classifyMuscle(`${ex.name} ${ex.primaryMuscle || ''}`);
+        const sets = ex.sets || [];
+        for (const st of sets) {
+          if (!st.completed && Number(st.reps || 0) <= 0) continue;
+          const w = parseFloat(st.weight || 0);
+          const reps = parseInt(st.reps || 0, 10);
+          volumeByMuscle[grp] = (volumeByMuscle[grp] || 0) + 1;
+          if (w > 0 && reps > 0) {
+            const e1rm = +(w * (1 + reps / 30)).toFixed(1);
+            const curBest = exerciseBests[ex.name];
+            if (!curBest || e1rm > curBest.e1rm) {
+              exerciseBests[ex.name] = { name: ex.name, weight: w, reps, e1rm, group: grp };
+            }
+          }
+        }
+      }
+    };
+
+    if (this.activeHevySession?.exercises) collectExercises(this.activeHevySession.exercises);
+    for (const sess of sessions) {
+      try { collectExercises(JSON.parse(sess.exercises_json || '[]')); } catch (_) {}
+    }
+
+    const fillFor = (m) => {
+      const sets = volumeByMuscle[m] || 0;
+      if (sets >= 4) return '#f59e0b'; // Trained hard / Recovering
+      if (sets > 0) return '#d4a359';  // Primed / Active
+      return '#262626';                // Fresh / Ready
+    };
+
+    stageEl.innerHTML = `
+      <svg viewBox="0 0 220 190" style="width: 100%; max-width: 240px; height: auto;" aria-label="Muscle Recovery Heatmap">
+        <!-- Front Silhouette -->
+        <text x="55" y="13" fill="#a3a3a3" font-size="8" text-anchor="middle" font-weight="700">FRONT</text>
+        <circle cx="55" cy="27" r="9" fill="#1f1f1f" stroke="#404040" stroke-width="1"/>
+        <rect x="33" y="40" width="10" height="14" rx="4" fill="${fillFor('shoulders')}"/><!-- L Delt -->
+        <rect x="67" y="40" width="10" height="14" rx="4" fill="${fillFor('shoulders')}"/><!-- R Delt -->
+        <rect x="43" y="41" width="24" height="15" rx="3" fill="${fillFor('chest')}"/><!-- Chest -->
+        <rect x="45" y="58" width="20" height="26" rx="3" fill="${fillFor('core')}"/><!-- Core -->
+        <rect x="28" y="56" width="9" height="32" rx="4" fill="${fillFor('arms')}"/><!-- L Arm -->
+        <rect x="73" y="56" width="9" height="32" rx="4" fill="${fillFor('arms')}"/><!-- R Arm -->
+        <rect x="40" y="88" width="13" height="44" rx="4" fill="${fillFor('quads')}"/><!-- L Quad -->
+        <rect x="57" y="88" width="13" height="44" rx="4" fill="${fillFor('quads')}"/><!-- R Quad -->
+        <rect x="41" y="136" width="10" height="34" rx="4" fill="#1f1f1f" stroke="#333"/>
+        <rect x="59" y="136" width="10" height="34" rx="4" fill="#1f1f1f" stroke="#333"/>
+        <!-- Back Silhouette -->
+        <text x="165" y="13" fill="#a3a3a3" font-size="8" text-anchor="middle" font-weight="700">BACK</text>
+        <circle cx="165" cy="27" r="9" fill="#1f1f1f" stroke="#404040" stroke-width="1"/>
+        <rect x="148" y="40" width="34" height="28" rx="5" fill="${fillFor('back')}"/><!-- Back/Lats -->
+        <rect x="138" y="55" width="8" height="32" rx="4" fill="${fillFor('arms')}"/><!-- Triceps -->
+        <rect x="184" y="55" width="8" height="32" rx="4" fill="${fillFor('arms')}"/>
+        <rect x="150" y="72" width="30" height="18" rx="4" fill="${fillFor('hamstrings')}"/><!-- Glutes -->
+        <rect x="150" y="94" width="13" height="40" rx="4" fill="${fillFor('hamstrings')}"/><!-- Hamstrings -->
+        <rect x="167" y="94" width="13" height="40" rx="4" fill="${fillFor('hamstrings')}"/>
+        <rect x="151" y="138" width="10" height="32" rx="4" fill="${fillFor('hamstrings')}"/>
+        <rect x="169" y="138" width="10" height="32" rx="4" fill="${fillFor('hamstrings')}"/>
+      </svg>
+      <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; justify-content: center; font-size: 0.68rem; color: var(--text-muted);">
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#262626;border:1px solid #555;margin-right:3px;"></span>Fresh</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#d4a359;margin-right:3px;"></span>Active</span>
+        <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#f59e0b;margin-right:3px;"></span>High Fatigue</span>
+      </div>
+    `;
+
+    const bestArr = Object.values(exerciseBests).sort((a, b) => b.e1rm - a.e1rm).slice(0, 5);
+    if (bestArr.length === 0) {
+      prListEl.innerHTML = `
+        <div class="overload-pr-card">
+          <div>
+            <div style="font-size: 0.84rem; font-weight: 700;">Progressive Overload Target Ready</div>
+            <div style="font-size: 0.74rem; color: var(--text-secondary);">Log sets with weights &amp; reps in the Hevy tracker to auto-calculate estimated 1RM and next session weight targets (+2.5 kg).</div>
+          </div>
+          <span class="alarm-meta-badge">e1RM Auto</span>
+        </div>
+      `;
+    } else {
+      prListEl.innerHTML = bestArr.map(item => {
+        const nextW = +(item.weight + 2.5).toFixed(1);
+        return `
+          <div class="overload-pr-card">
+            <div>
+              <div style="font-size: 0.84rem; font-weight: 700;">${this.escapeHtmlSafe(item.name)}</div>
+              <div style="font-size: 0.72rem; color: var(--text-muted);">Best: ${item.weight} kg × ${item.reps} reps • Est 1RM: <strong>${item.e1rm} kg</strong></div>
+            </div>
+            <span class="alarm-meta-badge" style="color: #10b981; border-color: rgba(16,185,129,0.35);">Next: ${nextW} kg</span>
+          </div>
+        `;
+      }).join('');
     }
   }
 
@@ -6684,6 +6813,7 @@ class FYNApp {
       }
 
       // 3. Render Blood Tests & Lab Biomarkers
+      this.renderBiomarkerAnalyzer(bloodTests);
       const bloodContainer = document.getElementById('bloodTestsListContainer');
       if (bloodContainer) {
         if (bloodTests.length === 0) {
@@ -6735,6 +6865,81 @@ class FYNApp {
       });
     }
     this.refreshIcons();
+  }
+
+  renderBiomarkerAnalyzer(bloodTests) {
+    const box = document.getElementById('medBiomarkerAnalyzerBox');
+    if (!box) return;
+    if (!bloodTests || bloodTests.length === 0) {
+      box.innerHTML = `
+        <div style="padding: 0.75rem 0.9rem; background: var(--bg-surface); border: 1px dashed var(--border-medium); border-radius: var(--radius-md); font-size: 0.78rem; color: var(--text-muted);">
+          <strong>InsideTracker-Style Lab Analyzer:</strong> Log a blood test using "Insert Standard Biomarker Template" to get automatic Optimal vs. Borderline status cards.
+        </div>
+      `;
+      return;
+    }
+
+    const refRules = [
+      { key: 'HbA1c', regex: /hba1c[:\s]+([\d.]+)/i, unit: '%', min: 4.0, max: 5.6 },
+      { key: 'Fasting Glucose', regex: /(?:fasting\s*glucose|glucose|fbs)[:\s]+([\d.]+)/i, unit: 'mg/dL', min: 70, max: 99 },
+      { key: 'Vitamin D3', regex: /(?:vitamin\s*d3?|vit\s*d3?)[:\s]+([\d.]+)/i, unit: 'ng/mL', min: 30, max: 80 },
+      { key: 'Vitamin B12', regex: /(?:vitamin\s*b12|vit\s*b12|b12)[:\s]+([\d.]+)/i, unit: 'pg/mL', min: 300, max: 900 },
+      { key: 'Total Cholesterol', regex: /(?:total\s*cholesterol|cholesterol)[:\s]+([\d.]+)/i, unit: 'mg/dL', min: 100, max: 199 },
+      { key: 'Triglycerides', regex: /triglycerides?[:\s]+([\d.]+)/i, unit: 'mg/dL', min: 40, max: 149 },
+      { key: 'HDL', regex: /\bhdl[:\s]+([\d.]+)/i, unit: 'mg/dL', min: 45, max: 95 },
+      { key: 'LDL', regex: /\bldl[:\s]+([\d.]+)/i, unit: 'mg/dL', min: 40, max: 100 },
+      { key: 'TSH', regex: /\btsh[:\s]+([\d.]+)/i, unit: 'µIU/mL', min: 0.5, max: 4.2 },
+      { key: 'Testosterone', regex: /(?:total\s*testosterone|testosterone)[:\s]+([\d.]+)/i, unit: 'ng/dL', min: 350, max: 950 },
+      { key: 'SGPT / ALT', regex: /(?:sgpt|alt)[:/\sa-z]*([\d.]+)/i, unit: 'U/L', min: 7, max: 40 },
+      { key: 'Creatinine', regex: /creatinine[:\s]+([\d.]+)/i, unit: 'mg/dL', min: 0.7, max: 1.3 }
+    ];
+
+    const latest = bloodTests[0];
+    const prev = bloodTests[1] || null;
+    const textLatest = `${latest.lab_results || ''} ${latest.notes || ''}`;
+    const textPrev = prev ? `${prev.lab_results || ''} ${prev.notes || ''}` : '';
+
+    const cards = [];
+    for (const rule of refRules) {
+      const m = textLatest.match(rule.regex);
+      if (!m) continue;
+      const val = parseFloat(m[1]);
+      if (isNaN(val)) continue;
+      let statusClass = 'optimal';
+      let statusLabel = 'Optimal';
+      if (val < rule.min * 0.9 || val > rule.max * 1.15) {
+        statusClass = 'alert';
+        statusLabel = val < rule.min ? 'Low' : 'High';
+      } else if (val < rule.min || val > rule.max) {
+        statusClass = 'borderline';
+        statusLabel = val < rule.min ? 'Slightly Low' : 'Borderline';
+      }
+      let deltaStr = '';
+      if (textPrev) {
+        const pm = textPrev.match(rule.regex);
+        if (pm) {
+          const pVal = parseFloat(pm[1]);
+          if (!isNaN(pVal) && pVal !== val) {
+            const diff = +(val - pVal).toFixed(2);
+            deltaStr = ` (${diff > 0 ? '+' : ''}${diff})`;
+          }
+        }
+      }
+      cards.push(`
+        <div class="biomarker-stat-pill ${statusClass}">
+          <div style="display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted); font-weight: 700;">
+            <span>${rule.key}</span>
+            <span>${statusLabel}</span>
+          </div>
+          <div style="font-size: 0.95rem; font-weight: 800; font-family: var(--font-mono);">${val} ${rule.unit}<span style="font-size:0.7rem;color:var(--text-secondary);">${deltaStr}</span></div>
+          <div style="font-size: 0.64rem; color: var(--text-muted);">Ref: ${rule.min}–${rule.max} ${rule.unit}</div>
+        </div>
+      `);
+    }
+
+    box.innerHTML = cards.length > 0
+      ? `<div style="font-size: 0.72rem; color: var(--gold-dark); font-weight: 700; text-transform: uppercase; margin-bottom: 0.45rem;">Latest Panel (${latest.start_date}) — Structured Biomarker Analysis</div><div class="biomarker-grid">${cards.join('')}</div>`
+      : '';
   }
 
   async submitMedicalLog(e, type) {
@@ -7648,7 +7853,187 @@ class FYNApp {
     this.refreshIcons();
   }
 
+  async renderKitchenChefSuggestions(forceRefresh = false) {
+    const listEl = document.getElementById('kitchenChefSuggestionsList');
+    if (!listEl) return;
+    if (forceRefresh || !this.groceryItems) {
+      try {
+        const gRes = await this.apiFetch('/api/grocery');
+        this.groceryItems = gRes?.items || [];
+      } catch (_) {}
+    }
+    let dashRes = null;
+    try {
+      dashRes = await this.apiFetch(`/api/dashboard?date=${this.selectedDate}`);
+    } catch (_) {}
+
+    const targetProtein = Number(dashRes?.targets?.protein || this.currentUser?.protein_target || 155);
+    const curProtein = Number(dashRes?.food?.protein || 0);
+    const protRem = Math.max(0, Math.round(targetProtein - curProtein));
+    const grocs = this.groceryItems || [];
+    const todayStr = this.getTodayDateString();
+    const soonStr = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+
+    const recipes = window.FYN_GO_TO_RECIPES || [];
+    const scored = recipes.map(r => {
+      const ingList = r.ingredients || [];
+      let inStockCount = 0;
+      let expiringBonus = 0;
+      for (const ing of ingList) {
+        const kw = (ing.key || ing.name || '').toLowerCase();
+        const found = grocs.find(g => {
+          const gn = (g.item_name || '').toLowerCase();
+          return Number(g.quantity || 0) > 0 && (gn.includes(kw) || kw.includes(gn));
+        });
+        if (found) {
+          inStockCount++;
+          if (found.valid_upto && found.valid_upto >= todayStr && found.valid_upto <= soonStr) {
+            expiringBonus += 3;
+          }
+        }
+      }
+      const stockRatio = ingList.length > 0 ? inStockCount / ingList.length : 0;
+      const protFit = protRem > 20 ? (r.p || 0) / 15 : 1;
+      const score = stockRatio * 10 + expiringBonus + protFit;
+      return { recipe: r, inStockCount, totalIngs: ingList.length, expiringBonus, score };
+    }).sort((a, b) => b.score - a.score).slice(0, 3);
+
+    listEl.innerHTML = scored.map(item => {
+      const r = item.recipe;
+      const safeName = this.escapeHtmlSafe(r.name);
+      const jsSafeName = String(r.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const stockBadge = item.totalIngs > 0
+        ? `${item.inStockCount}/${item.totalIngs} pantry items ready${item.expiringBonus > 0 ? ' • Rescue expiring' : ''}`
+        : `${r.p}g protein match`;
+      return `
+        <div class="kitchen-chef-card">
+          <div>
+            <div style="font-size: 0.84rem; font-weight: 700; color: var(--text-primary);">${safeName}</div>
+            <div style="font-size: 0.72rem; color: var(--gold-dark); font-weight: 600; margin-top: 2px;">${this.escapeHtmlSafe(stockBadge)}</div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">${r.cal || 0} kcal • <strong>${r.p || 0}g P</strong> • ${r.c || 0}g C • ${r.f || 0}g F</div>
+          </div>
+          <button type="button" class="grocery-mini-btn" onclick="app.quickLogGoToRecipe('${jsSafeName}')" style="width: 100%; border-color: var(--gold-dark); color: var(--gold-dark);">
+            Cook &amp; Log (${protRem}g P left)
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  applyFoodPortionMultiplier(mult, btnEl = null) {
+    const m = parseFloat(mult) || 1;
+    const calEl = document.getElementById('foodCalories');
+    const pEl = document.getElementById('foodProtein');
+    const cEl = document.getElementById('foodCarbs');
+    const fEl = document.getElementById('foodFat');
+    const fibEl = document.getElementById('foodFiber');
+    if (!calEl) return;
+
+    if (!this.baseFoodMacros) {
+      const curMult = this.activePortionMult || 1;
+      this.baseFoodMacros = {
+        cal: (parseFloat(calEl.value) || 0) / curMult,
+        p: (parseFloat(pEl?.value) || 0) / curMult,
+        c: (parseFloat(cEl?.value) || 0) / curMult,
+        f: (parseFloat(fEl?.value) || 0) / curMult,
+        fib: (parseFloat(fibEl?.value) || 0) / curMult
+      };
+    }
+
+    this.activePortionMult = m;
+    if (this.baseFoodMacros.cal > 0 || this.baseFoodMacros.p > 0) {
+      calEl.value = Math.round(this.baseFoodMacros.cal * m);
+      if (pEl) pEl.value = +(this.baseFoodMacros.p * m).toFixed(1);
+      if (cEl) cEl.value = +(this.baseFoodMacros.c * m).toFixed(1);
+      if (fEl) fEl.value = +(this.baseFoodMacros.f * m).toFixed(1);
+      if (fibEl) fibEl.value = +(this.baseFoodMacros.fib * m).toFixed(1);
+    }
+
+    document.querySelectorAll('.barcode-portion-bar .filter-chip').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    this.showToast(`Scaled meal portion to ${m}×`);
+  }
+
+  async lookupFoodBarcode(codeOverride = null) {
+    const input = document.getElementById('foodBarcodeInput');
+    const code = (codeOverride || input?.value || '').trim().replace(/\s+/g, '');
+    if (!code) {
+      this.showToast('Enter or scan a product barcode first.');
+      return;
+    }
+    try {
+      this.showToast(`Looking up barcode ${code}...`);
+      const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
+      const data = await res.json();
+      if (!data || data.status !== 1 || !data.product) {
+        this.showToast('Barcode not found in OpenFoodFacts — try AI Auto-Fill or photo scan.');
+        return;
+      }
+      const p = data.product;
+      const n = p.nutriments || {};
+      const dishName = p.product_name || p.brands || `Packaged Item (${code})`;
+      const cal = Math.round(n['energy-kcal_100g'] || n['energy-kcal'] || 0);
+      const prot = +(Number(n.proteins_100g || n.proteins || 0)).toFixed(1);
+      const carbs = +(Number(n.carbohydrates_100g || n.carbohydrates || 0)).toFixed(1);
+      const fat = +(Number(n.fat_100g || n.fat || 0)).toFixed(1);
+      const fib = +(Number(n.fiber_100g || n.fiber || 0)).toFixed(1);
+
+      document.getElementById('foodDishName').value = `${dishName} (100g)`;
+      document.getElementById('foodCalories').value = cal;
+      document.getElementById('foodProtein').value = prot;
+      document.getElementById('foodCarbs').value = carbs;
+      document.getElementById('foodFat').value = fat;
+      document.getElementById('foodFiber').value = fib;
+      document.getElementById('foodNotes').value = `Barcode ${code} • OpenFoodFacts per 100g (use Portion buttons to scale)`;
+      this.baseFoodMacros = { cal, p: prot, c: carbs, f: fat, fib };
+      this.activePortionMult = 1;
+      document.querySelectorAll('.barcode-portion-bar .filter-chip').forEach(b => b.classList.toggle('active', b.getAttribute('data-mult') === '1'));
+      this.showToast(`Loaded "${dishName}" (${cal} kcal, ${prot}g P per 100g)!`);
+    } catch (err) {
+      this.showToast('Barcode lookup unavailable offline — try AI Auto-Fill.');
+    }
+  }
+
+  scanFoodBarcodeCamera() {
+    if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/*';
+      inp.capture = 'environment';
+      inp.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const bmp = await createImageBitmap(file);
+          const detector = new window.BarcodeDetector();
+          const codes = await detector.detect(bmp);
+          if (codes && codes.length > 0) {
+            const val = codes[0].rawValue;
+            const box = document.getElementById('foodBarcodeInput');
+            if (box) box.value = val;
+            await this.lookupFoodBarcode(val);
+          } else {
+            this.showToast('No barcode detected in photo — enter the number manually or use Food Photo Scanner.');
+          }
+        } catch (_) {
+          this.showToast('Camera scan failed on this browser — type the barcode number and tap Lookup.');
+        }
+      };
+      inp.click();
+    } else {
+      this.showToast('Live BarcodeDetector is unavailable in this browser — type the barcode digits and tap Lookup.');
+      document.getElementById('foodBarcodeInput')?.focus();
+    }
+  }
+
+  resetFoodPortionBase() {
+    this.baseFoodMacros = null;
+    this.activePortionMult = 1;
+    document.querySelectorAll('.barcode-portion-bar .filter-chip').forEach(b => b.classList.toggle('active', b.getAttribute('data-mult') === '1'));
+  }
+
   loadGoToRecipeToForm(recipeName) {
+    this.resetFoodPortionBase();
     this.selectFoodSuggestion(recipeName, 'main');
     const formEl = document.getElementById('foodForm');
     if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -9621,6 +10006,60 @@ class FYNApp {
     a.remove();
     URL.revokeObjectURL(url);
     this.showToast(`Exported ${events.length} alarm${events.length === 1 ? '' : 's'} (.ics) — open on iPhone to add to Calendar!`);
+  }
+
+  openCommandPalette() {
+    const modal = document.getElementById('commandPaletteModal');
+    const inp = document.getElementById('commandPaletteInput');
+    if (!modal) return;
+    modal.classList.add('open');
+    if (inp) {
+      inp.value = '';
+      setTimeout(() => inp.focus(), 40);
+    }
+    this.filterCommandPalette('');
+    this.refreshIcons();
+  }
+
+  closeCommandPalette() {
+    document.getElementById('commandPaletteModal')?.classList.remove('open');
+  }
+
+  filterCommandPalette(query = '') {
+    const box = document.getElementById('commandPaletteResults');
+    if (!box) return;
+    const cmds = [
+      { label: '🏠 Go to Dashboard & Digital Twin', hint: 'View', run: () => this.navigate('dashboard') },
+      { label: '🔔 Open Alarms & Habits Studio', hint: 'Page', run: () => this.navigate('alarms') },
+      { label: '💧 Log +250ml Water Glass', hint: 'Action', run: () => this.logWaterIntake(250) },
+      { label: '🍳 Open Food & Kitchen-to-Coach', hint: 'View', run: () => this.navigate('food') },
+      { label: '🛒 Open Grocery Stock & Expiry', hint: 'View', run: () => this.navigate('grocery') },
+      { label: '🏋️ Open Workouts, Muscle Heatmap & Habits', hint: 'View', run: () => this.navigate('protocol') },
+      { label: '🩺 Open Medical, Rx & Lab Biomarkers', hint: 'View', run: () => this.navigate('medical') },
+      { label: '🤖 Open AI Performance Coach', hint: 'View', run: () => this.navigate('ai-coach') },
+      { label: '📊 Open Daily AI Audit & Reports', hint: 'View', run: () => this.navigate('report') },
+      { label: '😴 Open Sleep Analytics', hint: 'View', run: () => this.navigate('sleep') },
+      { label: '⚖️ Open Smart Scale Tracker', hint: 'View', run: () => this.navigate('weight') },
+      { label: '🚨 Open Notification Panel', hint: 'Modal', run: () => this.openNotificationPanel() }
+    ];
+    if (this.currentUser?.role === 'admin') {
+      cmds.push({ label: '🛡️ Open Admin Clients Intelligence', hint: 'Admin', run: () => this.openAdminClientsModal() });
+    }
+    const q = (query || '').trim().toLowerCase();
+    const filtered = q ? cmds.filter(c => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)) : cmds;
+    this._paletteFiltered = filtered;
+    box.innerHTML = filtered.map((c, idx) => `
+      <button type="button" class="cmd-palette-item" onclick="app.runCommandPaletteItem(${idx})">
+        <span>${c.label}</span>
+        <span class="alarm-meta-badge">${c.hint}</span>
+      </button>
+    `).join('') || `<div class="empty-state-box" style="padding:1rem;"><p>No matching command.</p></div>`;
+  }
+
+  runCommandPaletteItem(idx) {
+    const item = (this._paletteFiltered || [])[idx];
+    this.closeCommandPalette();
+    if (item && typeof item.run === 'function') item.run();
   }
 
   showToast(message) {

@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.4.1-digital-twin-tdee">
+  <link rel="stylesheet" href="css/styles.css?v=5.6.0-futuristic-heatmap-labs">
 </head>
 <body class="unauth-mode">
 
@@ -614,6 +614,7 @@
                 <button type="button" class="grocery-mini-btn" onclick="app.logWaterIntake(250)">+250ml Glass</button>
                 <button type="button" class="grocery-mini-btn" onclick="app.logWaterIntake(500)">+500ml Bottle</button>
                 <button type="button" class="grocery-mini-btn" onclick="app.openNotificationPanel()" style="border-color: var(--gold-dark); color: var(--gold-dark);">View All Alerts</button>
+                <button type="button" class="grocery-mini-btn" onclick="app.openCommandPalette()" title="Quick Search & Actions (⌘K)">⌘K Jump</button>
               </div>
             </div>
             <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.5rem;">
@@ -920,6 +921,21 @@
               </div>
             </div>
 
+            <!-- Futuristic Muscle Recovery Heatmap & Progressive Overload e1RM Engine -->
+            <div class="panel-box" id="hevyMuscleHeatmapCard" style="margin-top: 1.25rem; border: 1px solid rgba(212, 163, 89, 0.32);">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <i data-lucide="cpu" style="width: 18px; height: 18px; color: var(--gold-dark);"></i>
+                  <span>Muscle Recovery Heatmap &amp; Progressive Overload (e1RM)</span>
+                </div>
+                <span class="dt-pill">STRENGTH INTELLIGENCE</span>
+              </div>
+              <div class="muscle-heatmap-grid">
+                <div class="muscle-svg-stage" id="muscleHeatmapVisual"></div>
+                <div id="overloadPrList" style="display: flex; flex-direction: column; gap: 0.55rem;"></div>
+              </div>
+            </div>
+
           </div>
 
           <!-- ===================================================================
@@ -1122,6 +1138,17 @@
               </div>
               <input type="text" id="goToRecipeFilterInput" placeholder="Filter recipes (e.g. Paneer, Skyr, Soya, Mushroom)..." oninput="app.renderGoToRecipesGrid(this.value)" style="max-width: 280px; font-size: 0.8rem; padding: 0.35rem 0.65rem;">
             </div>
+            <!-- Closed-Loop Kitchen-to-Coach Suggestions -->
+            <div class="kitchen-chef-strip" id="kitchenChefStrip">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                <div>
+                  <span class="dt-pill" style="margin-right: 0.4rem;">KITCHEN-TO-COACH AI</span>
+                  <strong style="font-size: 0.86rem;">🍳 Smart Meal Picks from Your Fridge &amp; Protein Target</strong>
+                </div>
+                <button type="button" class="grocery-mini-btn" onclick="app.renderKitchenChefSuggestions(true)">Refresh Picks</button>
+              </div>
+              <div id="kitchenChefSuggestionsList" class="kitchen-chef-grid"></div>
+            </div>
             <div id="goToRecipesGrid" class="usual-meals-grid" style="max-height: 360px; overflow-y: auto; padding-right: 0.25rem;"></div>
           </div>
 
@@ -1281,6 +1308,23 @@
                   <div id="mainFoodAiResultNote" style="display: none; font-size: 0.74rem; color: #10b981; margin-top: 0.35rem; font-weight: 600;"></div>
                 </div>
 
+                <!-- Packaged Food Barcode Scanner + Portion Multiplier -->
+                <div class="barcode-portion-bar">
+                  <div style="display: flex; gap: 0.45rem; flex: 1; min-width: 220px; align-items: center;">
+                    <input type="text" id="foodBarcodeInput" placeholder="Scan / enter barcode (e.g. 8901058...)" style="font-size: 0.8rem; padding: 0.42rem 0.65rem;">
+                    <button type="button" class="grocery-mini-btn" onclick="app.scanFoodBarcodeCamera()" title="Scan barcode using device camera" style="white-space: nowrap; flex-shrink: 0;">📷 Scan</button>
+                    <button type="button" class="grocery-mini-btn" onclick="app.lookupFoodBarcode()" style="white-space: nowrap; flex-shrink: 0; border-color: var(--gold-dark); color: var(--gold-dark);">Lookup</button>
+                  </div>
+                  <div style="display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap;">
+                    <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600; margin-right: 0.15rem;">Portion:</span>
+                    <button type="button" class="filter-chip" data-mult="0.5" onclick="app.applyFoodPortionMultiplier(0.5, this)">0.5×</button>
+                    <button type="button" class="filter-chip" data-mult="0.75" onclick="app.applyFoodPortionMultiplier(0.75, this)">0.75×</button>
+                    <button type="button" class="filter-chip active" data-mult="1" onclick="app.applyFoodPortionMultiplier(1, this)">1×</button>
+                    <button type="button" class="filter-chip" data-mult="1.5" onclick="app.applyFoodPortionMultiplier(1.5, this)">1.5×</button>
+                    <button type="button" class="filter-chip" data-mult="2" onclick="app.applyFoodPortionMultiplier(2, this)">2×</button>
+                  </div>
+                </div>
+
                 <div class="form-grid-3">
                   <div class="form-group">
                     <label class="form-label">Meal Type</label>
@@ -1297,7 +1341,7 @@
                   </div>
                   <div class="form-group">
                     <label class="form-label">Calories (kcal)</label>
-                    <input type="number" id="foodCalories" placeholder="680" required>
+                    <input type="number" id="foodCalories" placeholder="680" oninput="app.resetFoodPortionBase()" required>
                   </div>
                 </div>
 
@@ -2326,6 +2370,7 @@
                     <span>Blood Tests & Lab Biomarkers History</span>
                   </div>
                 </div>
+                <div id="medBiomarkerAnalyzerBox" style="margin-bottom: 1rem;"></div>
                 <div id="bloodTestsListContainer" class="timeline-list"></div>
               </div>
             </div>
@@ -4133,13 +4178,25 @@
     <span id="toastNoticeText">Telemetry updated successfully!</span>
   </div>
 
+  <!-- Quick Command Palette Modal (Cmd/Ctrl + K) -->
+  <div id="commandPaletteModal" class="modal-overlay" onclick="if(event.target === this) app.closeCommandPalette()">
+    <div class="modal-dialog" style="max-width: 520px; padding: 0; overflow: hidden;">
+      <div style="padding: 0.9rem 1rem; border-bottom: 1px solid var(--border-light); display: flex; align-items: center; gap: 0.6rem;">
+        <i data-lucide="search" style="width: 17px; height: 17px; color: var(--gold-dark);"></i>
+        <input type="text" id="commandPaletteInput" placeholder="Jump to any page or action (e.g., Alarms, Water, Grocery, Labs, Coach)..." oninput="app.filterCommandPalette(this.value)" style="border: none; background: transparent; padding: 0.25rem; font-size: 0.92rem; flex: 1; outline: none;">
+        <button type="button" class="grocery-mini-btn" onclick="app.closeCommandPalette()">ESC</button>
+      </div>
+      <div id="commandPaletteResults" style="max-height: 360px; overflow-y: auto; padding: 0.5rem;"></div>
+    </div>
+  </div>
+
   <!-- Supabase Cloud JS SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Client-Side OCR Engine for Garmin/Apple Health Telemetry -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.4.1-digital-twin-tdee"></script>
-  <script src="js/app.js?v=5.4.1-digital-twin-tdee"></script>
+  <script src="js/supabase-client.js?v=5.6.0-futuristic-heatmap-labs"></script>
+  <script src="js/app.js?v=5.6.0-futuristic-heatmap-labs"></script>
 </body>
 </html>
