@@ -8228,10 +8228,26 @@ class FYNApp {
       badge: './icons/apple-touch-icon.png',
       tag,
       renotify: true,
+      requireInteraction: false,
       data: { view: viewTarget }
     };
+    const isMobileOrPWA = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || this.isStandalonePWA();
     try {
-      if (this.swRegistration && this.swRegistration.showNotification) {
+      // On desktop browsers (Chrome/Safari/Edge), foreground Window Notification triggers native OS banners directly
+      if (!isMobileOrPWA) {
+        try {
+          const n = new Notification(title, opts);
+          n.onclick = () => {
+            try { window.focus(); } catch (_) {}
+            this.navigate(viewTarget);
+            n.close();
+          };
+          return true;
+        } catch (_) {
+          // Fall through to ServiceWorker showNotification if Window Notification is disallowed
+        }
+      }
+      if (this.swRegistration && this.swRegistration.active && this.swRegistration.showNotification) {
         await this.swRegistration.showNotification(title, opts);
         return true;
       }
@@ -8255,6 +8271,17 @@ class FYNApp {
       console.warn('[FYN Notification Warning]:', e);
       return false;
     }
+  }
+
+  sendDelayedTestNotification(seconds = 5) {
+    this.showToast(`Reminder scheduled in ${seconds}s — minimize browser or lock phone screen to test OS banner!`);
+    this.showLiveAlertBanner(
+      `Test Scheduled in ${seconds}s ⏱️`,
+      'Switch tabs, minimize browser, or lock screen now. Note: Focus / Do Not Disturb must be OFF to see OS banners.'
+    );
+    setTimeout(() => {
+      this.sendTestNotification();
+    }, Math.max(1, Number(seconds) || 5) * 1000);
   }
 
   async sendTestNotification() {

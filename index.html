@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.1.5-mobile-header-fit">
+  <link rel="stylesheet" href="css/styles.css?v=5.1.6-notif-desktop-banner-fix">
 </head>
 <body>
 
@@ -3727,6 +3727,9 @@
             <button type="button" class="btn-secondary" onclick="app.sendTestNotification()" style="font-size: 0.74rem; padding: 0.38rem 0.65rem;">
               Test Alert
             </button>
+            <button type="button" class="btn-secondary" onclick="app.sendDelayedTestNotification(5)" style="font-size: 0.74rem; padding: 0.38rem 0.65rem;" title="Triggers alert after 5s so you can switch tabs or lock phone screen">
+              ⏱️ Test in 5s
+            </button>
             <button type="button" class="btn-secondary" onclick="app.exportRoutineCalendarAlarms()" style="font-size: 0.74rem; padding: 0.38rem 0.65rem;" title="Download .ics file with recurring alarms for iPhone Calendar">
               📅 iPhone Alarms (.ics)
             </button>
@@ -3856,7 +3859,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.1.5-mobile-header-fit"></script>
-  <script src="js/app.js?v=5.1.5-mobile-header-fit"></script>
+  <script src="js/supabase-client.js?v=5.1.6-notif-desktop-banner-fix"></script>
+  <script src="js/app.js?v=5.1.6-notif-desktop-banner-fix"></script>
 </body>
 </html>
