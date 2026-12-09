@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.0.0-recipes-grocery-manual">
+  <link rel="stylesheet" href="css/styles.css?v=5.1.0-iphone-notifications">
 </head>
 <body>
 
@@ -172,6 +172,12 @@
         <button class="user-pill-btn" onclick="app.openProfileModal()" id="headerUserBtn" title="Account / Profile">
           <div class="user-avatar-circle" id="headerUserAvatar">A</div>
           <span id="headerUserName">Aman Yadav</span>
+        </button>
+
+        <!-- Notification Panel Bell Button (iOS PWA & Desktop) -->
+        <button class="btn-icon-minimal notif-bell-btn" id="headerNotificationBtn" onclick="app.openNotificationPanel()" title="Notifications & Routine Reminders (Water, Habits, Grocery, Supplements, Skincare)">
+          <i data-lucide="bell" style="width: 17px; height: 17px;"></i>
+          <span class="notif-badge-dot" id="notifUnreadBadge" style="display: none;">0</span>
         </button>
 
         <!-- Inquire / Contact Coach Button -->
@@ -539,6 +545,23 @@
                   <i data-lucide="shopping-basket" style="width: 14px; height: 14px;"></i>
                   <span>Grocery Stock</span>
                 </button>
+                <button type="button" class="btn-secondary" onclick="app.openNotificationPanel()" style="font-size: 0.78rem; padding: 0.4rem 0.75rem; border-color: var(--gold-dark); color: var(--gold-dark);">
+                  <i data-lucide="bell" style="width: 14px; height: 14px;"></i>
+                  <span>Notification Panel</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Live Water Hydration & Daily Reminder Quick Strip -->
+            <div class="dash-hydration-strip" id="dashHydrationStrip">
+              <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                <span style="font-size: 0.84rem; font-weight: 700;">💧 Hydration Today: <strong id="dashWaterIntakeVal" style="color: #38bdf8;">0 ml</strong> / <span id="dashWaterTargetVal">3500 ml</span></span>
+                <span id="dashPendingNotifsText" style="font-size: 0.74rem; color: var(--text-muted);">Checking reminders...</span>
+              </div>
+              <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                <button type="button" class="grocery-mini-btn" onclick="app.logWaterIntake(250)">+250ml Glass</button>
+                <button type="button" class="grocery-mini-btn" onclick="app.logWaterIntake(500)">+500ml Bottle</button>
+                <button type="button" class="grocery-mini-btn" onclick="app.openNotificationPanel()" style="border-color: var(--gold-dark); color: var(--gold-dark);">View All Alerts</button>
               </div>
             </div>
             <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.5rem;">
@@ -3666,6 +3689,149 @@
     </div>
   </div>
 
+  <!-- ===================================================================
+       MODAL: IPHONE PWA NOTIFICATION PANEL & ROUTINE REMINDER CENTER
+       =================================================================== -->
+  <div id="notificationPanelModal" class="modal-overlay" onclick="if(event.target === this) app.closeNotificationPanel()">
+    <div class="modal-dialog notif-modal-dialog" style="max-width: 640px; max-height: 90vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <i data-lucide="bell-ring" style="width: 19px; height: 19px; color: var(--gold-dark);"></i>
+            <h3 class="modal-title" style="margin: 0;">Notification Panel &amp; Routine Alerts</h3>
+          </div>
+          <div id="notifPwaStatusText" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">
+            Water • Habits • Grocery • Supplements • Skincare
+          </div>
+        </div>
+        <button class="modal-close-btn" onclick="app.closeNotificationPanel()" title="Close Notification Panel">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+
+      <div class="modal-body" style="overflow-y: auto; padding-top: 0.75rem;">
+        <!-- iPhone App Notification Permission & Calendar Export Bar -->
+        <div class="notif-permission-banner" id="notifPermissionBanner">
+          <div style="flex: 1; min-width: 200px;">
+            <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-primary);" id="notifPermTitle">
+              📱 iPhone Home Screen App Notifications
+            </div>
+            <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px;" id="notifPermSub">
+              Enable system alerts for your Home Screen app, or export recurring iPhone Calendar alarms so notifications ring even when closed.
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+            <button type="button" class="btn-primary" id="btnEnablePwaNotifs" onclick="app.requestNotificationPermission()" style="width: auto; font-size: 0.74rem; padding: 0.38rem 0.75rem;">
+              Enable Alerts
+            </button>
+            <button type="button" class="btn-secondary" onclick="app.sendTestNotification()" style="font-size: 0.74rem; padding: 0.38rem 0.65rem;">
+              Test Alert
+            </button>
+            <button type="button" class="btn-secondary" onclick="app.exportRoutineCalendarAlarms()" style="font-size: 0.74rem; padding: 0.38rem 0.65rem;" title="Download .ics file with recurring alarms for iPhone Calendar">
+              📅 iPhone Alarms (.ics)
+            </button>
+          </div>
+        </div>
+
+        <!-- Category Tabs inside Notification Panel -->
+        <div class="notif-filter-tabs" id="notifFilterTabs">
+          <button type="button" class="filter-chip active" data-nf="all" onclick="app.switchNotificationCategory('all')">All Alerts</button>
+          <button type="button" class="filter-chip" data-nf="water" onclick="app.switchNotificationCategory('water')">💧 Water</button>
+          <button type="button" class="filter-chip" data-nf="habit" onclick="app.switchNotificationCategory('habit')">✅ Habits</button>
+          <button type="button" class="filter-chip" data-nf="supplement" onclick="app.switchNotificationCategory('supplement')">💊 Supplements</button>
+          <button type="button" class="filter-chip" data-nf="skincare" onclick="app.switchNotificationCategory('skincare')">✨ Skincare</button>
+          <button type="button" class="filter-chip" data-nf="grocery" onclick="app.switchNotificationCategory('grocery')">🛒 Grocery</button>
+          <button type="button" class="filter-chip" data-nf="settings" onclick="app.switchNotificationCategory('settings')">⚙️ Schedules</button>
+        </div>
+
+        <!-- Quick Water Progress Bar Inside Panel -->
+        <div id="notifWaterWidget" class="notif-water-card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.4rem;">
+            <div>
+              <strong style="font-size: 0.86rem;">💧 Hydration Tracker</strong>
+              <span style="font-size: 0.76rem; color: var(--text-muted); margin-left: 0.4rem;" id="notifWaterSummary">0 / 3500 ml (0%)</span>
+            </div>
+            <div style="display: flex; gap: 0.35rem;">
+              <button type="button" class="grocery-mini-btn" onclick="app.logWaterIntake(-250)">-250ml</button>
+              <button type="button" class="grocery-mini-btn" onclick="app.logWaterIntake(250)">+250ml</button>
+              <button type="button" class="grocery-mini-btn" onclick="app.logWaterIntake(500)" style="border-color: #38bdf8; color: #38bdf8;">+500ml</button>
+            </div>
+          </div>
+          <div class="metric-progress-track" style="height: 7px;">
+            <div class="metric-progress-fill" id="notifWaterProgressBar" style="width: 0%; background: #38bdf8;"></div>
+          </div>
+        </div>
+
+        <!-- Active Notification Feed -->
+        <div id="notifFeedList" class="notif-feed-list"></div>
+
+        <!-- Schedule & Custom Reminder Settings Pane -->
+        <div id="notifScheduleSettingsPane" style="display: none;">
+          <div style="background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: 8px; padding: 1rem;">
+            <h4 style="font-size: 0.9rem; margin-bottom: 0.75rem; color: var(--gold-dark);">Configure Daily Reminder Schedules</h4>
+            <form id="notifSettingsForm" onsubmit="app.saveNotificationSettings(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+              <div class="notif-setting-row">
+                <label class="notif-toggle-label">
+                  <input type="checkbox" id="nsWaterEnabled" checked>
+                  <span><strong>💧 Water Reminder Interval</strong> (between 08:00 – 22:00)</span>
+                </label>
+                <select id="nsWaterIntervalMin" style="width: 120px; font-size: 0.8rem; padding: 0.3rem;">
+                  <option value="30">Every 30 min</option>
+                  <option value="45">Every 45 min</option>
+                  <option value="60" selected>Every 60 min</option>
+                  <option value="90">Every 90 min</option>
+                  <option value="120">Every 2 hrs</option>
+                </select>
+              </div>
+
+              <div class="notif-setting-row">
+                <label class="notif-toggle-label">
+                  <input type="checkbox" id="nsHabitsEnabled" checked>
+                  <span><strong>✅ Daily Habits Check-In Time</strong></span>
+                </label>
+                <input type="time" id="nsHabitsTime" value="09:00" style="width: 120px; font-size: 0.8rem; padding: 0.3rem;">
+              </div>
+
+              <div class="notif-setting-row">
+                <label class="notif-toggle-label">
+                  <input type="checkbox" id="nsSuppEnabled" checked>
+                  <span><strong>💊 Supplement Intake Times (AM / PM)</strong></span>
+                </label>
+                <div style="display: flex; gap: 0.35rem;">
+                  <input type="time" id="nsSuppAmTime" value="08:30" style="width: 100px; font-size: 0.78rem; padding: 0.28rem;">
+                  <input type="time" id="nsSuppPmTime" value="21:30" style="width: 100px; font-size: 0.78rem; padding: 0.28rem;">
+                </div>
+              </div>
+
+              <div class="notif-setting-row">
+                <label class="notif-toggle-label">
+                  <input type="checkbox" id="nsSkinEnabled" checked>
+                  <span><strong>✨ Skincare Routine Times (AM / PM)</strong></span>
+                </label>
+                <div style="display: flex; gap: 0.35rem;">
+                  <input type="time" id="nsSkinAmTime" value="08:00" style="width: 100px; font-size: 0.78rem; padding: 0.28rem;">
+                  <input type="time" id="nsSkinPmTime" value="22:15" style="width: 100px; font-size: 0.78rem; padding: 0.28rem;">
+                </div>
+              </div>
+
+              <div class="notif-setting-row">
+                <label class="notif-toggle-label">
+                  <input type="checkbox" id="nsGroceryEnabled" checked>
+                  <span><strong>🛒 Grocery Expiry &amp; Low Stock Check Time</strong></span>
+                </label>
+                <input type="time" id="nsGroceryTime" value="18:00" style="width: 120px; font-size: 0.8rem; padding: 0.3rem;">
+              </div>
+
+              <button type="submit" class="btn-primary" style="width: 100%; margin-top: 0.25rem;">
+                Save Notification Schedules
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toastNotice" class="toast-notice">
     <i data-lucide="check-circle" style="width: 17px; height: 17px;"></i>
@@ -3678,7 +3844,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.0.0-recipes-grocery-manual"></script>
-  <script src="js/app.js?v=5.0.0-recipes-grocery-manual"></script>
+  <script src="js/supabase-client.js?v=5.1.0-iphone-notifications"></script>
+  <script src="js/app.js?v=5.1.0-iphone-notifications"></script>
 </body>
 </html>

@@ -58,23 +58,32 @@ class FYNApp {
   }
 
   initPWAAndHaptics() {
-    // 1. Purge all Service Worker registrations and wipe CacheStorage to guarantee 100% live cloud data
+    // 1. Keep Service Worker registered for iOS/Desktop PWA Notifications, while purging CacheStorage for live data
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        for (const registration of registrations) {
-          registration.unregister();
-          console.log('[FYN OS] Unregistered stale service worker:', registration.scope);
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          this.swRegistration = reg;
+          reg.update().catch(() => {});
+          console.log('[FYN OS] Notification Service Worker ready:', reg.scope);
+        })
+        .catch((e) => console.warn('[FYN OS] SW registration:', e));
+
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'FYN_NOTIF_CLICK' && event.data.view) {
+          this.navigate(event.data.view);
         }
-      }).catch((e) => console.warn('[FYN OS] SW cleanup:', e));
+      });
     }
     if ('caches' in window) {
       caches.keys().then((keys) => {
         for (const key of keys) {
           caches.delete(key);
-          console.log('[FYN OS] Purged cache bucket:', key);
         }
       }).catch((e) => console.warn('[FYN OS] Cache purge:', e));
     }
+
+    // Start local notification scheduler for iOS Home Screen PWA & browsers
+    this.startNotificationScheduler();
 
     // 2. Global Haptic feedback bridge (WebKit native iOS app & standard Web Vibration)
     window.fynHaptic = (style = 'medium') => {
@@ -585,6 +594,8 @@ class FYNApp {
       console.error('Failed to load dashboard:', err);
     }
     this.applyManualDashboardAndFailsafe();
+    this.updateWaterUI();
+    this.refreshNotificationCenter();
     this.refreshIcons();
   }
 
@@ -8002,6 +8013,589 @@ class FYNApp {
     } catch (err) {
       alert('Failed updating meal: ' + err.message);
     }
+  }
+
+  // ===================================================================
+  // IPHONE PWA NOTIFICATION PANEL, WATER TRACKER & ROUTINE ALERTS
+  // ===================================================================
+  getWaterStorageKey(dateStr) {
+    const uid = this.currentUser?.id || 'guest';
+    return `fyn_water_intake_${uid}_${dateStr || this.selectedDate}`;
+  }
+
+  getWaterTargetMl() {
+    return parseInt(this.currentUser?.water_target_ml || 3500, 10) || 3500;
+  }
+
+  getWaterIntakeMl(dateStr) {
+    return parseInt(localStorage.getItem(this.getWaterStorageKey(dateStr)) || '0', 10) || 0;
+  }
+
+  logWaterIntake(deltaMl) {
+    const cur = this.getWaterIntakeMl(this.selectedDate);
+    const next = Math.max(0, cur + Number(deltaMl || 0));
+    localStorage.setItem(this.getWaterStorageKey(this.selectedDate), String(next));
+    this.updateWaterUI();
+    this.refreshNotificationCenter();
+    if (deltaMl > 0) {
+      this.showToast(`💧 Added +${deltaMl}ml water (${next} / ${this.getWaterTargetMl()} ml)`);
+    } else {
+      this.showToast(`💧 Adjusted water to ${next} ml`);
+    }
+  }
+
+  updateWaterUI() {
+    const cur = this.getWaterIntakeMl(this.selectedDate);
+    const target = this.getWaterTargetMl();
+    const pct = Math.min(100, Math.round((cur / Math.max(1, target)) * 100));
+
+    const dashVal = document.getElementById('dashWaterIntakeVal');
+    const dashTgt = document.getElementById('dashWaterTargetVal');
+    if (dashVal) dashVal.textContent = `${cur} ml`;
+    if (dashTgt) dashTgt.textContent = `${target} ml`;
+
+    const modSummary = document.getElementById('notifWaterSummary');
+    const modBar = document.getElementById('notifWaterProgressBar');
+    if (modSummary) modSummary.textContent = `${cur} / ${target} ml (${pct}%)`;
+    if (modBar) modBar.style.width = `${pct}%`;
+  }
+
+  getNotificationSettingsKey() {
+    const uid = this.currentUser?.id || 'guest';
+    return `fyn_notif_settings_${uid}`;
+  }
+
+  getNotificationSettings() {
+    const defaults = {
+      waterEnabled: true,
+      waterIntervalMin: 60,
+      habitsEnabled: true,
+      habitsTime: '09:00',
+      suppEnabled: true,
+      suppAmTime: '08:30',
+      suppPmTime: '21:30',
+      skinEnabled: true,
+      skinAmTime: '08:00',
+      skinPmTime: '22:15',
+      groceryEnabled: true,
+      groceryTime: '18:00'
+    };
+    try {
+      return { ...defaults, ...(JSON.parse(localStorage.getItem(this.getNotificationSettingsKey()) || '{}')) };
+    } catch (_) {
+      return defaults;
+    }
+  }
+
+  saveNotificationSettings(e) {
+    if (e) e.preventDefault();
+    const settings = {
+      waterEnabled: document.getElementById('nsWaterEnabled')?.checked ?? true,
+      waterIntervalMin: parseInt(document.getElementById('nsWaterIntervalMin')?.value || '60', 10),
+      habitsEnabled: document.getElementById('nsHabitsEnabled')?.checked ?? true,
+      habitsTime: document.getElementById('nsHabitsTime')?.value || '09:00',
+      suppEnabled: document.getElementById('nsSuppEnabled')?.checked ?? true,
+      suppAmTime: document.getElementById('nsSuppAmTime')?.value || '08:30',
+      suppPmTime: document.getElementById('nsSuppPmTime')?.value || '21:30',
+      skinEnabled: document.getElementById('nsSkinEnabled')?.checked ?? true,
+      skinAmTime: document.getElementById('nsSkinAmTime')?.value || '08:00',
+      skinPmTime: document.getElementById('nsSkinPmTime')?.value || '22:15',
+      groceryEnabled: document.getElementById('nsGroceryEnabled')?.checked ?? true,
+      groceryTime: document.getElementById('nsGroceryTime')?.value || '18:00'
+    };
+    localStorage.setItem(this.getNotificationSettingsKey(), JSON.stringify(settings));
+    this.showToast('Saved notification schedules!');
+    this.switchNotificationCategory('all');
+    this.refreshNotificationCenter();
+  }
+
+  isStandalonePWA() {
+    return Boolean(window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
+  }
+
+  updateNotificationPermissionBanner() {
+    const titleEl = document.getElementById('notifPermTitle');
+    const subEl = document.getElementById('notifPermSub');
+    const btnEl = document.getElementById('btnEnablePwaNotifs');
+    const standalone = this.isStandalonePWA();
+    const hasApi = typeof Notification !== 'undefined';
+    const perm = hasApi ? Notification.permission : 'unsupported';
+
+    if (titleEl) {
+      if (standalone) {
+        titleEl.textContent = perm === 'granted' ? '✅ iPhone Home Screen App Alerts Enabled' : '📱 iPhone Home Screen App Detected';
+      } else {
+        titleEl.textContent = perm === 'granted' ? '✅ Notifications Enabled' : '📱 Enable Home Screen App Alerts';
+      }
+    }
+    if (subEl) {
+      if (!hasApi) {
+        subEl.textContent = 'To get push banners on iPhone, open FYN from your Home Screen icon (requires iOS 16.4+), or use "iPhone Alarms (.ics)" below.';
+      } else if (perm === 'granted') {
+        subEl.textContent = 'Live alerts active for Water, Habits, Grocery, Supplements & Skincare. Use "iPhone Alarms (.ics)" for lock-screen alarms even when the app is closed.';
+      } else if (perm === 'denied') {
+        subEl.textContent = 'Notifications were blocked in iOS Settings > Notifications > FYN. Enable them there, or tap "iPhone Alarms (.ics)".';
+      } else {
+        subEl.textContent = 'Tap "Enable Alerts" to allow FYN Home Screen notifications, plus export iPhone Calendar alarms (.ics) for guaranteed lock-screen chimes.';
+      }
+    }
+    if (btnEl) {
+      btnEl.style.display = (hasApi && perm === 'granted') ? 'none' : 'inline-flex';
+    }
+  }
+
+  async requestNotificationPermission() {
+    if (typeof Notification === 'undefined') {
+      alert('Notification API is unavailable in this Safari tab. On iPhone, make sure you open FYN from your Home Screen app icon (iOS 16.4+), or use "iPhone Alarms (.ics)" to add lock-screen reminders.');
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      this.updateNotificationPermissionBanner();
+      if (perm === 'granted') {
+        await this.fireSystemNotification('FYN Routine Alerts Active', 'You will receive reminders for Water, Habits, Grocery, Supplements & Skincare.', 'dashboard', 'fyn-enabled');
+        this.showToast('Notifications enabled!');
+      } else {
+        this.showToast(`Notification permission: ${perm}`);
+      }
+    } catch (err) {
+      alert('Could not request notifications: ' + err.message);
+    }
+  }
+
+  async fireSystemNotification(title, body, viewTarget = 'dashboard', tag = 'fyn-alert') {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+    const opts = {
+      body,
+      icon: './icons/icon-192.png',
+      badge: './icons/apple-touch-icon.png',
+      tag,
+      renotify: true,
+      data: { view: viewTarget }
+    };
+    try {
+      if (this.swRegistration && this.swRegistration.showNotification) {
+        await this.swRegistration.showNotification(title, opts);
+        return true;
+      }
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, opts);
+          return true;
+        }
+      }
+      new Notification(title, opts);
+      return true;
+    } catch (e) {
+      console.warn('[FYN Notification Warning]:', e);
+      return false;
+    }
+  }
+
+  async sendTestNotification() {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      await this.requestNotificationPermission();
+    }
+    const fired = await this.fireSystemNotification(
+      'FYN Test Reminder ✨',
+      'Water • Habits • Supplements • Skincare • Grocery alerts are working!',
+      'dashboard',
+      'fyn-test-' + Date.now()
+    );
+    if (fired) {
+      this.showToast('Test notification sent! Check your iPhone banner/Notification Center.');
+    } else {
+      this.showToast('In-app reminder active (allow notifications or use iPhone Alarms .ics for lock-screen alerts).');
+    }
+  }
+
+  async openNotificationPanel() {
+    const modal = document.getElementById('notificationPanelModal');
+    if (!modal) return;
+    modal.classList.add('active');
+    this.updateNotificationPermissionBanner();
+    this.updateWaterUI();
+    await this.refreshNotificationCenter(true);
+    this.refreshIcons();
+  }
+
+  closeNotificationPanel() {
+    const modal = document.getElementById('notificationPanelModal');
+    if (modal) modal.classList.remove('active');
+  }
+
+  switchNotificationCategory(cat) {
+    this.activeNotifFilter = cat || 'all';
+    document.querySelectorAll('#notifFilterTabs .filter-chip').forEach(btn => {
+      if (btn.getAttribute('data-nf') === this.activeNotifFilter) btn.classList.add('active');
+      else btn.classList.remove('active');
+    });
+    const feed = document.getElementById('notifFeedList');
+    const waterW = document.getElementById('notifWaterWidget');
+    const settingsPane = document.getElementById('notifScheduleSettingsPane');
+    if (this.activeNotifFilter === 'settings') {
+      if (feed) feed.style.display = 'none';
+      if (waterW) waterW.style.display = 'none';
+      if (settingsPane) {
+        settingsPane.style.display = 'block';
+        const s = this.getNotificationSettings();
+        if (document.getElementById('nsWaterEnabled')) document.getElementById('nsWaterEnabled').checked = s.waterEnabled;
+        if (document.getElementById('nsWaterIntervalMin')) document.getElementById('nsWaterIntervalMin').value = String(s.waterIntervalMin);
+        if (document.getElementById('nsHabitsEnabled')) document.getElementById('nsHabitsEnabled').checked = s.habitsEnabled;
+        if (document.getElementById('nsHabitsTime')) document.getElementById('nsHabitsTime').value = s.habitsTime;
+        if (document.getElementById('nsSuppEnabled')) document.getElementById('nsSuppEnabled').checked = s.suppEnabled;
+        if (document.getElementById('nsSuppAmTime')) document.getElementById('nsSuppAmTime').value = s.suppAmTime;
+        if (document.getElementById('nsSuppPmTime')) document.getElementById('nsSuppPmTime').value = s.suppPmTime;
+        if (document.getElementById('nsSkinEnabled')) document.getElementById('nsSkinEnabled').checked = s.skinEnabled;
+        if (document.getElementById('nsSkinAmTime')) document.getElementById('nsSkinAmTime').value = s.skinAmTime;
+        if (document.getElementById('nsSkinPmTime')) document.getElementById('nsSkinPmTime').value = s.skinPmTime;
+        if (document.getElementById('nsGroceryEnabled')) document.getElementById('nsGroceryEnabled').checked = s.groceryEnabled;
+        if (document.getElementById('nsGroceryTime')) document.getElementById('nsGroceryTime').value = s.groceryTime;
+      }
+    } else {
+      if (settingsPane) settingsPane.style.display = 'none';
+      if (feed) feed.style.display = 'flex';
+      if (waterW) waterW.style.display = (this.activeNotifFilter === 'all' || this.activeNotifFilter === 'water') ? 'block' : 'none';
+      this.renderNotificationFeed();
+    }
+  }
+
+  async refreshNotificationCenter(forceFetch = false) {
+    if (!this.currentUser) return;
+    if (forceFetch || !this.cachedProtocolItems) {
+      try {
+        const pRes = await this.apiFetch(`/api/protocol?date=${this.selectedDate}`);
+        this.cachedProtocolItems = pRes?.items || [];
+      } catch (_) {
+        this.cachedProtocolItems = this.cachedProtocolItems || [];
+      }
+    }
+    if (forceFetch || !this.groceryItems) {
+      try {
+        const gRes = await this.apiFetch('/api/grocery');
+        this.groceryItems = gRes?.items || [];
+      } catch (_) {
+        try {
+          this.groceryItems = JSON.parse(localStorage.getItem(this.getLocalGroceryKey()) || '[]');
+        } catch (__) {
+          this.groceryItems = [];
+        }
+      }
+    }
+
+    const alerts = this.buildActiveAlerts();
+    this.activeAlerts = alerts;
+
+    const badge = document.getElementById('notifUnreadBadge');
+    const pendingCount = alerts.filter(a => !a.done).length;
+    if (badge) {
+      badge.textContent = pendingCount > 99 ? '99+' : String(pendingCount);
+      badge.style.display = pendingCount > 0 ? 'inline-flex' : 'none';
+    }
+    const dashPending = document.getElementById('dashPendingNotifsText');
+    if (dashPending) {
+      dashPending.textContent = pendingCount > 0 ? `• ${pendingCount} pending reminder${pendingCount === 1 ? '' : 's'}` : '• All caught up!';
+    }
+    this.renderNotificationFeed();
+  }
+
+  buildActiveAlerts() {
+    const s = this.getNotificationSettings();
+    const alerts = [];
+    const todayStr = this.getTodayDateString();
+    const nowHHMM = new Date().toTimeString().substring(0, 5);
+
+    // 1. WATER ALERT
+    if (s.waterEnabled) {
+      const curWater = this.getWaterIntakeMl(this.selectedDate);
+      const targetWater = this.getWaterTargetMl();
+      const rem = Math.max(0, targetWater - curWater);
+      if (rem > 0) {
+        alerts.push({
+          id: 'alert_water',
+          cat: 'water',
+          urgent: rem >= 1500 && nowHHMM >= '16:00',
+          title: `Drink Water — ${rem} ml remaining today`,
+          desc: `Intake: ${curWater} / ${targetWater} ml. Reminder every ${s.waterIntervalMin} min (08:00–22:00).`,
+          actionLabel: '+250ml Water',
+          actionJs: 'app.logWaterIntake(250)',
+          done: false
+        });
+      }
+    }
+
+    // 2. HABITS, SUPPLEMENTS & SKINCARE FROM DAILY PROTOCOLS
+    const protocols = this.cachedProtocolItems || [];
+    for (const p of protocols) {
+      if (p.completed) continue;
+      if (!['habit', 'supplement', 'skincare'].includes(p.category)) continue;
+      if (p.category === 'habit' && !s.habitsEnabled) continue;
+      if (p.category === 'supplement' && !s.suppEnabled) continue;
+      if (p.category === 'skincare' && !s.skincareEnabled && !s.skinEnabled) continue;
+      const isDue = p.scheduled_time && p.scheduled_time <= nowHHMM;
+      alerts.push({
+        id: `proto_${p.id}`,
+        cat: p.category,
+        urgent: Boolean(isDue),
+        title: `${p.category === 'supplement' ? '💊 ' : p.category === 'skincare' ? '✨ ' : '✅ '}${p.title}`,
+        desc: `${p.scheduled_time ? `Scheduled: ${p.scheduled_time}` : 'Scheduled today'}${p.details ? ` — ${p.details}` : ''}`,
+        actionLabel: 'Mark Done',
+        actionJs: `app.toggleProtocolFromNotif(${p.id})`,
+        done: false
+      });
+    }
+
+    // Add default Supplement / Skincare routine reminders if user has none logged for that category today
+    const hasSupp = protocols.some(p => p.category === 'supplement');
+    if (s.suppEnabled && !hasSupp) {
+      const doneAm = localStorage.getItem(`fyn_quick_ack_supp_am_${this.selectedDate}`) === '1';
+      const donePm = localStorage.getItem(`fyn_quick_ack_supp_pm_${this.selectedDate}`) === '1';
+      if (!doneAm) {
+        alerts.push({
+          id: 'def_supp_am', cat: 'supplement', urgent: nowHHMM >= s.suppAmTime,
+          title: `💊 Morning Supplement Stack (${s.suppAmTime})`,
+          desc: 'ACV pre-meal / Whey / Multivitamin & Calcium + D3 protocol.',
+          actionLabel: 'Mark Taken', actionJs: `app.ackDefaultAlert('supp_am')`, done: false
+        });
+      }
+      if (!donePm) {
+        alerts.push({
+          id: 'def_supp_pm', cat: 'supplement', urgent: nowHHMM >= s.suppPmTime,
+          title: `💊 Night Supplement Stack (${s.suppPmTime})`,
+          desc: 'Before bed: Isabgol + Chia seeds + Ashwagandha / Magnesium.',
+          actionLabel: 'Mark Taken', actionJs: `app.ackDefaultAlert('supp_pm')`, done: false
+        });
+      }
+    }
+
+    const hasSkin = protocols.some(p => p.category === 'skincare');
+    if (s.skinEnabled && !hasSkin) {
+      const doneSkinAm = localStorage.getItem(`fyn_quick_ack_skin_am_${this.selectedDate}`) === '1';
+      const doneSkinPm = localStorage.getItem(`fyn_quick_ack_skin_pm_${this.selectedDate}`) === '1';
+      if (!doneSkinAm) {
+        alerts.push({
+          id: 'def_skin_am', cat: 'skincare', urgent: nowHHMM >= s.skinAmTime,
+          title: `✨ AM Skincare Routine (${s.skinAmTime})`,
+          desc: 'Gentle Cleanser + Serum + Moisturizer + Broad-Spectrum SPF.',
+          actionLabel: 'Mark Done', actionJs: `app.ackDefaultAlert('skin_am')`, done: false
+        });
+      }
+      if (!doneSkinPm) {
+        alerts.push({
+          id: 'def_skin_pm', cat: 'skincare', urgent: nowHHMM >= s.skinPmTime,
+          title: `✨ PM Skincare Routine (${s.skinPmTime})`,
+          desc: 'Evening Cleanser + Active Treatment + Night Barrier Moisturizer.',
+          actionLabel: 'Mark Done', actionJs: `app.ackDefaultAlert('skin_pm')`, done: false
+        });
+      }
+    }
+
+    const hasHabit = protocols.some(p => p.category === 'habit');
+    if (s.habitsEnabled && !hasHabit) {
+      const doneHabit = localStorage.getItem(`fyn_quick_ack_habit_${this.selectedDate}`) === '1';
+      if (!doneHabit) {
+        alerts.push({
+          id: 'def_habit', cat: 'habit', urgent: nowHHMM >= s.habitsTime,
+          title: `✅ Daily Habits Check-In (${s.habitsTime})`,
+          desc: 'Check off today’s movement, sleep hygiene, and clean nutrition habits.',
+          actionLabel: 'Open Habits', actionJs: `app.closeNotificationPanel(); app.navigate('protocol'); app.switchWorkoutSubTab('habits');`, done: false
+        });
+      }
+    }
+
+    // 3. GROCERY EXPIRY & LOW-STOCK ALERTS
+    if (s.groceryEnabled) {
+      const soonCutoff = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+      const grocs = this.groceryItems || [];
+      const expired = grocs.filter(g => g.valid_upto && g.valid_upto < todayStr);
+      const expiringSoon = grocs.filter(g => g.valid_upto && g.valid_upto >= todayStr && g.valid_upto <= soonCutoff);
+      const lowStock = grocs.filter(g => Number(g.quantity || 0) <= 50);
+
+      for (const g of expired) {
+        alerts.push({
+          id: `groc_exp_${g.id}`, cat: 'grocery', urgent: true,
+          title: `🛒 Expired: ${g.item_name}`,
+          desc: `Valid upto ${g.valid_upto} — Current Qty Left: ${g.quantity}${g.unit}. Replace or discard.`,
+          actionLabel: 'Check Grocery', actionJs: `app.closeNotificationPanel(); app.navigate('grocery');`, done: false
+        });
+      }
+      for (const g of expiringSoon) {
+        alerts.push({
+          id: `groc_soon_${g.id}`, cat: 'grocery', urgent: false,
+          title: `🛒 Expiring Soon: ${g.item_name}`,
+          desc: `Use before ${g.valid_upto} — Left: ${g.quantity}${g.unit} (Prev: ${g.previous_qty || 0}${g.unit}).`,
+          actionLabel: 'View Stock', actionJs: `app.closeNotificationPanel(); app.navigate('grocery');`, done: false
+        });
+      }
+      if (lowStock.length > 0) {
+        const names = lowStock.slice(0, 3).map(x => `${x.item_name} (${x.quantity}${x.unit})`).join(', ');
+        alerts.push({
+          id: 'groc_low_summary', cat: 'grocery', urgent: false,
+          title: `🛒 ${lowStock.length} Grocery Item${lowStock.length === 1 ? '' : 's'} Low / Empty`,
+          desc: `${names}${lowStock.length > 3 ? ` +${lowStock.length - 3} more` : ''}`,
+          actionLabel: 'Restock', actionJs: `app.closeNotificationPanel(); app.navigate('grocery');`, done: false
+        });
+      }
+      if (grocs.length === 0) {
+        alerts.push({
+          id: 'groc_empty', cat: 'grocery', urgent: false,
+          title: `🛒 Daily Grocery Stock Check (${s.groceryTime})`,
+          desc: 'Tap to click photos of grocery items or load your Weekly Grocery List.',
+          actionLabel: 'Open Grocery', actionJs: `app.closeNotificationPanel(); app.navigate('grocery');`, done: false
+        });
+      }
+    }
+
+    return alerts;
+  }
+
+  renderNotificationFeed() {
+    const listEl = document.getElementById('notifFeedList');
+    if (!listEl) return;
+    const filterCat = this.activeNotifFilter || 'all';
+    if (filterCat === 'settings') return;
+
+    const alerts = (this.activeAlerts || []).filter(a => filterCat === 'all' || a.cat === filterCat);
+    if (alerts.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-state-box" style="padding: 1.5rem;">
+          <i data-lucide="check-circle" style="width: 28px; height: 28px; color: #10b981;"></i>
+          <p>No pending alerts in this category — you are right on track!</p>
+        </div>
+      `;
+      this.refreshIcons();
+      return;
+    }
+
+    listEl.innerHTML = alerts.map(a => `
+      <div class="notif-alert-card cat-${a.cat} ${a.urgent ? 'urgent' : ''}">
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-size: 0.84rem; font-weight: 700; color: var(--text-primary);">${a.title}</div>
+          <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.35;">${a.desc}</div>
+        </div>
+        <button type="button" class="grocery-mini-btn" onclick="${a.actionJs}" style="white-space: nowrap; flex-shrink: 0;">
+          ${a.actionLabel}
+        </button>
+      </div>
+    `).join('');
+  }
+
+  async toggleProtocolFromNotif(id) {
+    await this.toggleProtocol(id, 1);
+    await this.refreshNotificationCenter(true);
+    this.showToast('Routine item marked complete!');
+  }
+
+  ackDefaultAlert(key) {
+    localStorage.setItem(`fyn_quick_ack_${key}_${this.selectedDate}`, '1');
+    this.refreshNotificationCenter();
+    this.showToast('Marked done for today!');
+  }
+
+  startNotificationScheduler() {
+    if (this.notifTimer) clearInterval(this.notifTimer);
+    const checkTick = () => {
+      if (!this.currentUser) return;
+      const s = this.getNotificationSettings();
+      const now = new Date();
+      const hhmm = now.toTimeString().substring(0, 5);
+      const todayKey = this.getTodayDateString();
+
+      const fireOnce = (slotId, title, body, view) => {
+        const lsKey = `fyn_notif_sent_${todayKey}_${slotId}`;
+        if (localStorage.getItem(lsKey)) return;
+        localStorage.setItem(lsKey, '1');
+        this.fireSystemNotification(title, body, view, lsKey);
+      };
+
+      // Water interval notification between 08:00 and 22:00
+      if (s.waterEnabled && now.getHours() >= 8 && now.getHours() <= 22) {
+        const curWater = this.getWaterIntakeMl(todayKey);
+        const tgtWater = this.getWaterTargetMl();
+        if (curWater < tgtWater) {
+          const totalMins = now.getHours() * 60 + now.getMinutes();
+          const bucket = Math.floor(totalMins / Math.max(15, s.waterIntervalMin));
+          fireOnce(`water_${bucket}`, '💧 Time to Hydrate (FYN)', `Logged ${curWater}/${tgtWater} ml today. Drink a 250ml glass of water!`, 'dashboard');
+        }
+      }
+      if (s.habitsEnabled && hhmm === s.habitsTime) {
+        fireOnce(`habits_${hhmm}`, '✅ Daily Habits Check-In', 'Stay consistent — check off your daily FYN protocol habits.', 'protocol');
+      }
+      if (s.suppEnabled && (hhmm === s.suppAmTime || hhmm === s.suppPmTime)) {
+        const phase = hhmm === s.suppAmTime ? 'AM' : 'PM';
+        fireOnce(`supp_${phase}`, `💊 ${phase} Supplement Intake`, 'Time for your scheduled supplement stack in FYN.', 'protocol');
+      }
+      if (s.skinEnabled && (hhmm === s.skinAmTime || hhmm === s.skinPmTime)) {
+        const phase = hhmm === s.skinAmTime ? 'AM' : 'PM';
+        fireOnce(`skin_${phase}`, `✨ ${phase} Skincare Routine`, `Don't skip your ${phase} skincare routine.`, 'protocol');
+      }
+      if (s.groceryEnabled && hhmm === s.groceryTime) {
+        fireOnce(`grocery_${hhmm}`, '🛒 Grocery Expiry & Stock Check', 'Check expiring items or low stock in your FYN Grocery panel.', 'grocery');
+      }
+    };
+
+    this.notifTimer = setInterval(checkTick, 30000);
+  }
+
+  exportRoutineCalendarAlarms() {
+    const s = this.getNotificationSettings();
+    const todayCompact = this.getTodayDateString().replace(/-/g, '');
+    const buildEvent = (uid, summary, desc, timeStr) => {
+      const hhmm = (timeStr || '09:00').replace(':', '') + '00';
+      return [
+        'BEGIN:VEVENT',
+        `UID:${uid}@fynindia.shop`,
+        `DTSTAMP:${todayCompact}T060000Z`,
+        `DTSTART;TZID=Asia/Kolkata:${todayCompact}T${hhmm}`,
+        'RRULE:FREQ=DAILY',
+        `SUMMARY:${summary}`,
+        `DESCRIPTION:${desc}`,
+        'BEGIN:VALARM',
+        'TRIGGER:-PT0M',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${summary}`,
+        'END:VALARM',
+        'END:VEVENT'
+      ].join('\r\n');
+    };
+
+    const events = [];
+    if (s.waterEnabled) {
+      events.push(buildEvent('fyn-water-10', '💧 FYN Water Check (Morning 1L)', 'Drink 250-500ml water and log in FYN', '10:00'));
+      events.push(buildEvent('fyn-water-14', '💧 FYN Water Check (Afternoon 2L)', 'Keep hydration on track in FYN', '14:00'));
+      events.push(buildEvent('fyn-water-19', '💧 FYN Water Check (Evening Target)', 'Finish your 3.5L hydration goal in FYN', '19:00'));
+    }
+    if (s.habitsEnabled) events.push(buildEvent('fyn-habits', '✅ FYN Daily Habits Check-In', 'Review & complete your daily protocol habits', s.habitsTime));
+    if (s.suppEnabled) {
+      events.push(buildEvent('fyn-supp-am', '💊 FYN AM Supplement Intake', 'Take morning supplements & log in FYN', s.suppAmTime));
+      events.push(buildEvent('fyn-supp-pm', '💊 FYN PM Supplement Intake', 'Take night supplements (Isabgol/Chia/Ashwagandha)', s.suppPmTime));
+    }
+    if (s.skinEnabled) {
+      events.push(buildEvent('fyn-skin-am', '✨ FYN AM Skincare Routine', 'Cleanser, Antioxidant Serum, Moisturizer, SPF', s.skinAmTime));
+      events.push(buildEvent('fyn-skin-pm', '✨ FYN PM Skincare Routine', 'Cleanser, Treatment, Barrier Moisturizer', s.skinPmTime));
+    }
+    if (s.groceryEnabled) events.push(buildEvent('fyn-grocery', '🛒 FYN Grocery Expiry & Stock Check', 'Check expiring ingredients & low stock before cooking', s.groceryTime));
+
+    const icsContent = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//FYN Health OS//Routine Alarms//EN',
+      'CALSCALE:GREGORIAN',
+      ...events,
+      'END:VCALENDAR'
+    ].join('\r\n');
+
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'FYN_iPhone_Routine_Alarms.ics';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    this.showToast('Downloaded FYN_iPhone_Routine_Alarms.ics — open it on iPhone to add daily lock-screen alerts!');
   }
 
   showToast(message) {
