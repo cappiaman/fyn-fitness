@@ -300,7 +300,7 @@ class FYNApp {
 
   navigate(viewName, evt = null, updateHash = true) {
     if (evt) evt.preventDefault();
-    const views = ['dashboard', 'protocol', 'food', 'grocery', 'fitness', 'sleep', 'weight', 'journal', 'report', 'ai-coach', 'targets', 'medical'];
+    const views = ['dashboard', 'protocol', 'food', 'grocery', 'fitness', 'sleep', 'weight', 'journal', 'report', 'ai-coach', 'targets', 'medical', 'alarms'];
     if (!views.includes(viewName)) viewName = 'dashboard';
 
     // Discard & wipe any unsaved data from modal or page forms when exiting/switching views
@@ -376,6 +376,8 @@ class FYNApp {
       this.loadTargetsDedicated();
     } else if (viewName === 'medical') {
       this.loadMedicalLogs();
+    } else if (viewName === 'alarms') {
+      this.loadAlarmsPage();
     }
 
     this.refreshIcons();
@@ -8024,6 +8026,8 @@ class FYNApp {
   }
 
   getWaterTargetMl() {
+    const gp = this.getGlobalAlarmPreferences ? this.getGlobalAlarmPreferences() : null;
+    if (gp && gp.waterTargetMl) return parseInt(gp.waterTargetMl, 10) || 3500;
     return parseInt(this.currentUser?.water_target_ml || 3500, 10) || 3500;
   }
 
@@ -8104,6 +8108,19 @@ class FYNApp {
       groceryTime: document.getElementById('nsGroceryTime')?.value || '18:00'
     };
     localStorage.setItem(this.getNotificationSettingsKey(), JSON.stringify(settings));
+    // Keep core rules in custom alarms studio synced cleanly
+    const rules = this.getCustomAlarmRules();
+    const syncCore = (id, patch) => {
+      const r = rules.find(x => x.id === id);
+      if (r) Object.assign(r, patch);
+    };
+    syncCore('core_water', { enabled: settings.waterEnabled, frequency: `interval_${settings.waterIntervalMin || 60}` });
+    syncCore('core_habits', { enabled: settings.habitsEnabled, time1: settings.habitsTime });
+    syncCore('core_supplements', { enabled: settings.suppEnabled, time1: settings.suppAmTime, time2: settings.suppPmTime });
+    syncCore('core_skincare', { enabled: settings.skinEnabled, time1: settings.skinAmTime, time2: settings.skinPmTime });
+    syncCore('core_grocery', { enabled: settings.groceryEnabled, time1: settings.groceryTime });
+    localStorage.setItem(this.getCustomAlarmsStorageKey(), JSON.stringify(rules));
+    this.renderCustomAlarmsList();
     this.showToast('Saved notification schedules!');
     this.switchNotificationCategory('all');
     this.refreshNotificationCenter();
@@ -8543,7 +8560,574 @@ class FYNApp {
       }
     }
 
+    return alerts.concat(this.buildCustomRuleAlerts(nowHHMM, new Date().getDay()));
+  }
+
+  escapeHtmlSafe(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  getGlobalAlarmPrefsKey() {
+    const uid = this.currentUser?.id || 'guest';
+    return `fyn_alarm_global_prefs_${uid}`;
+  }
+
+  getGlobalAlarmPreferences() {
+    const defaults = {
+      waterTargetMl: parseInt(this.currentUser?.water_target_ml || 3500, 10) || 3500,
+      quietStart: '22:30',
+      quietEnd: '07:00',
+      soundEnabled: true
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.getGlobalAlarmPrefsKey()) || '{}');
+      return { ...defaults, ...saved };
+    } catch (_) {
+      return defaults;
+    }
+  }
+
+  isInQuietHours(hhmm) {
+    const prefs = this.getGlobalAlarmPreferences();
+    const start = prefs.quietStart || '22:30';
+    const end = prefs.quietEnd || '07:00';
+    if (!start || !end || start === end) return false;
+    if (start > end) {
+      return hhmm >= start || hhmm < end;
+    }
+    return hhmm >= start && hhmm < end;
+  }
+
+  saveGlobalAlarmPreferences() {
+    const waterTargetMl = Math.max(500, Math.min(10000, parseInt(document.getElementById('alarmGlobalWaterTarget')?.value || '3500', 10) || 3500));
+    const quietStart = document.getElementById('alarmQuietStart')?.value || '22:30';
+    const quietEnd = document.getElementById('alarmQuietEnd')?.value || '07:00';
+    const soundEnabled = document.getElementById('alarmGlobalSound')?.checked ?? true;
+    localStorage.setItem(this.getGlobalAlarmPrefsKey(), JSON.stringify({
+      waterTargetMl, quietStart, quietEnd, soundEnabled
+    }));
+    this.updateWaterUI();
+    this.refreshNotificationCenter();
+    this.showToast(`Saved settings: ${waterTargetMl} ml target, quiet ${quietStart}–${quietEnd}`);
+  }
+
+  getCustomAlarmsStorageKey() {
+    const uid = this.currentUser?.id || 'guest';
+    return `fyn_custom_alarms_${uid}`;
+  }
+
+  getDefaultCustomAlarmRules() {
+    const s = this.getNotificationSettings();
+    return [
+      {
+        id: 'core_water',
+        title: '💧 Drink Water Hydration Check',
+        category: 'water',
+        frequency: `interval_${s.waterIntervalMin || 60}`,
+        time1: '08:00',
+        time2: '22:00',
+        days: [0, 1, 2, 3, 4, 5, 6],
+        message: 'Drink a 250ml glass of water and log hydration in FYN.',
+        viewTarget: 'dashboard',
+        priority: 'normal',
+        enabled: s.waterEnabled !== false,
+        sound: true,
+        includeIcs: true
+      },
+      {
+        id: 'core_habits',
+        title: '✅ Daily Habits Check-In',
+        category: 'habit',
+        frequency: 'daily',
+        time1: s.habitsTime || '09:00',
+        time2: '',
+        days: [0, 1, 2, 3, 4, 5, 6],
+        message: 'Stay consistent — check off your daily FYN protocol habits.',
+        viewTarget: 'protocol',
+        priority: 'normal',
+        enabled: s.habitsEnabled !== false,
+        sound: true,
+        includeIcs: true
+      },
+      {
+        id: 'core_supplements',
+        title: '💊 Supplement Stack (AM & PM)',
+        category: 'supplement',
+        frequency: 'twice',
+        time1: s.suppAmTime || '08:30',
+        time2: s.suppPmTime || '21:30',
+        days: [0, 1, 2, 3, 4, 5, 6],
+        message: 'AM: ACV / Whey / Multivitamin. PM: Isabgol / Chia / Ashwagandha.',
+        viewTarget: 'protocol',
+        priority: 'normal',
+        enabled: s.suppEnabled !== false,
+        sound: true,
+        includeIcs: true
+      },
+      {
+        id: 'core_skincare',
+        title: '✨ Skincare Routine (AM & PM)',
+        category: 'skincare',
+        frequency: 'twice',
+        time1: s.skinAmTime || '08:00',
+        time2: s.skinPmTime || '22:15',
+        days: [0, 1, 2, 3, 4, 5, 6],
+        message: 'AM: Cleanser + Serum + SPF. PM: Cleanser + Treatment + Moisturizer.',
+        viewTarget: 'protocol',
+        priority: 'normal',
+        enabled: s.skinEnabled !== false,
+        sound: true,
+        includeIcs: true
+      },
+      {
+        id: 'core_grocery',
+        title: '🛒 Grocery Expiry & Stock Check',
+        category: 'grocery',
+        frequency: 'daily',
+        time1: s.groceryTime || '18:00',
+        time2: '',
+        days: [0, 1, 2, 3, 4, 5, 6],
+        message: 'Check expiring items & restock low ingredients before cooking.',
+        viewTarget: 'grocery',
+        priority: 'normal',
+        enabled: s.groceryEnabled !== false,
+        sound: true,
+        includeIcs: true
+      }
+    ];
+  }
+
+  getCustomAlarmRules() {
+    const key = this.getCustomAlarmsStorageKey();
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    const defaults = this.getDefaultCustomAlarmRules();
+    localStorage.setItem(key, JSON.stringify(defaults));
+    return defaults;
+  }
+
+  saveCustomAlarmRules(rules) {
+    localStorage.setItem(this.getCustomAlarmsStorageKey(), JSON.stringify(rules || []));
+    this.renderCustomAlarmsList();
+    this.refreshNotificationCenter();
+  }
+
+  buildCustomRuleAlerts(nowHHMM, dayIdx) {
+    const rules = this.getCustomAlarmRules();
+    const alerts = [];
+    for (const r of rules) {
+      if (!r.enabled) continue;
+      // Core water/grocery feeds already have dedicated live cards; add all custom/named habits & custom rules
+      if (r.id && r.id.startsWith('core_')) continue;
+      if (!this.doesRuleApplyToday(r, dayIdx)) continue;
+      const doneKey = `fyn_custom_ack_${r.id}_${this.selectedDate}`;
+      if (localStorage.getItem(doneKey) === '1') continue;
+      const isDue = r.frequency?.startsWith('interval_') || (r.time1 && r.time1 <= nowHHMM);
+      const timeDesc = this.formatAlarmScheduleLabel(r);
+      alerts.push({
+        id: `custom_rule_${r.id}`,
+        cat: r.category === 'custom' ? 'habit' : (r.category || 'habit'),
+        urgent: r.priority === 'urgent' || Boolean(isDue),
+        title: r.title,
+        desc: `${timeDesc}${r.message ? ' — ' + r.message : ''}`,
+        actionLabel: 'Mark Done',
+        actionJs: `app.ackCustomRuleAlert('${r.id}')`,
+        done: false
+      });
+    }
     return alerts;
+  }
+
+  ackCustomRuleAlert(ruleId) {
+    localStorage.setItem(`fyn_custom_ack_${ruleId}_${this.selectedDate}`, '1');
+    this.refreshNotificationCenter();
+    this.showToast('Reminder checked off for today!');
+  }
+
+  doesRuleApplyToday(rule, dayIdx) {
+    const freq = rule.frequency || 'daily';
+    if (freq === 'weekdays') return dayIdx >= 1 && dayIdx <= 5;
+    if (freq === 'weekends') return dayIdx === 0 || dayIdx === 6;
+    if (freq === 'custom_days' && Array.isArray(rule.days)) return rule.days.includes(dayIdx);
+    return true;
+  }
+
+  formatAlarmScheduleLabel(rule) {
+    const freqMap = {
+      daily: `Daily at ${rule.time1 || '09:00'}`,
+      twice: `Twice daily: ${rule.time1 || '08:30'} & ${rule.time2 || '21:30'}`,
+      interval_30: `Every 30m (${rule.time1 || '08:00'}–${rule.time2 || '22:00'})`,
+      interval_45: `Every 45m (${rule.time1 || '08:00'}–${rule.time2 || '22:00'})`,
+      interval_60: `Every 60m (${rule.time1 || '08:00'}–${rule.time2 || '22:00'})`,
+      interval_90: `Every 90m (${rule.time1 || '08:00'}–${rule.time2 || '22:00'})`,
+      interval_120: `Every 2h (${rule.time1 || '08:00'}–${rule.time2 || '22:00'})`,
+      interval_180: `Every 3h (${rule.time1 || '08:00'}–${rule.time2 || '22:00'})`,
+      weekdays: `Mon–Fri at ${rule.time1 || '09:00'}`,
+      weekends: `Sat–Sun at ${rule.time1 || '09:00'}`
+    };
+    if (rule.frequency === 'custom_days') {
+      const names = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun' };
+      const ds = (rule.days || [1, 2, 3, 4, 5]).map(d => names[d]).filter(Boolean).join(', ');
+      return `${ds || 'Custom'} at ${rule.time1 || '09:00'}`;
+    }
+    return freqMap[rule.frequency] || `Daily at ${rule.time1 || '09:00'}`;
+  }
+
+  loadAlarmsPage() {
+    const prefs = this.getGlobalAlarmPreferences();
+    if (document.getElementById('alarmGlobalWaterTarget')) document.getElementById('alarmGlobalWaterTarget').value = prefs.waterTargetMl;
+    if (document.getElementById('alarmQuietStart')) document.getElementById('alarmQuietStart').value = prefs.quietStart;
+    if (document.getElementById('alarmQuietEnd')) document.getElementById('alarmQuietEnd').value = prefs.quietEnd;
+    if (document.getElementById('alarmGlobalSound')) document.getElementById('alarmGlobalSound').checked = prefs.soundEnabled !== false;
+
+    const titleEl = document.getElementById('alarmsPagePermTitle');
+    const subEl = document.getElementById('alarmsPagePermSub');
+    if (titleEl && typeof Notification !== 'undefined') {
+      if (Notification.permission === 'granted') {
+        titleEl.textContent = '✅ System Notifications & Alarm Studio Active';
+        if (subEl) subEl.textContent = 'Custom rules fire live banners + OS notifications during active hours. Export .ics for closed-app iPhone lock-screen alarms.';
+      } else if (Notification.permission === 'denied') {
+        titleEl.textContent = '⚠️ Browser Notifications Blocked — In-App & Calendar Alarms Ready';
+      } else {
+        titleEl.textContent = '📱 Tap "Enable System Alerts" or Manage Custom Alarms Below';
+      }
+    }
+    this.onAlarmFrequencyChange();
+    this.renderCustomAlarmsList();
+    this.refreshIcons();
+  }
+
+  onAlarmFrequencyChange() {
+    const freq = document.getElementById('alarmFrequencyInput')?.value || 'daily';
+    const time1Label = document.getElementById('alarmTime1Label');
+    const time2Group = document.getElementById('alarmTime2Group');
+    const time2Label = document.getElementById('alarmTime2Label');
+    const daysGroup = document.getElementById('alarmDaysGroup');
+
+    if (freq === 'twice') {
+      if (time1Label) time1Label.textContent = 'Morning (AM) Time';
+      if (time2Label) time2Label.textContent = 'Evening (PM) Time';
+      if (time2Group) time2Group.style.display = 'block';
+    } else if (freq.startsWith('interval_')) {
+      if (time1Label) time1Label.textContent = 'Window Start Time';
+      if (time2Label) time2Label.textContent = 'Window End Time';
+      if (time2Group) time2Group.style.display = 'block';
+    } else {
+      if (time1Label) time1Label.textContent = 'Primary Alarm Time';
+      if (time2Group) time2Group.style.display = 'none';
+    }
+
+    if (daysGroup) {
+      daysGroup.style.display = (freq === 'custom_days' || freq === 'weekdays' || freq === 'weekends') ? 'block' : 'none';
+      if (freq === 'weekdays') {
+        document.querySelectorAll('#alarmDaysSelector .alarm-day-pill').forEach(b => {
+          const d = parseInt(b.getAttribute('data-day'), 10);
+          b.classList.toggle('active', d >= 1 && d <= 5);
+        });
+      } else if (freq === 'weekends') {
+        document.querySelectorAll('#alarmDaysSelector .alarm-day-pill').forEach(b => {
+          const d = parseInt(b.getAttribute('data-day'), 10);
+          b.classList.toggle('active', d === 0 || d === 6);
+        });
+      }
+    }
+  }
+
+  applyAlarmTemplate(cat) {
+    const presets = {
+      water: {
+        title: '💧 Drink 300ml Water',
+        category: 'water',
+        frequency: 'interval_60',
+        time1: '08:00',
+        time2: '22:00',
+        message: 'Hydration check — drink a glass of water and log it.',
+        view: 'dashboard'
+      },
+      habit: {
+        title: '✅ 15-Min Sunlight + Mobility Walk',
+        category: 'habit',
+        frequency: 'daily',
+        time1: '07:30',
+        time2: '',
+        message: 'Get morning sunlight & 1,500 light steps.',
+        view: 'protocol'
+      },
+      supplement: {
+        title: '💊 Take Whey + Creatine (5g)',
+        category: 'supplement',
+        frequency: 'daily',
+        time1: '17:30',
+        time2: '',
+        message: 'Post-workout protein & creatine protocol.',
+        view: 'protocol'
+      },
+      skincare: {
+        title: '✨ Night Cleanser + Retinol + Barrier Cream',
+        category: 'skincare',
+        frequency: 'daily',
+        time1: '22:15',
+        time2: '',
+        message: 'Evening skincare routine before bed.',
+        view: 'protocol'
+      },
+      grocery: {
+        title: '🛒 Check Fridge Paneer, Curd & Milk Stock',
+        category: 'grocery',
+        frequency: 'daily',
+        time1: '18:00',
+        time2: '',
+        message: 'Verify stock & expiring items in FYN Grocery.',
+        view: 'grocery'
+      }
+    };
+    const p = presets[cat] || presets.habit;
+    if (document.getElementById('alarmTitleInput')) document.getElementById('alarmTitleInput').value = p.title;
+    if (document.getElementById('alarmCategoryInput')) document.getElementById('alarmCategoryInput').value = p.category;
+    if (document.getElementById('alarmFrequencyInput')) document.getElementById('alarmFrequencyInput').value = p.frequency;
+    if (document.getElementById('alarmTime1Input')) document.getElementById('alarmTime1Input').value = p.time1;
+    if (document.getElementById('alarmTime2Input')) document.getElementById('alarmTime2Input').value = p.time2 || '21:30';
+    if (document.getElementById('alarmMessageInput')) document.getElementById('alarmMessageInput').value = p.message;
+    if (document.getElementById('alarmViewTargetInput')) document.getElementById('alarmViewTargetInput').value = p.view;
+    this.onAlarmFrequencyChange();
+  }
+
+  async saveCustomAlarm(e) {
+    if (e) e.preventDefault();
+    const title = document.getElementById('alarmTitleInput')?.value?.trim();
+    if (!title) {
+      this.showToast('Please enter a name for this alarm or habit.');
+      return;
+    }
+    const editId = document.getElementById('alarmEditId')?.value?.trim();
+    const category = document.getElementById('alarmCategoryInput')?.value || 'habit';
+    const frequency = document.getElementById('alarmFrequencyInput')?.value || 'daily';
+    const time1 = document.getElementById('alarmTime1Input')?.value || '09:00';
+    const time2 = document.getElementById('alarmTime2Input')?.value || '22:00';
+    const message = document.getElementById('alarmMessageInput')?.value?.trim() || '';
+    const viewTarget = document.getElementById('alarmViewTargetInput')?.value || 'alarms';
+    const priority = document.getElementById('alarmPriorityInput')?.value || 'normal';
+    const enabled = document.getElementById('alarmEnabledInput')?.checked ?? true;
+    const sound = document.getElementById('alarmSoundInput')?.checked ?? true;
+    const includeIcs = document.getElementById('alarmIcsInput')?.checked ?? true;
+    const syncHabit = document.getElementById('alarmSyncHabitInput')?.checked ?? false;
+
+    const days = [];
+    document.querySelectorAll('#alarmDaysSelector .alarm-day-pill.active').forEach(el => {
+      days.push(parseInt(el.getAttribute('data-day'), 10));
+    });
+
+    const rule = {
+      id: editId || `alarm_${Date.now()}`,
+      title,
+      category,
+      frequency,
+      time1,
+      time2,
+      days: days.length > 0 ? days : [0, 1, 2, 3, 4, 5, 6],
+      message,
+      viewTarget,
+      priority,
+      enabled,
+      sound,
+      includeIcs
+    };
+
+    const rules = this.getCustomAlarmRules();
+    const idx = rules.findIndex(r => r.id === rule.id);
+    if (idx >= 0) rules[idx] = rule;
+    else rules.push(rule);
+    this.saveCustomAlarmRules(rules);
+
+    if (syncHabit && this.currentUser) {
+      const protoCat = (category === 'supplement' || category === 'skincare') ? category : 'habit';
+      try {
+        await this.apiFetch('/api/protocol', {
+          method: 'POST',
+          body: {
+            log_date: this.selectedDate,
+            category: protoCat,
+            title,
+            details: message || `Scheduled (${this.formatAlarmScheduleLabel(rule)})`,
+            scheduled_time: time1
+          }
+        });
+        this.cachedProtocolItems = null;
+      } catch (_) {}
+    }
+
+    this.cancelEditCustomAlarm();
+    this.showToast(editId ? `Updated "${title}"!` : `Added "${title}"!`);
+  }
+
+  editCustomAlarm(id) {
+    const rule = this.getCustomAlarmRules().find(r => r.id === id);
+    if (!rule) return;
+    if (document.getElementById('alarmEditId')) document.getElementById('alarmEditId').value = rule.id;
+    if (document.getElementById('alarmTitleInput')) document.getElementById('alarmTitleInput').value = rule.title || '';
+    if (document.getElementById('alarmCategoryInput')) document.getElementById('alarmCategoryInput').value = rule.category || 'habit';
+    if (document.getElementById('alarmFrequencyInput')) document.getElementById('alarmFrequencyInput').value = rule.frequency || 'daily';
+    if (document.getElementById('alarmTime1Input')) document.getElementById('alarmTime1Input').value = rule.time1 || '09:00';
+    if (document.getElementById('alarmTime2Input')) document.getElementById('alarmTime2Input').value = rule.time2 || '21:30';
+    if (document.getElementById('alarmMessageInput')) document.getElementById('alarmMessageInput').value = rule.message || '';
+    if (document.getElementById('alarmViewTargetInput')) document.getElementById('alarmViewTargetInput').value = rule.viewTarget || 'alarms';
+    if (document.getElementById('alarmPriorityInput')) document.getElementById('alarmPriorityInput').value = rule.priority || 'normal';
+    if (document.getElementById('alarmEnabledInput')) document.getElementById('alarmEnabledInput').checked = rule.enabled !== false;
+    if (document.getElementById('alarmSoundInput')) document.getElementById('alarmSoundInput').checked = rule.sound !== false;
+    if (document.getElementById('alarmIcsInput')) document.getElementById('alarmIcsInput').checked = rule.includeIcs !== false;
+    if (document.getElementById('alarmSyncHabitInput')) document.getElementById('alarmSyncHabitInput').checked = false;
+
+    const activeDays = Array.isArray(rule.days) ? rule.days : [0, 1, 2, 3, 4, 5, 6];
+    document.querySelectorAll('#alarmDaysSelector .alarm-day-pill').forEach(b => {
+      const d = parseInt(b.getAttribute('data-day'), 10);
+      b.classList.toggle('active', activeDays.includes(d));
+    });
+
+    this.onAlarmFrequencyChange();
+    const heading = document.getElementById('alarmFormHeading');
+    if (heading) heading.textContent = 'Edit Notification / Alarm / Habit';
+    const cancelBtn = document.getElementById('alarmCancelEditBtn');
+    if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+    const submitBtn = document.getElementById('alarmSaveSubmitBtn');
+    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="check" style="width: 15px; height: 15px;"></i><span>Update Alarm / Habit</span>';
+    this.refreshIcons();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  cancelEditCustomAlarm() {
+    document.getElementById('customAlarmForm')?.reset();
+    if (document.getElementById('alarmEditId')) document.getElementById('alarmEditId').value = '';
+    if (document.getElementById('alarmTime1Input')) document.getElementById('alarmTime1Input').value = '09:00';
+    if (document.getElementById('alarmTime2Input')) document.getElementById('alarmTime2Input').value = '21:30';
+    if (document.getElementById('alarmEnabledInput')) document.getElementById('alarmEnabledInput').checked = true;
+    if (document.getElementById('alarmSoundInput')) document.getElementById('alarmSoundInput').checked = true;
+    if (document.getElementById('alarmIcsInput')) document.getElementById('alarmIcsInput').checked = true;
+    document.querySelectorAll('#alarmDaysSelector .alarm-day-pill').forEach(b => b.classList.add('active'));
+    const heading = document.getElementById('alarmFormHeading');
+    if (heading) heading.textContent = 'Create Notification / Alarm / Habit';
+    const cancelBtn = document.getElementById('alarmCancelEditBtn');
+    if (cancelBtn) cancelBtn.style.display = 'none';
+    const submitBtn = document.getElementById('alarmSaveSubmitBtn');
+    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" style="width: 15px; height: 15px;"></i><span>Save Notification / Alarm</span>';
+    this.onAlarmFrequencyChange();
+    this.refreshIcons();
+  }
+
+  toggleCustomAlarmEnabled(id) {
+    const rules = this.getCustomAlarmRules();
+    const target = rules.find(r => r.id === id);
+    if (!target) return;
+    target.enabled = !target.enabled;
+    this.saveCustomAlarmRules(rules);
+    this.showToast(`${target.enabled ? 'Enabled' : 'Paused'}: ${target.title}`);
+  }
+
+  deleteCustomAlarm(id) {
+    const rules = this.getCustomAlarmRules();
+    const next = rules.filter(r => r.id !== id);
+    this.saveCustomAlarmRules(next);
+    if (document.getElementById('alarmEditId')?.value === id) {
+      this.cancelEditCustomAlarm();
+    }
+    this.showToast('Alarm deleted.');
+  }
+
+  testSingleAlarm(id) {
+    const rule = this.getCustomAlarmRules().find(r => r.id === id);
+    if (!rule) return;
+    if (rule.sound !== false && this.getGlobalAlarmPreferences().soundEnabled !== false) {
+      this.playNotifChime();
+    }
+    this.fireSystemNotification(
+      rule.title,
+      rule.message || this.formatAlarmScheduleLabel(rule),
+      rule.viewTarget || 'alarms',
+      `fyn-test-${rule.id}-${Date.now()}`,
+      true
+    );
+  }
+
+  resetAlarmsToDefaults() {
+    const defaults = this.getDefaultCustomAlarmRules();
+    this.saveCustomAlarmRules(defaults);
+    this.showToast('Restored default Water, Habits, Supplements, Skincare & Grocery alarms!');
+  }
+
+  filterAlarmsPage(cat) {
+    this.activeAlarmsPageFilter = cat || 'all';
+    document.querySelectorAll('#alarmsPageFilterTabs .filter-chip').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-af') === this.activeAlarmsPageFilter);
+    });
+    this.renderCustomAlarmsList();
+  }
+
+  renderCustomAlarmsList() {
+    const container = document.getElementById('customAlarmsList');
+    const countEl = document.getElementById('alarmsListCount');
+    if (!container) return;
+    const allRules = this.getCustomAlarmRules();
+    if (countEl) countEl.textContent = String(allRules.length);
+    const filter = this.activeAlarmsPageFilter || 'all';
+    const filtered = allRules.filter(r => filter === 'all' || r.category === filter);
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state-box" style="padding: 1.5rem;">
+          <i data-lucide="bell-off" style="width: 26px; height: 26px;"></i>
+          <p>No alarms or habits in this filter yet. Create one using the form!</p>
+        </div>
+      `;
+      this.refreshIcons();
+      return;
+    }
+
+    container.innerHTML = filtered.map(r => {
+      const safeTitle = this.escapeHtmlSafe(r.title);
+      const safeMsg = this.escapeHtmlSafe(r.message);
+      const safeId = this.escapeHtmlSafe(r.id);
+      const sched = this.escapeHtmlSafe(this.formatAlarmScheduleLabel(r));
+      const cat = this.escapeHtmlSafe(r.category || 'habit');
+      const isEnabled = r.enabled !== false;
+      return `
+        <div class="alarm-rule-card cat-${cat} ${isEnabled ? '' : 'paused'}">
+          <div class="alarm-rule-top">
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 0.9rem; font-weight: 700; color: var(--text-primary);">${safeTitle}</div>
+              ${safeMsg ? `<div style="font-size: 0.76rem; color: var(--text-secondary); margin-top: 2px;">${safeMsg}</div>` : ''}
+            </div>
+            <label class="notif-toggle-label" style="flex: 0 0 auto; font-size: 0.72rem;" title="Enable or pause this alarm">
+              <input type="checkbox" ${isEnabled ? 'checked' : ''} onchange="app.toggleCustomAlarmEnabled('${safeId}')">
+              <span>${isEnabled ? 'ON' : 'OFF'}</span>
+            </label>
+          </div>
+          <div class="alarm-rule-meta">
+            <span class="alarm-meta-badge">${sched}</span>
+            <span class="alarm-meta-badge">${cat.toUpperCase()}</span>
+            ${r.priority === 'urgent' ? '<span class="alarm-meta-badge" style="color:#ef4444;border-color:rgba(239,68,68,0.4);">URGENT</span>' : ''}
+            ${r.sound !== false ? '<span class="alarm-meta-badge">🔔 Chime</span>' : ''}
+            ${r.includeIcs !== false ? '<span class="alarm-meta-badge">📅 .ics</span>' : ''}
+          </div>
+          <div class="alarm-rule-actions">
+            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+              <button type="button" class="grocery-mini-btn" onclick="app.testSingleAlarm('${safeId}')">Test</button>
+              <button type="button" class="grocery-mini-btn" onclick="app.editCustomAlarm('${safeId}')">Edit</button>
+              <button type="button" class="grocery-mini-btn" onclick="app.exportRoutineCalendarAlarms('${safeId}')">.ics</button>
+            </div>
+            <button type="button" class="grocery-mini-btn" onclick="app.deleteCustomAlarm('${safeId}')" style="color: #ef4444; border-color: rgba(239,68,68,0.35);">Delete</button>
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   renderNotificationFeed() {
@@ -8596,49 +9180,63 @@ class FYNApp {
     }
     const checkTick = () => {
       if (!this.currentUser) return;
-      const s = this.getNotificationSettings();
       const now = new Date();
       const hhmm = now.toTimeString().substring(0, 5);
+      if (this.isInQuietHours(hhmm)) return;
+      const dayIdx = now.getDay();
       const todayKey = this.getTodayDateString();
+      const globalPrefs = this.getGlobalAlarmPreferences();
 
-      const fireOnce = (slotId, title, body, view) => {
+      const fireOnce = (slotId, title, body, view, playSound = true) => {
         const lsKey = `fyn_notif_sent_${todayKey}_${slotId}`;
         if (localStorage.getItem(lsKey)) return;
         localStorage.setItem(lsKey, '1');
+        if (playSound && globalPrefs.soundEnabled !== false) {
+          this.playNotifChime();
+        }
         this.fireSystemNotification(title, body, view, lsKey, true);
       };
 
-      // Water interval notification between 08:00 and 22:00
-      if (s.waterEnabled && now.getHours() >= 8 && now.getHours() <= 22) {
-        const curWater = this.getWaterIntakeMl(todayKey);
-        const tgtWater = this.getWaterTargetMl();
-        if (curWater < tgtWater) {
-          const totalMins = now.getHours() * 60 + now.getMinutes();
-          const bucket = Math.floor(totalMins / Math.max(15, s.waterIntervalMin));
-          fireOnce(`water_${bucket}`, '💧 Time to Hydrate (FYN)', `Logged ${curWater}/${tgtWater} ml today. Drink a 250ml glass of water!`, 'dashboard');
+      const rules = this.getCustomAlarmRules();
+      for (const r of rules) {
+        if (!r.enabled) continue;
+        if (!this.doesRuleApplyToday(r, dayIdx)) continue;
+        const freq = r.frequency || 'daily';
+        const soundOk = r.sound !== false;
+        const view = r.viewTarget || 'dashboard';
+        if (freq.startsWith('interval_')) {
+          const stepMin = Math.max(15, parseInt(freq.replace('interval_', ''), 10) || 60);
+          const winStart = r.time1 || '08:00';
+          const winEnd = r.time2 || '22:00';
+          if (hhmm >= winStart && hhmm <= winEnd) {
+            if (r.category === 'water') {
+              const curWater = this.getWaterIntakeMl(todayKey);
+              const tgtWater = this.getWaterTargetMl();
+              if (curWater >= tgtWater) continue;
+              const totalMins = now.getHours() * 60 + now.getMinutes();
+              const bucket = Math.floor(totalMins / stepMin);
+              fireOnce(`rule_${r.id}_${bucket}`, r.title, `Logged ${curWater}/${tgtWater} ml today. ${r.message || ''}`.trim(), view, soundOk);
+            } else {
+              const totalMins = now.getHours() * 60 + now.getMinutes();
+              const bucket = Math.floor(totalMins / stepMin);
+              fireOnce(`rule_${r.id}_${bucket}`, r.title, r.message || this.formatAlarmScheduleLabel(r), view, soundOk);
+            }
+          }
+        } else if (freq === 'twice') {
+          const t1 = r.time1 || '08:30';
+          const t2 = r.time2 || '21:30';
+          if (hhmm >= t1 && hhmm < t2) {
+            fireOnce(`rule_${r.id}_am_${t1}`, `${r.title} (AM)`, r.message || `Scheduled for ${t1}`, view, soundOk);
+          }
+          if (hhmm >= t2) {
+            fireOnce(`rule_${r.id}_pm_${t2}`, `${r.title} (PM)`, r.message || `Scheduled for ${t2}`, view, soundOk);
+          }
+        } else {
+          const t1 = r.time1 || '09:00';
+          if (hhmm >= t1) {
+            fireOnce(`rule_${r.id}_${t1}`, r.title, r.message || `Scheduled for ${t1}`, view, soundOk);
+          }
         }
-      }
-      if (s.habitsEnabled && hhmm >= s.habitsTime) {
-        fireOnce(`habits_${s.habitsTime}`, '✅ Daily Habits Check-In', 'Stay consistent — check off your daily FYN protocol habits.', 'protocol');
-      }
-      if (s.suppEnabled) {
-        if (hhmm >= s.suppAmTime && hhmm < s.suppPmTime) {
-          fireOnce(`supp_AM_${s.suppAmTime}`, '💊 AM Supplement Intake', 'Time for your scheduled AM supplement stack in FYN.', 'protocol');
-        }
-        if (hhmm >= s.suppPmTime) {
-          fireOnce(`supp_PM_${s.suppPmTime}`, '💊 PM Supplement Intake', 'Time for your scheduled PM supplement stack in FYN.', 'protocol');
-        }
-      }
-      if (s.skinEnabled) {
-        if (hhmm >= s.skinAmTime && hhmm < s.skinPmTime) {
-          fireOnce(`skin_AM_${s.skinAmTime}`, '✨ AM Skincare Routine', 'Don\'t skip your AM skincare routine.', 'protocol');
-        }
-        if (hhmm >= s.skinPmTime) {
-          fireOnce(`skin_PM_${s.skinPmTime}`, '✨ PM Skincare Routine', 'Don\'t skip your PM skincare routine.', 'protocol');
-        }
-      }
-      if (s.groceryEnabled && hhmm >= s.groceryTime) {
-        fireOnce(`grocery_${s.groceryTime}`, '🛒 Grocery Expiry & Stock Check', 'Check expiring items or low stock in your FYN Grocery panel.', 'grocery');
       }
     };
 
@@ -8653,17 +9251,17 @@ class FYNApp {
     this.notifTimer = setInterval(checkTick, 30000);
   }
 
-  exportRoutineCalendarAlarms() {
-    const s = this.getNotificationSettings();
+  exportRoutineCalendarAlarms(singleRuleId = null) {
     const todayCompact = this.getTodayDateString().replace(/-/g, '');
-    const buildEvent = (uid, summary, desc, timeStr) => {
+    const icsDayCodes = { 0: 'SU', 1: 'MO', 2: 'TU', 3: 'WE', 4: 'TH', 5: 'FR', 6: 'SA' };
+    const buildEvent = (uid, summary, desc, timeStr, rrule = 'FREQ=DAILY') => {
       const hhmm = (timeStr || '09:00').replace(':', '') + '00';
       return [
         'BEGIN:VEVENT',
         `UID:${uid}@fynindia.shop`,
         `DTSTAMP:${todayCompact}T060000Z`,
         `DTSTART;TZID=Asia/Kolkata:${todayCompact}T${hhmm}`,
-        'RRULE:FREQ=DAILY',
+        `RRULE:${rrule}`,
         `SUMMARY:${summary}`,
         `DESCRIPTION:${desc}`,
         'BEGIN:VALARM',
@@ -8675,22 +9273,44 @@ class FYNApp {
       ].join('\r\n');
     };
 
+    const rules = this.getCustomAlarmRules().filter(r => (singleRuleId ? r.id === singleRuleId : (r.enabled !== false && r.includeIcs !== false)));
     const events = [];
-    if (s.waterEnabled) {
-      events.push(buildEvent('fyn-water-10', '💧 FYN Water Check (Morning 1L)', 'Drink 250-500ml water and log in FYN', '10:00'));
-      events.push(buildEvent('fyn-water-14', '💧 FYN Water Check (Afternoon 2L)', 'Keep hydration on track in FYN', '14:00'));
-      events.push(buildEvent('fyn-water-19', '💧 FYN Water Check (Evening Target)', 'Finish your 3.5L hydration goal in FYN', '19:00'));
+    for (const r of rules) {
+      const cleanTitle = (r.title || 'FYN Reminder').replace(/\r?\n/g, ' ');
+      const cleanDesc = (r.message || this.formatAlarmScheduleLabel(r)).replace(/\r?\n/g, ' ');
+      const freq = r.frequency || 'daily';
+      let rrule = 'FREQ=DAILY';
+      if (freq === 'weekdays') rrule = 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR';
+      else if (freq === 'weekends') rrule = 'FREQ=WEEKLY;BYDAY=SA,SU';
+      else if (freq === 'custom_days' && Array.isArray(r.days) && r.days.length > 0) {
+        const byDay = r.days.map(d => icsDayCodes[d]).filter(Boolean).join(',');
+        if (byDay) rrule = `FREQ=WEEKLY;BYDAY=${byDay}`;
+      }
+
+      if (freq === 'twice') {
+        events.push(buildEvent(`fyn-${r.id}-am`, `${cleanTitle} (AM)`, cleanDesc, r.time1 || '08:30', rrule));
+        events.push(buildEvent(`fyn-${r.id}-pm`, `${cleanTitle} (PM)`, cleanDesc, r.time2 || '21:30', rrule));
+      } else if (freq.startsWith('interval_')) {
+        const stepMin = Math.max(30, parseInt(freq.replace('interval_', ''), 10) || 60);
+        const [sh, sm] = (r.time1 || '08:00').split(':').map(Number);
+        const [eh, em] = (r.time2 || '22:00').split(':').map(Number);
+        const startMins = (sh || 8) * 60 + (sm || 0);
+        const endMins = Math.max(startMins, (eh || 22) * 60 + (em || 0));
+        let idx = 0;
+        for (let m = startMins; m <= endMins && idx < 12; m += stepMin, idx++) {
+          const hh = String(Math.floor(m / 60)).padStart(2, '0');
+          const mm = String(m % 60).padStart(2, '0');
+          events.push(buildEvent(`fyn-${r.id}-i${idx}`, cleanTitle, cleanDesc, `${hh}:${mm}`, rrule));
+        }
+      } else {
+        events.push(buildEvent(`fyn-${r.id}`, cleanTitle, cleanDesc, r.time1 || '09:00', rrule));
+      }
     }
-    if (s.habitsEnabled) events.push(buildEvent('fyn-habits', '✅ FYN Daily Habits Check-In', 'Review & complete your daily protocol habits', s.habitsTime));
-    if (s.suppEnabled) {
-      events.push(buildEvent('fyn-supp-am', '💊 FYN AM Supplement Intake', 'Take morning supplements & log in FYN', s.suppAmTime));
-      events.push(buildEvent('fyn-supp-pm', '💊 FYN PM Supplement Intake', 'Take night supplements (Isabgol/Chia/Ashwagandha)', s.suppPmTime));
+
+    if (events.length === 0) {
+      this.showToast('No enabled alarms selected for .ics export!');
+      return;
     }
-    if (s.skinEnabled) {
-      events.push(buildEvent('fyn-skin-am', '✨ FYN AM Skincare Routine', 'Cleanser, Antioxidant Serum, Moisturizer, SPF', s.skinAmTime));
-      events.push(buildEvent('fyn-skin-pm', '✨ FYN PM Skincare Routine', 'Cleanser, Treatment, Barrier Moisturizer', s.skinPmTime));
-    }
-    if (s.groceryEnabled) events.push(buildEvent('fyn-grocery', '🛒 FYN Grocery Expiry & Stock Check', 'Check expiring ingredients & low stock before cooking', s.groceryTime));
 
     const icsContent = [
       'BEGIN:VCALENDAR',
@@ -8705,12 +9325,12 @@ class FYNApp {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'FYN_iPhone_Routine_Alarms.ics';
+    a.download = singleRuleId ? 'FYN_Alarm.ics' : 'FYN_iPhone_Routine_Alarms.ics';
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    this.showToast('Downloaded FYN_iPhone_Routine_Alarms.ics — open it on iPhone to add daily lock-screen alerts!');
+    this.showToast(`Exported ${events.length} alarm${events.length === 1 ? '' : 's'} (.ics) — open on iPhone to add to Calendar!`);
   }
 
   showToast(message) {

@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.1.6-notif-desktop-banner-fix">
+  <link rel="stylesheet" href="css/styles.css?v=5.2.1-alarms-studio">
 </head>
 <body>
 
@@ -146,6 +146,10 @@
         <button class="nav-btn" data-view="targets" onclick="app.navigate('targets')">
           <i data-lucide="sliders"></i>
           <span>Targets</span>
+        </button>
+        <button class="nav-btn" data-view="alarms" onclick="app.navigate('alarms')">
+          <i data-lucide="bell-ring"></i>
+          <span>Alarms &amp; Alerts</span>
         </button>
         <!-- Admin-Only Dedicated Navigation Tab -->
         <button class="nav-btn nav-btn-admin" id="navAdminBtn" data-view="admin-clients" onclick="app.openAdminClientsModal()" style="display: none; color: #ffffff; font-weight: 600;">
@@ -2589,6 +2593,231 @@
           </div>
         </section>
 
+        <!-- VIEW 13: DEDICATED NOTIFICATIONS, ALARMS & NAMED HABITS STUDIO -->
+        <section id="view-alarms" class="app-view">
+          <div class="view-header">
+            <div>
+              <h2>Notifications, Alarms &amp; Habit Reminders</h2>
+              <p>Create, rename, schedule, and manage custom alarms, recurring frequencies, quiet hours, and daily habits</p>
+            </div>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" class="btn-secondary" onclick="app.requestNotificationPermission()" style="font-size: 0.8rem;">
+                <i data-lucide="bell" style="width: 14px; height: 14px;"></i>
+                <span>Enable System Alerts</span>
+              </button>
+              <button type="button" class="btn-secondary" onclick="app.sendDelayedTestNotification(5)" style="font-size: 0.8rem;">
+                <i data-lucide="timer" style="width: 14px; height: 14px;"></i>
+                <span>Test in 5s</span>
+              </button>
+              <button type="button" class="btn-primary" onclick="app.exportRoutineCalendarAlarms()" style="width: auto; font-size: 0.8rem; padding: 0.55rem 0.9rem;">
+                <i data-lucide="calendar-plus" style="width: 14px; height: 14px;"></i>
+                <span>Export All Alarms (.ics)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Top Status & Global Alert Preferences -->
+          <div class="alarms-studio-status-card" id="alarmsPageStatusCard">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+              <div>
+                <div style="font-size: 0.88rem; font-weight: 700;" id="alarmsPagePermTitle">🔔 Notification &amp; Alarm Engine Ready</div>
+                <div style="font-size: 0.76rem; color: var(--text-secondary); margin-top: 2px;" id="alarmsPagePermSub">
+                  Configure daily water target, quiet hours, custom sound chimes, and unlimited named habit/supplement/skincare alarms.
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary" onclick="app.sendTestNotification()" style="font-size: 0.78rem; padding: 0.42rem 0.75rem;">Test Alert Now</button>
+                <button type="button" class="btn-secondary" onclick="app.resetAlarmsToDefaults()" style="font-size: 0.78rem; padding: 0.42rem 0.75rem;">Reset Defaults</button>
+              </div>
+            </div>
+
+            <div class="alarms-global-bar">
+              <div class="form-group" style="margin: 0;">
+                <label class="form-label" style="font-size: 0.72rem;">Daily Water Goal (ml)</label>
+                <input type="number" id="alarmGlobalWaterTarget" min="500" max="10000" step="100" value="3500">
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label class="form-label" style="font-size: 0.72rem;">Quiet Hours Start (Sleep)</label>
+                <input type="time" id="alarmQuietStart" value="22:30">
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label class="form-label" style="font-size: 0.72rem;">Quiet Hours End (Wake)</label>
+                <input type="time" id="alarmQuietEnd" value="07:00">
+              </div>
+              <div class="form-group" style="margin: 0; display: flex; flex-direction: column; justify-content: flex-end;">
+                <label class="notif-toggle-label" style="margin-bottom: 0.35rem;">
+                  <input type="checkbox" id="alarmGlobalSound" checked>
+                  <span>Play Alert Sound Chime</span>
+                </label>
+                <button type="button" class="btn-primary" onclick="app.saveGlobalAlarmPreferences()" style="padding: 0.5rem 0.85rem; font-size: 0.78rem;">Save Global Settings</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="feature-page-grid">
+            <!-- Left Column: Add / Edit Notification, Alarm or Named Habit -->
+            <div class="panel-box">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <i data-lucide="plus-circle" style="width: 18px; height: 18px;"></i>
+                  <span id="alarmFormHeading">Create Notification / Alarm / Habit</span>
+                </div>
+                <button type="button" class="btn-secondary" id="alarmCancelEditBtn" onclick="app.cancelEditCustomAlarm()" style="display: none; font-size: 0.75rem; padding: 0.3rem 0.65rem;">
+                  Cancel Edit
+                </button>
+              </div>
+
+              <!-- 1-Click Quick Templates -->
+              <div style="margin-bottom: 1rem;">
+                <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.4rem;">Quick Templates</div>
+                <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                  <button type="button" class="filter-chip" onclick="app.applyAlarmTemplate('water')">💧 Water Check</button>
+                  <button type="button" class="filter-chip" onclick="app.applyAlarmTemplate('habit')">✅ Named Habit</button>
+                  <button type="button" class="filter-chip" onclick="app.applyAlarmTemplate('supplement')">💊 Supplement Dose</button>
+                  <button type="button" class="filter-chip" onclick="app.applyAlarmTemplate('skincare')">✨ Skincare Step</button>
+                  <button type="button" class="filter-chip" onclick="app.applyAlarmTemplate('grocery')">🛒 Grocery Check</button>
+                </div>
+              </div>
+
+              <form id="customAlarmForm" onsubmit="app.saveCustomAlarm(event)" style="display: flex; flex-direction: column; gap: 0.9rem;">
+                <input type="hidden" id="alarmEditId" value="">
+
+                <div class="form-group" style="margin: 0;">
+                  <label class="form-label">Alarm / Notification / Habit Name *</label>
+                  <input type="text" id="alarmTitleInput" placeholder="e.g., Drink 500ml Electrolytes, Take Creatine, Night Retinol" required>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Category</label>
+                    <select id="alarmCategoryInput">
+                      <option value="habit">✅ Habit</option>
+                      <option value="water">💧 Water</option>
+                      <option value="supplement">💊 Supplement</option>
+                      <option value="skincare">✨ Skincare</option>
+                      <option value="grocery">🛒 Grocery</option>
+                      <option value="custom">🔔 Custom Alarm</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Frequency / Repeat</label>
+                    <select id="alarmFrequencyInput" onchange="app.onAlarmFrequencyChange()">
+                      <option value="daily">Once Daily (at Primary Time)</option>
+                      <option value="twice">Twice Daily (AM + PM Times)</option>
+                      <option value="interval_30">Every 30 Minutes</option>
+                      <option value="interval_45">Every 45 Minutes</option>
+                      <option value="interval_60">Every 60 Minutes</option>
+                      <option value="interval_90">Every 90 Minutes</option>
+                      <option value="interval_120">Every 2 Hours</option>
+                      <option value="interval_180">Every 3 Hours</option>
+                      <option value="weekdays">Weekdays Only (Mon–Fri)</option>
+                      <option value="weekends">Weekends Only (Sat–Sun)</option>
+                      <option value="custom_days">Custom Days of Week</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group" style="margin: 0;">
+                    <label class="form-label" id="alarmTime1Label">Primary Alarm Time</label>
+                    <input type="time" id="alarmTime1Input" value="09:00" required>
+                  </div>
+                  <div class="form-group" id="alarmTime2Group" style="margin: 0; display: none;">
+                    <label class="form-label" id="alarmTime2Label">Second Time / Window End</label>
+                    <input type="time" id="alarmTime2Input" value="21:30">
+                  </div>
+                </div>
+
+                <!-- Day-of-Week Selector (shown for Custom Days / Weekdays / Weekends) -->
+                <div id="alarmDaysGroup" style="display: none;">
+                  <label class="form-label">Active Days</label>
+                  <div class="alarm-days-row" id="alarmDaysSelector">
+                    <button type="button" class="alarm-day-pill active" data-day="1" onclick="this.classList.toggle('active')">Mon</button>
+                    <button type="button" class="alarm-day-pill active" data-day="2" onclick="this.classList.toggle('active')">Tue</button>
+                    <button type="button" class="alarm-day-pill active" data-day="3" onclick="this.classList.toggle('active')">Wed</button>
+                    <button type="button" class="alarm-day-pill active" data-day="4" onclick="this.classList.toggle('active')">Thu</button>
+                    <button type="button" class="alarm-day-pill active" data-day="5" onclick="this.classList.toggle('active')">Fri</button>
+                    <button type="button" class="alarm-day-pill active" data-day="6" onclick="this.classList.toggle('active')">Sat</button>
+                    <button type="button" class="alarm-day-pill active" data-day="0" onclick="this.classList.toggle('active')">Sun</button>
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin: 0;">
+                  <label class="form-label">Alert Message / Instructions</label>
+                  <textarea id="alarmMessageInput" rows="2" placeholder="Text displayed inside notification banner & calendar alarm notes..."></textarea>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Tap Action (Where Alert Opens)</label>
+                    <select id="alarmViewTargetInput">
+                      <option value="alarms">Alarms &amp; Alerts Page</option>
+                      <option value="dashboard">Dashboard</option>
+                      <option value="protocol">Workouts &amp; Habits</option>
+                      <option value="grocery">Grocery Stock</option>
+                      <option value="food">Food &amp; Meals</option>
+                      <option value="medical">Medical &amp; Rx</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Priority Level</label>
+                    <select id="alarmPriorityInput">
+                      <option value="normal">Normal Reminder</option>
+                      <option value="urgent">High Priority / Urgent</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 0.45rem; padding: 0.65rem 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
+                  <label class="notif-toggle-label">
+                    <input type="checkbox" id="alarmEnabledInput" checked>
+                    <span><strong>Enabled</strong> (Fire active notifications &amp; show in Alert Panel)</span>
+                  </label>
+                  <label class="notif-toggle-label">
+                    <input type="checkbox" id="alarmSoundInput" checked>
+                    <span>Play alert chime sound when triggered</span>
+                  </label>
+                  <label class="notif-toggle-label">
+                    <input type="checkbox" id="alarmIcsInput" checked>
+                    <span>Include in iPhone Calendar Alarms (.ics) export</span>
+                  </label>
+                  <label class="notif-toggle-label">
+                    <input type="checkbox" id="alarmSyncHabitInput">
+                    <span>Also add/sync to Today's Daily Protocol Habits</span>
+                  </label>
+                </div>
+
+                <button type="submit" class="btn-primary" id="alarmSaveSubmitBtn" style="padding: 0.78rem;">
+                  <i data-lucide="save" style="width: 15px; height: 15px;"></i>
+                  <span>Save Notification / Alarm</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- Right Column: Active Alarms, Habits & Notification Rules Manager -->
+            <div class="panel-box">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <i data-lucide="list-checks" style="width: 18px; height: 18px;"></i>
+                  <span>All Configured Alarms &amp; Habits (<span id="alarmsListCount">0</span>)</span>
+                </div>
+              </div>
+
+              <div class="notif-filter-tabs" id="alarmsPageFilterTabs">
+                <button type="button" class="filter-chip active" data-af="all" onclick="app.filterAlarmsPage('all')">All</button>
+                <button type="button" class="filter-chip" data-af="water" onclick="app.filterAlarmsPage('water')">💧 Water</button>
+                <button type="button" class="filter-chip" data-af="habit" onclick="app.filterAlarmsPage('habit')">✅ Habits</button>
+                <button type="button" class="filter-chip" data-af="supplement" onclick="app.filterAlarmsPage('supplement')">💊 Supps</button>
+                <button type="button" class="filter-chip" data-af="skincare" onclick="app.filterAlarmsPage('skincare')">✨ Skincare</button>
+                <button type="button" class="filter-chip" data-af="grocery" onclick="app.filterAlarmsPage('grocery')">🛒 Grocery</button>
+                <button type="button" class="filter-chip" data-af="custom" onclick="app.filterAlarmsPage('custom')">🔔 Custom</button>
+              </div>
+
+              <div id="customAlarmsList" style="display: flex; flex-direction: column; gap: 0.7rem;"></div>
+            </div>
+          </div>
+        </section>
+
       </div> <!-- end authenticated content -->
 
       <!-- FYN Brand Kit Footer -->
@@ -3733,6 +3962,9 @@
             <button type="button" class="btn-secondary" onclick="app.exportRoutineCalendarAlarms()" style="font-size: 0.74rem; padding: 0.38rem 0.65rem;" title="Download .ics file with recurring alarms for iPhone Calendar">
               📅 iPhone Alarms (.ics)
             </button>
+            <button type="button" class="btn-secondary" onclick="app.closeNotificationPanel(); app.navigate('alarms');" style="font-size: 0.74rem; padding: 0.38rem 0.65rem; border-color: var(--gold-dark); color: var(--gold-dark);">
+              ⚙️ Edit Alarms &amp; Habits
+            </button>
           </div>
         </div>
 
@@ -3859,7 +4091,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.1.6-notif-desktop-banner-fix"></script>
-  <script src="js/app.js?v=5.1.6-notif-desktop-banner-fix"></script>
+  <script src="js/supabase-client.js?v=5.2.1-alarms-studio"></script>
+  <script src="js/app.js?v=5.2.1-alarms-studio"></script>
 </body>
 </html>
