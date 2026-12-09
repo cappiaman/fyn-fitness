@@ -1154,6 +1154,40 @@ window.FYN_SUPABASE = {
     const targetUid = (activeUserId === 3 || activeUserId === 5) ? 5 : activeUserId;
     const userScope = [targetUid];
 
+    // 9b. Cloud-Sync Alarms, Preferences, Water Logs & Alert Acks (/api/alarms-sync)
+    if (path === '/api/alarms-sync') {
+      if (method === 'GET') {
+        const { data: sRows, error: sErr } = await sb
+          .from('user_settings')
+          .select('custom_alarms_json, alarm_prefs_json, water_logs_json, alert_acks_json, water_target_ml')
+          .eq('user_id', targetUid)
+          .limit(1);
+        if (sErr) throw sErr;
+        const row = (sRows && sRows[0]) || {};
+        return {
+          custom_alarms_json: Array.isArray(row.custom_alarms_json) ? row.custom_alarms_json : [],
+          alarm_prefs_json: row.alarm_prefs_json && typeof row.alarm_prefs_json === 'object' ? row.alarm_prefs_json : {},
+          water_logs_json: row.water_logs_json && typeof row.water_logs_json === 'object' ? row.water_logs_json : {},
+          alert_acks_json: row.alert_acks_json && typeof row.alert_acks_json === 'object' ? row.alert_acks_json : {},
+          water_target_ml: row.water_target_ml || 3500
+        };
+      }
+      if (method === 'POST') {
+        const syncPayload = {
+          user_id: targetUid,
+          custom_alarms_json: Array.isArray(body.custom_alarms_json) ? body.custom_alarms_json : [],
+          alarm_prefs_json: body.alarm_prefs_json && typeof body.alarm_prefs_json === 'object' ? body.alarm_prefs_json : {},
+          water_logs_json: body.water_logs_json && typeof body.water_logs_json === 'object' ? body.water_logs_json : {},
+          alert_acks_json: body.alert_acks_json && typeof body.alert_acks_json === 'object' ? body.alert_acks_json : {},
+          water_target_ml: parseInt(body.water_target_ml || 3500, 10) || 3500,
+          updated_at: new Date().toISOString()
+        };
+        const { error: upErr } = await sb.from('user_settings').upsert(syncPayload, { onConflict: 'user_id' });
+        if (upErr) throw upErr;
+        return { success: true, message: 'Alarms & hydration synced to Supabase cloud!' };
+      }
+    }
+
     // 10. FYN MASTER DASHBOARD ENGINE (/api/dashboard)
     if (path === '/api/dashboard') {
       const qDate = params.date || new Date().toISOString().split('T')[0];
@@ -1333,6 +1367,13 @@ window.FYN_SUPABASE = {
     if (path === '/api/food') {
       const qDate = params.date || new Date().toISOString().split('T')[0];
       if (method === 'GET') {
+        if (params.days) {
+          const daysNum = Math.max(1, Math.min(90, parseInt(params.days, 10) || 21));
+          const cutoff = new Date(Date.now() - daysNum * 86400000).toISOString().split('T')[0];
+          const { data, error } = await sb.from('food_logs').select('*').in('user_id', userScope).gte('logged_date', cutoff).order('logged_date', { ascending: false });
+          if (error) throw error;
+          return { items: data || [] };
+        }
         const { data, error } = await sb.from('food_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: true });
         if (error) throw error;
         return { items: data || [] };

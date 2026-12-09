@@ -270,6 +270,7 @@ class FYNApp {
     // Fill profile modal & targets form
     this.populateProfileForm(user);
     this.populateTargetsForm(user);
+    this.hydrateAlarmsAndWaterFromCloud();
   }
 
   populateProfileForm(user) {
@@ -432,9 +433,11 @@ class FYNApp {
       dateLabel.textContent = this.formatDisplayDate(this.selectedDate);
     }
 
+    let dashData = null;
     try {
       const data = await this.apiFetch(`/api/dashboard?date=${this.selectedDate}`);
       if (!data) return;
+      dashData = data;
 
       const user = data.user || {};
       const targets = data.targets || {};
@@ -606,7 +609,179 @@ class FYNApp {
     this.applyManualDashboardAndFailsafe();
     this.updateWaterUI();
     this.refreshNotificationCenter();
+    this.loadDigitalTwinAndTdee(dashData);
     this.refreshIcons();
+  }
+
+  async loadDigitalTwinAndTdee(dashData = null) {
+    if (!this.currentUser) return;
+    const scoreEl = document.getElementById('dtReadinessScore');
+    const badgeEl = document.getElementById('dtReadinessBadge');
+    const headEl = document.getElementById('dtHeadline');
+    const rxEl = document.getElementById('dtPrescriptionText');
+    const fTdeeEl = document.getElementById('dtFormulaTdee');
+    const aTdeeEl = document.getElementById('dtAdaptiveTdee');
+    const velEl = document.getElementById('dtWeightVelocity');
+    const recEl = document.getElementById('dtRecTarget');
+    const hintEl = document.getElementById('dtCalibrationHint');
+    if (!scoreEl) return;
+
+    try {
+      const [wRes, fRes, sRes, mRes] = await Promise.all([
+        this.apiFetch('/api/weight').catch(() => ({ items: [] })),
+        this.apiFetch('/api/food?days=21').catch(() => ({ items: [] })),
+        this.apiFetch('/api/sleep').catch(() => ({ items: [] })),
+        this.apiFetch('/api/medical').catch(() => ({ items: [] }))
+      ]);
+
+      const weights = (wRes?.items || []).slice().sort((a, b) => String(a.logged_date).localeCompare(String(b.logged_date)));
+      const foods = fRes?.items || [];
+      const sleeps = sRes?.items || [];
+      const meds = mRes?.items || [];
+
+      const latestW = weights.length > 0 ? Number(weights[weights.length - 1].weight_kg) : Number(this.currentUser.weight_kg || 80);
+      const heightCm = Number(this.currentUser.height_cm || 178);
+      const targetWeight = Number(this.currentUser.weight_target_kg || latestW);
+
+      // 1. Readiness Engine (Sleep + Illness + Hydration + Fuel)
+      let readiness = 78;
+      const reasons = [];
+      const lastSleep = sleeps[0] || dashData?.sleep;
+      const sleepHrs = Number(lastSleep?.total_hours || 0);
+      if (sleepHrs > 0) {
+        if (sleepHrs >= 7.2) {
+          readiness += 12;
+          reasons.push(`${this.formatSleepDuration(sleepHrs)} sleep supports peak output`);
+        } else if (sleepHrs < 6.0) {
+          readiness -= 18;
+          reasons.push(`short sleep (${this.formatSleepDuration(sleepHrs)})`);
+        } else {
+          readiness += 4;
+          reasons.push(`${this.formatSleepDuration(sleepHrs)} sleep`);
+        }
+      }
+
+      const activeIllness = meds.filter(m => m.log_type === 'illness' && m.status === 'active');
+      if (activeIllness.length > 0) {
+        readiness -= 28;
+        reasons.push(`active illness (${activeIllness[0].title}) — auto-deload training & boost hydration`);
+      }
+
+      const waterCur = this.getWaterIntakeMl(this.selectedDate);
+      const waterTgt = this.getWaterTargetMl();
+      const hrNow = new Date().getHours();
+      if (hrNow >= 14 && waterCur < waterTgt * 0.4) {
+        readiness -= 6;
+        reasons.push(`hydration behind pace (${waterCur}/${waterTgt} ml)`);
+      }
+
+      readiness = Math.max(25, Math.min(99, Math.round(readiness)));
+      scoreEl.textContent = `${readiness}%`;
+
+      if (readiness >= 80) {
+        if (badgeEl) { badgeEl.textContent = 'Green Light • Peak Strain Ready'; badgeEl.style.color = '#10b981'; }
+        if (headEl) headEl.textContent = `Ready for Heavy Progression (${latestW} kg)`;
+      } else if (readiness >= 60) {
+        if (badgeEl) { badgeEl.textContent = 'Moderate Readiness • Controlled Tempo'; badgeEl.style.color = '#f59e0b'; }
+        if (headEl) headEl.textContent = 'Execute Planned Session with Strict Form';
+      } else {
+        if (badgeEl) { badgeEl.textContent = 'Recovery Guard • Deload Recommended'; badgeEl.style.color = '#ef4444'; }
+        if (headEl) headEl.textContent = 'Prioritize Recovery, Electrolytes & Zone 2 Walk';
+      }
+
+      const curProtein = Number(dashData?.food?.protein || 0);
+      const tgtProtein = Number(dashData?.targets?.protein || this.currentUser.protein_target || 150);
+      const protRem = Math.max(0, Math.round(tgtProtein - curProtein));
+      if (rxEl) {
+        const baseMsg = reasons.length > 0 ? reasons.join(' • ') : 'Baseline telemetry active';
+        rxEl.textContent = `${baseMsg}. Protein remaining today: ${protRem}g. Water: ${waterCur}/${waterTgt} ml.`;
+      }
+
+      // 2. Adaptive TDEE Engine (Mifflin-St Jeor Baseline + Observed 21-Day Energy Balance)
+      const bmr = (10 * latestW) + (6.25 * heightCm) - (5 * 26) + 5;
+      const formulaTdee = Math.round(bmr * 1.48);
+
+      // Group foods by day
+      const dailyCalories = {};
+      for (const f of foods) {
+        const d = f.logged_date;
+        if (!d) continue;
+        dailyCalories[d] = (dailyCalories[d] || 0) + (Number(f.calories) || 0);
+      }
+      const foodDays = Object.values(dailyCalories).filter(c => c > 400);
+      const avgIntake = foodDays.length > 0 ? Math.round(foodDays.reduce((a, b) => a + b, 0) / foodDays.length) : 0;
+
+      let adaptiveTdee = formulaTdee;
+      let velStr = 'Need 2+ weigh-ins';
+      let calibrated = false;
+
+      if (weights.length >= 2) {
+        const first = weights[0];
+        const last = weights[weights.length - 1];
+        const daysSpan = Math.max(1, Math.round((new Date(last.logged_date) - new Date(first.logged_date)) / 86400000));
+        const deltaKg = Number(last.weight_kg) - Number(first.weight_kg);
+        const weeklyDelta = +(deltaKg / (daysSpan / 7)).toFixed(2);
+        velStr = `${weeklyDelta > 0 ? '+' : ''}${weeklyDelta} kg/wk`;
+
+        if (foodDays.length >= 3 && daysSpan >= 3) {
+          const observedTdee = Math.round(avgIntake - ((weeklyDelta * 7700) / 7));
+          // Sanity clamp within +/-35% of formula TDEE
+          adaptiveTdee = Math.max(Math.round(formulaTdee * 0.7), Math.min(Math.round(formulaTdee * 1.35), observedTdee));
+          calibrated = true;
+        }
+      }
+
+      // Recommend cut (-450 kcal) if weight > target + 1, surplus (+250) if below, else maintenance
+      let goalOffset = 0;
+      if (latestW > targetWeight + 1) goalOffset = -450;
+      else if (latestW < targetWeight - 1) goalOffset = 250;
+      const recCalories = Math.max(1400, Math.round((adaptiveTdee + goalOffset) / 10) * 10);
+      const recProtein = Math.max(110, Math.min(220, Math.round(targetWeight * 1.8)));
+      const recFat = Math.max(45, Math.round((recCalories * 0.25) / 9));
+      const recCarbs = Math.max(60, Math.round((recCalories - recProtein * 4 - recFat * 9) / 4));
+
+      this.recommendedAdaptiveTargets = {
+        calorie_target: recCalories,
+        protein_target: recProtein,
+        carbs_target: recCarbs,
+        fat_target: recFat
+      };
+
+      if (fTdeeEl) fTdeeEl.textContent = `${formulaTdee.toLocaleString()} kcal`;
+      if (aTdeeEl) aTdeeEl.textContent = calibrated ? `${adaptiveTdee.toLocaleString()} kcal` : `${formulaTdee.toLocaleString()} kcal*`;
+      if (velEl) velEl.textContent = velStr;
+      if (recEl) recEl.textContent = `${recCalories.toLocaleString()} kcal (${recProtein}g P)`;
+      if (hintEl) {
+        hintEl.textContent = calibrated
+          ? `Calibrated from ${foodDays.length} nutrition days & ${weights.length} scale logs (avg intake ${avgIntake} kcal/day).`
+          : `Baseline mode (${foodDays.length}/3 nutrition days & ${weights.length}/2 scale logs). Log daily to unlock true metabolic calibration.`;
+      }
+    } catch (err) {
+      console.warn('[Digital Twin Notice]:', err?.message || err);
+    }
+  }
+
+  async applyAdaptiveTdeeTargets() {
+    if (!this.recommendedAdaptiveTargets || !this.currentUser) return;
+    const t = this.recommendedAdaptiveTargets;
+    try {
+      await this.apiFetch('/api/targets', {
+        method: 'POST',
+        body: {
+          ...t,
+          step_target: this.currentUser.step_target || 10000,
+          burn_target_kcal: this.currentUser.burn_target_kcal || 500,
+          sleep_target_hours: this.currentUser.sleep_target_hours || 8.0,
+          weight_target_kg: this.currentUser.weight_target_kg || 74.0,
+          water_target_ml: this.getWaterTargetMl(),
+          gemini_api_key: this.currentUser.gemini_api_key || ''
+        }
+      });
+      await this.checkAuth();
+      this.showToast(`Applied adaptive targets: ${t.calorie_target} kcal • ${t.protein_target}g P • ${t.carbs_target}g C • ${t.fat_target}g F!`);
+    } catch (err) {
+      this.showToast('Could not apply adaptive targets: ' + (err?.message || err));
+    }
   }
 
   renderTimeline(items) {
@@ -8066,6 +8241,7 @@ class FYNApp {
     localStorage.setItem(this.getWaterStorageKey(this.selectedDate), String(next));
     this.updateWaterUI();
     this.refreshNotificationCenter();
+    this.syncAlarmsStateToCloud();
     if (deltaMl > 0) {
       this.showToast(`💧 Added +${deltaMl}ml water (${next} / ${this.getWaterTargetMl()} ml)`);
     } else {
@@ -8633,11 +8809,12 @@ class FYNApp {
     const quietStart = document.getElementById('alarmQuietStart')?.value || '22:30';
     const quietEnd = document.getElementById('alarmQuietEnd')?.value || '07:00';
     const soundEnabled = document.getElementById('alarmGlobalSound')?.checked ?? true;
-    localStorage.setItem(this.getGlobalAlarmPrefsKey(), JSON.stringify({
+    localStorage.setItem(this.getAlarmGlobalPrefsKey ? this.getAlarmGlobalPrefsKey() : this.getGlobalAlarmPrefsKey(), JSON.stringify({
       waterTargetMl, quietStart, quietEnd, soundEnabled
     }));
     this.updateWaterUI();
     this.refreshNotificationCenter();
+    this.syncAlarmsStateToCloud();
     this.showToast(`Saved settings: ${waterTargetMl} ml target, quiet ${quietStart}–${quietEnd}`);
   }
 
@@ -8745,6 +8922,92 @@ class FYNApp {
     localStorage.setItem(this.getCustomAlarmsStorageKey(), JSON.stringify(rules || []));
     this.renderCustomAlarmsList();
     this.refreshNotificationCenter();
+    this.syncAlarmsStateToCloud();
+  }
+
+  getLocalWaterMapForSync() {
+    const uid = this.currentUser?.id || 'guest';
+    const prefix = `fyn_water_intake_${uid}_`;
+    const map = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix)) {
+        const d = k.slice(prefix.length);
+        const val = parseInt(localStorage.getItem(k) || '0', 10) || 0;
+        if (val > 0) map[d] = val;
+      }
+    }
+    return map;
+  }
+
+  getLocalAlertAcksForSync() {
+    const map = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('fyn_quick_ack_') || k.startsWith('fyn_custom_ack_'))) {
+        if (localStorage.getItem(k) === '1') map[k] = '1';
+      }
+    }
+    return map;
+  }
+
+  async hydrateAlarmsAndWaterFromCloud() {
+    if (!this.currentUser) return;
+    try {
+      const res = await this.apiFetch('/api/alarms-sync');
+      if (!res) return;
+      if (Array.isArray(res.custom_alarms_json) && res.custom_alarms_json.length > 0) {
+        localStorage.setItem(this.getCustomAlarmsStorageKey(), JSON.stringify(res.custom_alarms_json));
+      }
+      if (res.alarm_prefs_json && Object.keys(res.alarm_prefs_json).length > 0) {
+        const merged = { ...this.getGlobalAlarmPreferences(), ...res.alarm_prefs_json };
+        localStorage.setItem(this.getGlobalAlarmPrefsKey(), JSON.stringify(merged));
+      }
+      if (res.water_logs_json && typeof res.water_logs_json === 'object') {
+        for (const [d, ml] of Object.entries(res.water_logs_json)) {
+          const val = parseInt(ml || '0', 10) || 0;
+          localStorage.setItem(this.getWaterStorageKey(d), String(val));
+        }
+      }
+      if (res.alert_acks_json && typeof res.alert_acks_json === 'object') {
+        for (const [k, v] of Object.entries(res.alert_acks_json)) {
+          if (v === '1') localStorage.setItem(k, '1');
+        }
+      }
+      // If cloud had no custom rules yet, push local rules up once cleanly
+      if (!Array.isArray(res.custom_alarms_json) || res.custom_alarms_json.length === 0) {
+        this.syncAlarmsStateToCloud();
+      }
+      this.updateWaterUI();
+      this.refreshNotificationCenter();
+      if (this.currentView === 'alarms') {
+        this.loadAlarmsPage();
+      }
+    } catch (err) {
+      console.warn('[Alarms Cloud Sync Notice]:', err?.message || err);
+    }
+  }
+
+  syncAlarmsStateToCloud() {
+    if (!this.currentUser) return;
+    clearTimeout(this._alarmsSyncTimer);
+    this._alarmsSyncTimer = setTimeout(async () => {
+      try {
+        const prefs = this.getGlobalAlarmPreferences();
+        await this.apiFetch('/api/alarms-sync', {
+          method: 'POST',
+          body: {
+            custom_alarms_json: this.getCustomAlarmRules(),
+            alarm_prefs_json: prefs,
+            water_logs_json: this.getLocalWaterMapForSync(),
+            alert_acks_json: this.getLocalAlertAcksForSync(),
+            water_target_ml: prefs.waterTargetMl || 3500
+          }
+        });
+      } catch (err) {
+        console.warn('[Alarms Cloud Save Notice]:', err?.message || err);
+      }
+    }, 250);
   }
 
   buildCustomRuleAlerts(nowHHMM, dayIdx) {
@@ -8776,6 +9039,7 @@ class FYNApp {
   ackCustomRuleAlert(ruleId) {
     localStorage.setItem(`fyn_custom_ack_${ruleId}_${this.selectedDate}`, '1');
     this.refreshNotificationCenter();
+    this.syncAlarmsStateToCloud();
     this.showToast('Reminder checked off for today!');
   }
 
@@ -9195,6 +9459,7 @@ class FYNApp {
   ackDefaultAlert(key) {
     localStorage.setItem(`fyn_quick_ack_${key}_${this.selectedDate}`, '1');
     this.refreshNotificationCenter();
+    this.syncAlarmsStateToCloud();
     this.showToast('Marked done for today!');
   }
 

@@ -1194,9 +1194,6 @@ body.light-theme .site-header {
   -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-}
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
   font-size: 0.8rem;
 }
 
@@ -4741,6 +4738,98 @@ body.light-theme .garmin-brand-pill {
   .alarms-global-bar {
     grid-template-columns: 1fr !important;
   }
+  .dt-tdee-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
+
+/* ===================================================================
+   BIOLOGICAL DIGITAL TWIN & ADAPTIVE TDEE CARD
+   =================================================================== */
+.digital-twin-card {
+  position: relative;
+  z-index: 10;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(212, 163, 89, 0.35);
+  border-radius: var(--radius-lg);
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  box-shadow: var(--glass-shadow-sm);
+}
+
+.digital-twin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.dt-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  background: rgba(212, 163, 89, 0.16);
+  color: var(--gold-dark);
+  border: 1px solid rgba(212, 163, 89, 0.4);
+}
+
+.dt-status-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #10b981;
+}
+
+.dt-readiness-ring {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid var(--gold-dark);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dt-tdee-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.65rem;
+}
+
+.dt-stat-box {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.dt-stat-lbl {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.dt-stat-val {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
 }
 
 

@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.2.3-qa-bugfix-pass">
+  <link rel="stylesheet" href="css/styles.css?v=5.4.1-digital-twin-tdee">
 </head>
 <body class="unauth-mode">
 
@@ -336,6 +336,54 @@
                   Full Audit Report →
                 </a>
               </div>
+            </div>
+          </div>
+
+          <!-- Biological Digital Twin & Adaptive TDEE Engine -->
+          <div class="digital-twin-card" id="dashDigitalTwinCard">
+            <div class="digital-twin-header">
+              <div style="flex: 1; min-width: 240px;">
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+                  <span class="dt-pill">BIOLOGICAL DIGITAL TWIN</span>
+                  <span class="dt-status-badge" id="dtReadinessBadge">Calculating Readiness...</span>
+                </div>
+                <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 0.25rem;" id="dtHeadline">Syncing sleep, labs, hydration &amp; metabolic baseline...</h3>
+                <p style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45;" id="dtPrescriptionText">
+                  Combining your latest wearable sleep, active medications, hydration pace, and scale trends.
+                </p>
+              </div>
+              <div class="dt-readiness-ring">
+                <div style="font-size: 1.75rem; font-weight: 800; line-height: 1;" id="dtReadinessScore">--</div>
+                <div style="font-size: 0.64rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em;">Readiness</div>
+              </div>
+            </div>
+
+            <div class="dt-tdee-grid">
+              <div class="dt-stat-box">
+                <span class="dt-stat-lbl">Formula BMR/TDEE</span>
+                <strong class="dt-stat-val" id="dtFormulaTdee">-- kcal</strong>
+              </div>
+              <div class="dt-stat-box">
+                <span class="dt-stat-lbl">Adaptive Real TDEE</span>
+                <strong class="dt-stat-val" id="dtAdaptiveTdee" style="color: var(--gold-dark);">-- kcal</strong>
+              </div>
+              <div class="dt-stat-box">
+                <span class="dt-stat-lbl">Weight Velocity</span>
+                <strong class="dt-stat-val" id="dtWeightVelocity">-- kg/wk</strong>
+              </div>
+              <div class="dt-stat-box">
+                <span class="dt-stat-lbl">Recommended Target</span>
+                <strong class="dt-stat-val" id="dtRecTarget">-- kcal</strong>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding-top: 0.55rem; border-top: 1px dashed var(--border-light);">
+              <span style="font-size: 0.75rem; color: var(--text-muted);" id="dtCalibrationHint">
+                Log 3+ days of Food + 2+ Scale weigh-ins for precision self-tuning TDEE calibration.
+              </span>
+              <button type="button" class="btn-secondary" id="dtApplyBtn" onclick="app.applyAdaptiveTdeeTargets()" style="font-size: 0.76rem; padding: 0.38rem 0.75rem; border-color: var(--gold-dark); color: var(--gold-dark);">
+                ⚡ Apply Adaptive Targets
+              </button>
             </div>
           </div>
 
@@ -4091,7 +4139,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.2.3-qa-bugfix-pass"></script>
-  <script src="js/app.js?v=5.2.3-qa-bugfix-pass"></script>
+  <script src="js/supabase-client.js?v=5.4.1-digital-twin-tdee"></script>
+  <script src="js/app.js?v=5.4.1-digital-twin-tdee"></script>
 </body>
 </html>
