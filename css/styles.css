@@ -101,6 +101,8 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -110,6 +112,8 @@ body {
   line-height: 1.5;
   min-height: 100vh;
   min-height: -webkit-fill-available;
+  max-width: 100%;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -589,8 +593,6 @@ body.light-theme .site-header {
   border-color: var(--border-medium);
   transform: translateY(-2px);
   box-shadow: var(--glass-shadow);
-}
-  border-color: var(--border-medium);
 }
 
 .card-top {
@@ -1785,24 +1787,135 @@ body.light-theme .site-header {
 }
 
 @media (max-width: 768px) {
+  .container {
+    padding: 0 0.85rem;
+    max-width: 100%;
+  }
+  .main-wrapper {
+    padding: 1rem 0 2.75rem;
+    overflow-x: clip;
+  }
+  .site-header {
+    width: 100%;
+  }
   .nav-wrapper {
     height: auto;
-    padding: 0.75rem 0;
+    padding: 0.6rem 0;
     flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .brand-section {
+    width: 100%;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.28rem;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .header-actions .btn-update-header {
+    padding: 0.34rem 0.56rem;
+    font-size: 0.7rem;
+    gap: 0.24rem;
+    white-space: nowrap;
+  }
+  .header-actions .user-pill-btn {
+    padding: 0.28rem 0.5rem;
+    font-size: 0.7rem;
+    min-width: 0;
+    max-width: 96px;
+  }
+  #headerUserName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 56px;
+  }
+  .header-actions .btn-icon-minimal {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
   }
   .main-nav {
     order: 3;
     width: 100%;
+    flex: 1 1 100%;
     overflow-x: auto;
     padding: 0.35rem;
     justify-content: flex-start;
   }
-  .metrics-grid-4, .subscores-grid-4, .form-grid-2, .form-grid-3 {
-    grid-template-columns: 1fr;
+  .metrics-grid-4, .subscores-grid-4, .form-grid-2, .form-grid-3,
+  .workout-meta-grid-2, .reset-mode-toggle, .medical-tabs-nav,
+  .usual-meals-grid, .grocery-inventory-grid, .client-roster-grid,
+  .garmin-vitals-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .panel-box, .metric-card, .audit-day-guidance-card,
+  .fyn-triad-hero-card, .audit-score-hero, .food-editor-card {
+    padding: 1rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .panel-header {
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+  .audit-day-guidance-card > div {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.85rem !important;
+  }
+  .audit-day-guidance-card > div > div {
+    min-width: 0 !important;
+    width: 100%;
+  }
+  .fyn-pillar-card {
+    min-width: 0;
+    width: 100%;
+  }
+  .date-navigator {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
   }
   .view-header {
     flex-direction: column;
     align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .modal-overlay {
+    padding: 0.65rem;
+  }
+  .modal-dialog {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: var(--radius-lg);
+  }
+  .modal-header, .modal-body {
+    padding: 1rem;
+  }
+  .modal-tabs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .auth-switch-tabs {
+    gap: 0.25rem;
+  }
+  .auth-tab-btn {
+    font-size: 0.74rem;
+    padding: 0.55rem 0.2rem;
+  }
+  table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+  }
+  input, select, textarea {
+    font-size: 16px;
   }
 }
 
