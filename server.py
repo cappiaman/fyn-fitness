@@ -3753,13 +3753,20 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 17. Sleep Log
         if path == '/api/sleep':
-            total_hours = float(body.get('total_hours', 7.0))
-            sleep_score = int(body.get('sleep_score', 80))
-            deep_hours = float(body.get('deep_hours', 1.5))
-            rem_hours = float(body.get('rem_hours', 1.5))
-            light_hours = float(body.get('light_hours', 4.0))
-            awake_min = int(body.get('awake_min', 20))
-            resting_hr = int(body.get('resting_hr', 55))
+            def _num(val, fb):
+                if val is None or val == '':
+                    return fb
+                try:
+                    return float(val)
+                except (TypeError, ValueError):
+                    return fb
+            total_hours = _num(body.get('total_hours'), 7.0)
+            sleep_score = int(_num(body.get('sleep_score'), 80))
+            deep_hours = _num(body.get('deep_hours'), 0.0)
+            rem_hours = _num(body.get('rem_hours'), 0.0)
+            light_hours = _num(body.get('light_hours'), 0.0)
+            awake_min = int(_num(body.get('awake_min'), 0))
+            resting_hr = int(_num(body.get('resting_hr'), 55))
             notes = body.get('notes', '')
             image_url = body.get('image_url', '')
             logged_date = body.get('logged_date', today_str)

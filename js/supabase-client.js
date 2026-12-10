@@ -1531,14 +1531,15 @@ window.FYN_SUPABASE = {
       }
       if (method === 'POST') {
         const logDate = body.logged_date || new Date().toISOString().split('T')[0];
+        const pickNum = (v, fb) => (v !== undefined && v !== null && v !== '' && !Number.isNaN(Number(v))) ? Number(v) : fb;
         const payload = {
           user_id: activeUserId,
-          total_hours: parseFloat(body.total_hours || 8.0),
-          sleep_score: parseInt(body.sleep_score || 80, 10),
-          deep_hours: parseFloat(body.deep_hours || 1.5),
-          rem_hours: parseFloat(body.rem_hours || 1.8),
-          light_hours: parseFloat(body.light_hours || 4.2),
-          resting_hr: parseInt(body.resting_hr || 52, 10),
+          total_hours: pickNum(body.total_hours, 8.0),
+          sleep_score: Math.round(pickNum(body.sleep_score, 80)),
+          deep_hours: pickNum(body.deep_hours, 0),
+          rem_hours: pickNum(body.rem_hours, 0),
+          light_hours: pickNum(body.light_hours, 0),
+          resting_hr: Math.round(pickNum(body.resting_hr, 52)),
           notes: body.notes || 'Sleep Log',
           image_url: body.image_url || '',
           logged_date: logDate

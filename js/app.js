@@ -8285,7 +8285,6 @@ class FYNApp {
         </div>
       `;
     }).join('');
-    this.updateFoodTrackTopFromList(merged);
     this.refreshIcons();
   }
 
