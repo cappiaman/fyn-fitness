@@ -8945,34 +8945,176 @@ class FYNApp {
     return Boolean(window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
   }
 
-  updateNotificationPermissionBanner() {
+  getWebPushEndpoint() {
+    return 'https://oqrlyhcgilmqnynvhunr.supabase.co/functions/v1/fyn-web-push';
+  }
+
+  urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  async getWebPushSubscription() {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((r) => setTimeout(() => r(null), 1500))
+      ]);
+      if (!reg || !reg.pushManager) return null;
+      return await reg.pushManager.getSubscription();
+    } catch {
+      return null;
+    }
+  }
+
+  async enableBackgroundWebPush() {
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const standalone = this.isStandalonePWA();
+    if (isIos && !standalone && typeof Notification === 'undefined') {
+      this.showLiveAlertBanner(
+        'Open From iPhone Home Screen App',
+        'Apple iOS requires Web Push to be opened from your Home Screen icon (Share → Add to Home Screen → Open icon → Tap Enable Website Push). Zero Calendar alarms needed!'
+      );
+      this.showToast('Open FYN from your iPhone Home Screen icon, then tap Enable Website Push.');
+      return false;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') {
+      this.showToast('This browser does not support Web Push — falling back to in-app alerts.');
+      return await this.requestNotificationPermission();
+    }
+
+    try {
+      const perm = await Notification.requestPermission();
+      this.updateNotificationPermissionBanner();
+      if (perm !== 'granted') {
+        this.showToast(perm === 'denied'
+          ? 'Notifications blocked in Settings > Notifications > FYN. Please allow notifications.'
+          : 'Notification prompt dismissed.');
+        return false;
+      }
+
+      if (!this.swRegistration) {
+        this.swRegistration = await navigator.serviceWorker.register('./sw.js');
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const keyRes = await fetch(`${this.getWebPushEndpoint()}?action=public-key`);
+      const keyData = await keyRes.json();
+      const pubKey = keyData?.publicKey || 'BEIViZEhuDwyy9RfEcGCUdB8ddRfYJvYmept_RMtVyTkXqqSBtv88Yxq_swR4yxSespw8iHWvWjI_tNyXhKa3bQ';
+
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: this.urlBase64ToUint8Array(pubKey)
+        });
+      }
+
+      const uid = this.currentUser?.id;
+      if (uid && sub) {
+        await this.syncAlarmsStateToCloud(true);
+        const subRes = await fetch(`${this.getWebPushEndpoint()}?action=subscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_id: uid,
+            subscription: sub.toJSON(),
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+            user_agent: navigator.userAgent || ''
+          })
+        });
+        const subJson = await subRes.json();
+        if (subJson?.ok) {
+          this.showToast('✅ Website Push enabled! Water notifications will arrive even when Safari is closed.');
+          this.playNotifChime();
+          await this.sendCloudTestPush(true);
+          this.updateNotificationPermissionBanner();
+          return true;
+        }
+      }
+      await this.fireSystemNotification('Website Push Active 🔔', 'Notifications enabled on this device.', 'dashboard', 'fyn-push-enabled');
+      this.updateNotificationPermissionBanner();
+      return true;
+    } catch (err) {
+      console.warn('[Web Push Subscribe Warning]:', err);
+      this.showToast('Push subscription error: ' + (err?.message || 'Check HTTPS / Home Screen App'));
+      return false;
+    }
+  }
+
+  async sendCloudTestPush(silentIfNotSubscribed = false) {
+    try {
+      const sub = await this.getWebPushSubscription();
+      const uid = this.currentUser?.id;
+      if (!sub && !uid) {
+        return await this.sendTestNotification();
+      }
+      const res = await fetch(`${this.getWebPushEndpoint()}?action=test-push`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: uid || 0,
+          endpoint: sub?.endpoint || '',
+          title: '💧 FYN Website Push Active!',
+          body: 'Confirmed: background Water & Routine push notifications work even when Safari is closed!',
+          view: 'dashboard'
+        })
+      });
+      const data = await res.json();
+      if (data?.sent > 0) {
+        this.showToast(`🚀 Real Web Push sent (${data.sent} device)! Check your notification center.`);
+        return true;
+      }
+      if (!silentIfNotSubscribed) {
+        this.showToast('Device not subscribed to background push yet — tap "🔔 Enable Website Push" first (falling back to local test).');
+        await this.sendTestNotification();
+      }
+      return false;
+    } catch (err) {
+      if (!silentIfNotSubscribed) await this.sendTestNotification();
+      return false;
+    }
+  }
+
+  async updateNotificationPermissionBanner() {
     const titleEl = document.getElementById('notifPermTitle');
     const subEl = document.getElementById('notifPermSub');
     const btnEl = document.getElementById('btnEnablePwaNotifs');
     const standalone = this.isStandalonePWA();
     const hasApi = typeof Notification !== 'undefined';
     const perm = hasApi ? Notification.permission : 'unsupported';
+    const pushSub = await this.getWebPushSubscription();
 
     if (titleEl) {
-      if (standalone) {
-        titleEl.textContent = perm === 'granted' ? '✅ iPhone Home Screen App Alerts Enabled' : '📱 iPhone Home Screen App Detected';
+      if (pushSub) {
+        titleEl.textContent = '✅ Background Website Push Active (Works Safari-Closed)';
+      } else if (standalone) {
+        titleEl.textContent = perm === 'granted' ? '🔔 Tap Enable Website Push for Background Delivery' : '📱 Home Screen App Ready for Website Push';
       } else {
-        titleEl.textContent = perm === 'granted' ? '✅ Notifications Enabled' : '📱 Enable Home Screen App Alerts';
+        titleEl.textContent = perm === 'granted' ? '🔔 Website Notifications Allowed' : '🔔 Enable Background Website Push';
       }
     }
     if (subEl) {
       if (!hasApi) {
-        subEl.textContent = 'To get push banners on iPhone, open FYN from your Home Screen icon (requires iOS 16.4+), or use "iPhone Alarms (.ics)" below.';
+        subEl.textContent = 'On iPhone: tap Share → Add to Home Screen, open FYN from your Home Screen icon, then tap "Enable Website Push" — zero Calendar clutter needed.';
+      } else if (pushSub) {
+        subEl.textContent = 'Cloud Web Push subscribed! Water intake & routine notifications arrive every interval even when Safari & FYN app are completely closed.';
       } else if (perm === 'granted') {
-        subEl.textContent = 'Live alerts active for Water, Habits, Grocery, Supplements & Skincare. Use "iPhone Alarms (.ics)" for lock-screen alarms even when the app is closed.';
+        subEl.textContent = 'Tap "🔔 Enable Website Push" to register this device for background lock-screen delivery when Safari is closed.';
       } else if (perm === 'denied') {
-        subEl.textContent = 'Notifications were blocked in iOS Settings > Notifications > FYN. Enable them there, or tap "iPhone Alarms (.ics)".';
+        subEl.textContent = 'Notifications blocked in Settings > Notifications > FYN. Turn Allow Notifications ON to receive background website push.';
       } else {
-        subEl.textContent = 'Tap "Enable Alerts" to allow FYN Home Screen notifications, plus export iPhone Calendar alarms (.ics) for guaranteed lock-screen chimes.';
+        subEl.textContent = 'Tap "🔔 Enable Website Push" so Water & Routine notifications arrive even when Safari is closed (no iPhone Calendar clutter).';
       }
     }
     if (btnEl) {
-      btnEl.style.display = (hasApi && perm === 'granted') ? 'none' : 'inline-flex';
+      btnEl.style.display = pushSub ? 'none' : 'inline-flex';
     }
   }
 
@@ -9602,26 +9744,41 @@ class FYNApp {
     }
   }
 
-  syncAlarmsStateToCloud() {
+  syncAlarmsStateToCloud(immediate = false) {
     if (!this.currentUser) return;
-    clearTimeout(this._alarmsSyncTimer);
-    this._alarmsSyncTimer = setTimeout(async () => {
+    const runSync = async () => {
       try {
         const prefs = this.getGlobalAlarmPreferences();
+        const body = {
+          custom_alarms_json: this.getCustomAlarmRules(),
+          alarm_prefs_json: prefs,
+          water_logs_json: this.getLocalWaterMapForSync(),
+          alert_acks_json: this.getLocalAlertAcksForSync(),
+          water_target_ml: prefs.waterTargetMl || 3500
+        };
         await this.apiFetch('/api/alarms-sync', {
           method: 'POST',
-          body: {
-            custom_alarms_json: this.getCustomAlarmRules(),
-            alarm_prefs_json: prefs,
-            water_logs_json: this.getLocalWaterMapForSync(),
-            alert_acks_json: this.getLocalAlertAcksForSync(),
-            water_target_ml: prefs.waterTargetMl || 3500
-          }
+          body
         });
+        // Also mirror water/alarm prefs to Supabase user_settings when running on localhost
+        // so background Supabase pg_cron -> fyn-web-push sees exact water ml & intervals!
+        if (window.FYN_SUPABASE && typeof window.FYN_SUPABASE.getClient === 'function') {
+          const sb = window.FYN_SUPABASE.getClient();
+          if (sb && this.currentUser?.id) {
+            await sb.from('user_settings').upsert({
+              user_id: this.currentUser.id,
+              ...body,
+              updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id' });
+          }
+        }
       } catch (err) {
         console.warn('[Alarms Cloud Save Notice]:', err?.message || err);
       }
-    }, 250);
+    };
+    if (immediate) return runSync();
+    clearTimeout(this._alarmsSyncTimer);
+    this._alarmsSyncTimer = setTimeout(runSync, 250);
   }
 
   buildCustomRuleAlerts(nowHHMM, dayIdx) {
@@ -9686,7 +9843,7 @@ class FYNApp {
     return freqMap[rule.frequency] || `Daily at ${rule.time1 || '09:00'}`;
   }
 
-  loadAlarmsPage() {
+  async loadAlarmsPage() {
     const prefs = this.getGlobalAlarmPreferences();
     if (document.getElementById('alarmGlobalWaterTarget')) document.getElementById('alarmGlobalWaterTarget').value = prefs.waterTargetMl;
     if (document.getElementById('alarmQuietStart')) document.getElementById('alarmQuietStart').value = prefs.quietStart;
@@ -9696,13 +9853,17 @@ class FYNApp {
     const titleEl = document.getElementById('alarmsPagePermTitle');
     const subEl = document.getElementById('alarmsPagePermSub');
     if (titleEl && typeof Notification !== 'undefined') {
-      if (Notification.permission === 'granted') {
-        titleEl.textContent = '✅ System Notifications & Alarm Studio Active';
-        if (subEl) subEl.textContent = 'Custom rules fire live banners + OS notifications during active hours. Export .ics for closed-app iPhone lock-screen alarms.';
+      const pushSub = await this.getWebPushSubscription();
+      if (pushSub) {
+        titleEl.textContent = '✅ Background Website Push Active (Works Safari-Closed)';
+        if (subEl) subEl.textContent = 'Water & Routine notifications deliver directly via Web Push even when Safari is closed — Calendar export (.ics) is strictly optional.';
+      } else if (Notification.permission === 'granted') {
+        titleEl.textContent = '🔔 System Alerts Allowed — Tap "Enable Website Push" for Closed-App Delivery';
+        if (subEl) subEl.textContent = 'Register this device with cloud Web Push so Water notifications fire automatically every interval without Calendar clutter.';
       } else if (Notification.permission === 'denied') {
-        titleEl.textContent = '⚠️ Browser Notifications Blocked — In-App & Calendar Alarms Ready';
+        titleEl.textContent = '⚠️ Browser Notifications Blocked — Allow in Site/iOS Settings';
       } else {
-        titleEl.textContent = '📱 Tap "Enable System Alerts" or Manage Custom Alarms Below';
+        titleEl.textContent = '🔔 Tap "Enable Website Push" for Background Water Alerts (No Calendar Clutter)';
       }
     }
     this.onAlarmFrequencyChange();
