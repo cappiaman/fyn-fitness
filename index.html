@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.7.1-meal-brain">
+  <link rel="stylesheet" href="css/styles.css?v=5.8.1-healthifyme-insights">
 </head>
 <body class="unauth-mode">
 
@@ -251,6 +251,69 @@
               <button class="date-nav-btn" onclick="app.resetToday()" title="Jump to Today">
                 <i data-lucide="calendar" style="width: 15px; height: 15px;"></i>
               </button>
+            </div>
+          </div>
+
+          <!-- HealthifyMe-Style "Your Tracker" + Weekly Calendar + Calorie Ring + Today's Log -->
+          <div class="your-tracker-hero" id="dashYourTrackerCard">
+            <div class="yt-top-row">
+              <div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                  <span class="dt-pill">YOUR TRACKER</span>
+                  <strong style="font-size: 0.96rem;">Today's Log &amp; Calorie Ring</strong>
+                </div>
+                <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;" id="ytSelectedDateLabel">Tap any day on the calendar or generate an AI Diet Plan</div>
+              </div>
+              <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary" onclick="app.openAiDietPlanModal()" style="font-size: 0.76rem; padding: 0.38rem 0.75rem; border-color: var(--gold-dark); color: var(--gold-dark);">
+                  🤖 AI Diet Plan
+                </button>
+                <button type="button" class="btn-secondary" onclick="app.openSnapGalleryModal()" style="font-size: 0.76rem; padding: 0.38rem 0.75rem;">
+                  🖼️ Snap Gallery
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive 7-Day Calendar Strip -->
+            <div class="yt-week-calendar" id="ytWeekCalendarStrip"></div>
+
+            <div class="yt-body-grid">
+              <!-- Animated SVG Calorie Ring + Small Daily Insights Button -->
+              <div class="yt-ring-card">
+                <div class="yt-ring-wrap">
+                  <svg class="yt-cal-svg" viewBox="0 0 120 120">
+                    <circle class="yt-ring-track" cx="60" cy="60" r="50"></circle>
+                    <circle class="yt-ring-fill" id="dashCalorieRingArc" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"></circle>
+                  </svg>
+                  <div class="yt-ring-center">
+                    <strong id="dashRingRemainingVal" style="font-size: 1.25rem; line-height: 1.1;">2,150</strong>
+                    <span id="dashRingRemainingSub" style="font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase;">kcal left</span>
+                  </div>
+                </div>
+                <div style="flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 0.35rem;">
+                  <div style="font-size: 0.84rem; font-weight: 700;" id="dashRingEatenRatio">0 / 2,150 kcal eaten</div>
+                  <div style="font-size: 0.72rem; color: var(--text-secondary);" id="dashRingMacroLine">P: 0g • C: 0g • F: 0g</div>
+                  <button type="button" class="grocery-mini-btn" onclick="app.openDailyInsightsModal()" style="width: fit-content; border-color: var(--gold-dark); color: var(--gold-dark); margin-top: 0.15rem;">
+                    📊 Daily Insights →
+                  </button>
+                </div>
+              </div>
+
+              <!-- Today's Log Quick Actions -->
+              <div class="yt-todays-log-box">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <strong style="font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">Today's Log</strong>
+                  <span style="font-size: 0.74rem; font-weight: 600;" id="ytTodaysLogSummary">0 meals • 0 workouts</span>
+                </div>
+                <div class="yt-quick-actions-grid">
+                  <button type="button" class="yt-action-pill" onclick="app.navigate('food')">🍽️ Food Track</button>
+                  <button type="button" class="yt-action-pill" onclick="app.triggerFoodSnapShortcut()">📷 Snap Photo</button>
+                  <button type="button" class="yt-action-pill" onclick="app.navigate('protocol')">🏋️ Add Workout</button>
+                  <button type="button" class="yt-action-pill" onclick="app.navigate('sleep')">😴 Log Sleep</button>
+                  <button type="button" class="yt-action-pill" onclick="app.navigate('weight')">⚖️ Log Scale</button>
+                  <button type="button" class="yt-action-pill" onclick="app.logWaterIntake(250)">💧 +250ml Water</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1129,6 +1192,45 @@
             </button>
           </div>
 
+          <!-- Food Track Top Calorie Meter, Quick Actions, Snap Gallery & Saved Meals -->
+          <div class="food-track-top-card" id="foodTrackTopCard">
+            <div class="food-track-meter-row">
+              <div style="display: flex; align-items: center; gap: 0.9rem;">
+                <div class="yt-ring-wrap" style="width: 82px; height: 82px;">
+                  <svg class="yt-cal-svg" viewBox="0 0 120 120">
+                    <circle class="yt-ring-track" cx="60" cy="60" r="50"></circle>
+                    <circle class="yt-ring-fill" id="foodCalorieRingArc" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"></circle>
+                  </svg>
+                  <div class="yt-ring-center">
+                    <strong id="foodRingRemainingVal" style="font-size: 0.98rem; line-height: 1;">2,150</strong>
+                    <span id="foodRingRemainingSub" style="font-size: 0.56rem; color: var(--text-muted);">left</span>
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size: 0.72rem; color: var(--gold-dark); font-weight: 700; text-transform: uppercase;">Today's Calorie Meter</div>
+                  <div style="font-size: 1rem; font-weight: 800;" id="foodRingEatenRatio">0 / 2,150 kcal</div>
+                  <div style="font-size: 0.74rem; color: var(--text-secondary);" id="foodRingMacroLine">Protein 0g • Carbs 0g • Fat 0g</div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="grocery-mini-btn" onclick="app.openDailyInsightsModal()" style="border-color: var(--gold-dark); color: var(--gold-dark); padding: 0.4rem 0.75rem;">
+                  📊 Daily Insights →
+                </button>
+                <button type="button" class="grocery-mini-btn" onclick="app.openAiDietPlanModal()">
+                  🤖 AI Diet Plan
+                </button>
+              </div>
+            </div>
+
+            <div class="food-track-shortcuts">
+              <button type="button" class="yt-action-pill" onclick="document.getElementById('foodImageInput')?.click()">📷 Click Photo</button>
+              <button type="button" class="yt-action-pill" onclick="document.getElementById('foodDishName')?.focus(); document.getElementById('foodForm')?.scrollIntoView({behavior:'smooth', block:'center'})">➕ Add Manually</button>
+              <button type="button" class="yt-action-pill" onclick="document.getElementById('goToRecipesGrid')?.scrollIntoView({behavior:'smooth', block:'center'})">🍳 Insight Recipes</button>
+              <button type="button" class="yt-action-pill" onclick="app.openSnapGalleryModal()">🖼️ Snap Gallery</button>
+              <button type="button" class="yt-action-pill" onclick="document.getElementById('threeMealPlanBox')?.scrollIntoView({behavior:'smooth', block:'start'})">⭐ Saved Meals</button>
+            </div>
+          </div>
+
           <!-- Section A0: Go-To Recipes Library (20 Exact Meal Plan Recipes — 1-Tap Log & Deduct Grocery) -->
           <div class="panel-box" style="margin-bottom: 1.75rem;">
             <div class="panel-header">
@@ -1153,7 +1255,7 @@
           </div>
 
           <!-- Section A: 3-Meal Plan & Weekly Staples (1-Tap Direct Add) -->
-          <div class="panel-box" style="margin-bottom: 1.75rem;">
+          <div class="panel-box" id="threeMealPlanBox" style="margin-bottom: 1.75rem;">
             <div class="panel-header">
               <div class="panel-title">
                 <i data-lucide="calendar" style="width: 18px; height: 18px;"></i>
@@ -4211,13 +4313,95 @@
     </div>
   </div>
 
+  <!-- Daily Insights Modal (HealthifyMe-Style: Highlight, Food Log Analysis, Budget, Macros, All Nutrients, Weekly Trend) -->
+  <div id="dailyNutritionInsightsModal" class="modal-overlay" onclick="if(event.target === this) app.closeDailyInsightsModal()">
+    <div class="modal-dialog" style="max-width: 720px; max-height: 92vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.45rem;">
+            <i data-lucide="pie-chart" style="width: 19px; height: 19px; color: var(--gold-dark);"></i>
+            <h3 class="modal-title" style="margin: 0;">Daily Nutrition Insights</h3>
+          </div>
+          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;" id="dailyInsightsSubtitle">
+            Your Highlight • Food Log Analysis • Calorie Budget • Macros • All Nutrients • 7-Day Trend
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="app.closeDailyInsightsModal()" title="Close">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" id="dailyInsightsModalBody" style="overflow-y: auto; display: flex; flex-direction: column; gap: 1rem;"></div>
+    </div>
+  </div>
+
+  <!-- AI Diet Plan Generator Modal (Calendar-Linked) -->
+  <div id="aiDietPlanModal" class="modal-overlay" onclick="if(event.target === this) app.closeAiDietPlanModal()">
+    <div class="modal-dialog" style="max-width: 660px; max-height: 92vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.45rem;">
+            <i data-lucide="sparkles" style="width: 19px; height: 19px; color: var(--gold-dark);"></i>
+            <h3 class="modal-title" style="margin: 0;">AI Diet Plan Generator</h3>
+          </div>
+          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">Generate a full day Indian meal plan tailored to your calorie &amp; protein target</div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="app.closeAiDietPlanModal()" title="Close">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="overflow-y: auto; display: flex; flex-direction: column; gap: 0.9rem;">
+        <div class="form-grid-3">
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Plan Date</label>
+            <input type="date" id="aiDietDateInput">
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Diet Style</label>
+            <select id="aiDietStyleInput">
+              <option value="eggetarian">Eggetarian / Paneer + Whey</option>
+              <option value="vegetarian">Pure Vegetarian (Paneer / Soya / Skyr)</option>
+              <option value="nonveg">High-Protein Non-Veg</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Daily Goal</label>
+            <select id="aiDietGoalInput">
+              <option value="cut">Fat Loss (Stay inside target)</option>
+              <option value="recomp">Lean Recomp (Max Protein)</option>
+            </select>
+          </div>
+        </div>
+        <button type="button" class="btn-primary" onclick="app.generateAiDietPlan()">
+          🤖 Generate Custom Day Diet Plan
+        </button>
+        <div id="aiDietPlanOutput" style="display: flex; flex-direction: column; gap: 0.65rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Snap Gallery Modal (All Logged Food Photos) -->
+  <div id="snapGalleryModal" class="modal-overlay" onclick="if(event.target === this) app.closeSnapGalleryModal()">
+    <div class="modal-dialog" style="max-width: 680px; max-height: 92vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" style="margin: 0;">🖼️ Meal Snap Gallery</h3>
+          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">All uploaded food &amp; recipe photos across your last 30 days</div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="app.closeSnapGalleryModal()" title="Close">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" id="snapGalleryBody" style="overflow-y: auto;"></div>
+    </div>
+  </div>
+
   <!-- Supabase Cloud JS SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Client-Side OCR Engine for Garmin/Apple Health Telemetry -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.7.1-meal-brain"></script>
-  <script src="js/app.js?v=5.7.1-meal-brain"></script>
+  <script src="js/supabase-client.js?v=5.8.1-healthifyme-insights"></script>
+  <script src="js/app.js?v=5.8.1-healthifyme-insights"></script>
 </body>
 </html>

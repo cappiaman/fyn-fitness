@@ -619,6 +619,8 @@ class FYNApp {
     this.updateWaterUI();
     this.refreshNotificationCenter();
     this.loadDigitalTwinAndTdee(dashData);
+    this.latestDashData = dashData || this.latestDashData || null;
+    this.updateYourTrackerUI(dashData);
     this.refreshIcons();
   }
 
@@ -3067,6 +3069,7 @@ class FYNApp {
     const localQueue = this.getFailsafeFoodsForDate(this.selectedDate);
     const merged = [...items, ...localQueue];
     this.cachedFoodItems = merged;
+    this.updateFoodTrackTopFromList(merged);
 
     if (merged.length === 0) {
       list.innerHTML = `<div class="empty-state-box"><p>No food records logged for ${this.formatDisplayDate(this.selectedDate)} yet.</p></div>`;
@@ -3112,6 +3115,7 @@ class FYNApp {
         </div>
       `;
     }).join('');
+    this.updateFoodTrackTopFromList(merged);
     this.refreshIcons();
   }
 
@@ -8233,6 +8237,7 @@ class FYNApp {
         </div>
       `;
     }).join('');
+    this.updateFoodTrackTopFromList(merged);
     this.refreshIcons();
   }
 
@@ -10465,6 +10470,791 @@ class FYNApp {
     this.closeMealBrainModal();
     this.navigate('food');
     setTimeout(() => this.loadGoToRecipeToForm(recipeName), 120);
+  }
+
+  // =========================================================================
+  // HEALTHIFYME-STYLE TRACKER HUB, CALORIE RING, DAILY INSIGHTS & AI DIET PLAN
+  // =========================================================================
+
+  selectTrackerDate(dateStr) {
+    if (!dateStr) return;
+    this.selectedDate = dateStr;
+    const label = document.getElementById('dashboardDateLabel');
+    if (label) {
+      label.textContent = dateStr === this.getTodayDateString() ? 'Today' : dateStr;
+    }
+    this.renderWeekCalendarStrip();
+    this.loadDashboard();
+    if (this.currentView === 'food') {
+      this.loadFoodList();
+    }
+  }
+
+  renderWeekCalendarStrip() {
+    const strip = document.getElementById('ytWeekCalendarStrip');
+    if (!strip) return;
+    const todayIso = this.getTodayDateString();
+    const anchor = new Date((this.selectedDate || todayIso) + 'T12:00:00');
+    if (Number.isNaN(anchor.getTime())) return;
+
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const buttons = [];
+    for (let offset = -3; offset <= 3; offset++) {
+      const d = new Date(anchor);
+      d.setDate(anchor.getDate() + offset);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const isActive = iso === this.selectedDate;
+      const isToday = iso === todayIso;
+      buttons.push(`
+        <button type="button" class="yt-cal-day ${isActive ? 'active' : ''} ${isToday ? 'today' : ''}" onclick="app.selectTrackerDate('${iso}')">
+          <span class="yt-cal-dow">${dayNames[d.getDay()]}</span>
+          <span class="yt-cal-num">${d.getDate()}</span>
+        </button>
+      `);
+    }
+    strip.innerHTML = buttons.join('');
+
+    const selLabel = document.getElementById('ytSelectedDateLabel');
+    if (selLabel) {
+      selLabel.textContent = this.selectedDate === todayIso
+        ? `Today (${this.selectedDate}) • Tap any day or generate an AI Diet Plan`
+        : `Viewing ${this.selectedDate} • Tap Today to jump back or generate AI Diet Plan`;
+    }
+  }
+
+  updateCalorieRingSvg(arcId, remId, subId, ratioId, macroId, eatenCal, tgtCal, p, c, f) {
+    const arc = document.getElementById(arcId);
+    const remEl = document.getElementById(remId);
+    const subEl = document.getElementById(subId);
+    const ratioEl = document.getElementById(ratioId);
+    const macroEl = document.getElementById(macroId);
+
+    const eaten = Math.round(Number(eatenCal) || 0);
+    const target = Math.max(100, Math.round(Number(tgtCal) || 2150));
+    const remaining = target - eaten;
+    const pct = Math.min(1, Math.max(0, eaten / target));
+    const circumference = 314.16;
+
+    if (arc) {
+      arc.setAttribute('stroke-dasharray', String(circumference));
+      arc.setAttribute('stroke-dashoffset', (circumference * (1 - pct)).toFixed(2));
+      if (remaining < 0) {
+        arc.style.stroke = '#ef4444';
+      } else if (pct >= 0.85) {
+        arc.style.stroke = '#d4a359';
+      } else {
+        arc.style.stroke = '#10b981';
+      }
+    }
+    if (remEl) remEl.textContent = Math.abs(remaining).toLocaleString();
+    if (subEl) subEl.textContent = remaining >= 0 ? 'kcal left' : 'kcal over';
+    if (ratioEl) ratioEl.textContent = `${eaten.toLocaleString()} / ${target.toLocaleString()} kcal eaten`;
+    if (macroEl) macroEl.textContent = `P: ${Math.round(p || 0)}g • C: ${Math.round(c || 0)}g • F: ${Math.round(f || 0)}g`;
+  }
+
+  updateYourTrackerUI(dashData) {
+    this.renderWeekCalendarStrip();
+    const d = dashData || this.latestDashData || {};
+    const targets = d.targets || this.latestDashTargets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+    this.latestDashTargets = targets;
+
+    const food = d.food || {};
+    const fit = d.fitness || {};
+    const eaten = Number(food.total_calories || 0);
+    const tgtCal = Number(targets.calories || 2150);
+    const p = Number(food.total_protein ?? food.protein ?? 0);
+    const c = Number(food.total_carbs ?? food.carbs ?? 0);
+    const f = Number(food.total_fat ?? food.fat ?? 0);
+
+    this.updateCalorieRingSvg(
+      'dashCalorieRingArc',
+      'dashRingRemainingVal',
+      'dashRingRemainingSub',
+      'dashRingEatenRatio',
+      'dashRingMacroLine',
+      eaten,
+      tgtCal,
+      p,
+      c,
+      f
+    );
+    this.updateCalorieRingSvg(
+      'foodCalorieRingArc',
+      'foodRingRemainingVal',
+      'foodRingRemainingSub',
+      'foodRingEatenRatio',
+      'foodRingMacroLine',
+      eaten,
+      tgtCal,
+      p,
+      c,
+      f
+    );
+
+    const sumEl = document.getElementById('ytTodaysLogSummary');
+    if (sumEl) {
+      const mealCount = Number(food.count || 0);
+      const fitCount = Number(fit.count || 0);
+      const burned = Math.round(Number(fit.total_active_burn ?? fit.calories_burned ?? 0));
+      sumEl.textContent = `${mealCount} meal${mealCount === 1 ? '' : 's'} • ${fitCount} workout${fitCount === 1 ? '' : 's'}${burned ? ` (${burned} kcal burned)` : ''}`;
+    }
+  }
+
+  updateFoodTrackTopFromList(foods) {
+    const targetDate = this.selectedDate || this.getTodayDateString();
+    const list = (Array.isArray(foods) ? foods : []).filter(item => (item.logged_date || targetDate) === targetDate);
+    const totals = list.reduce((acc, item) => {
+      acc.cal += Number(item.calories || 0);
+      acc.p += Number(item.protein || 0);
+      acc.c += Number(item.carbs || 0);
+      acc.f += Number(item.fat || 0);
+      return acc;
+    }, { cal: 0, p: 0, c: 0, f: 0 });
+    const targets = this.latestDashTargets || this.latestDashData?.targets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+    this.updateCalorieRingSvg(
+      'foodCalorieRingArc',
+      'foodRingRemainingVal',
+      'foodRingRemainingSub',
+      'foodRingEatenRatio',
+      'foodRingMacroLine',
+      totals.cal,
+      targets.calories || 2150,
+      totals.p,
+      totals.c,
+      totals.f
+    );
+  }
+
+  triggerFoodSnapShortcut() {
+    this.navigate('food');
+    setTimeout(() => {
+      const dz = document.getElementById('foodDropzone');
+      if (dz) dz.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const inp = document.getElementById('foodFileInput');
+      if (inp) inp.click();
+    }, 180);
+  }
+
+  getNutrientRdaTargets() {
+    const uid = this.currentUser?.id || 'guest';
+    const defaults = {
+      sodium: 2300,
+      cholesterol: 300,
+      calcium: 1000,
+      magnesium: 400,
+      zinc: 11,
+      iron: 19,
+      potassium: 3500,
+      b12: 2.4
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(`fyn_nutrient_rdas_${uid}`) || '{}');
+      return {
+        sodium: Number(saved.sodium) > 0 ? Number(saved.sodium) : defaults.sodium,
+        cholesterol: Number(saved.cholesterol) > 0 ? Number(saved.cholesterol) : defaults.cholesterol,
+        calcium: Number(saved.calcium) > 0 ? Number(saved.calcium) : defaults.calcium,
+        magnesium: Number(saved.magnesium) > 0 ? Number(saved.magnesium) : defaults.magnesium,
+        zinc: Number(saved.zinc) > 0 ? Number(saved.zinc) : defaults.zinc,
+        iron: Number(saved.iron) > 0 ? Number(saved.iron) : defaults.iron,
+        potassium: Number(saved.potassium) > 0 ? Number(saved.potassium) : defaults.potassium,
+        b12: Number(saved.b12) > 0 ? Number(saved.b12) : defaults.b12
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  toggleNutrientRdaEditor() {
+    const panel = document.getElementById('nutrientRdaEditorPanel');
+    if (panel) {
+      panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    }
+  }
+
+  saveCustomNutrientRdas(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const uid = this.currentUser?.id || 'guest';
+    const payload = {
+      sodium: Number(document.getElementById('rdaInputSodium')?.value || 2300),
+      cholesterol: Number(document.getElementById('rdaInputCholesterol')?.value || 300),
+      calcium: Number(document.getElementById('rdaInputCalcium')?.value || 1000),
+      magnesium: Number(document.getElementById('rdaInputMagnesium')?.value || 400),
+      zinc: Number(document.getElementById('rdaInputZinc')?.value || 11),
+      iron: Number(document.getElementById('rdaInputIron')?.value || 19),
+      potassium: Number(document.getElementById('rdaInputPotassium')?.value || 3500),
+      b12: Number(document.getElementById('rdaInputB12')?.value || 2.4)
+    };
+    try {
+      localStorage.setItem(`fyn_nutrient_rdas_${uid}`, JSON.stringify(payload));
+    } catch {}
+    this.showToast('Custom nutrient RDA targets saved!');
+    this.openDailyInsightsModal();
+  }
+
+  computeDailyMicronutrients(foods) {
+    const totals = {
+      sodium: 0,
+      cholesterol: 0,
+      calcium: 0,
+      magnesium: 0,
+      zinc: 0,
+      iron: 0,
+      potassium: 0,
+      b12: 0
+    };
+
+    const list = Array.isArray(foods) ? foods : [];
+    for (const f of list) {
+      const notes = String(f.notes || '');
+      const dish = `${f.dish_name || ''} ${notes}`.toLowerCase();
+      const cal = Number(f.calories || 0);
+      const p = Number(f.protein || 0);
+      const c = Number(f.carbs || 0);
+      const fat = Number(f.fat || 0);
+
+      // Parse explicit Recipe AI Lab micro summary if saved in notes
+      const mNa = notes.match(/Na\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mK = notes.match(/K\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mCa = notes.match(/Ca\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mFe = notes.match(/Fe\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mMg = notes.match(/Mg\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mZn = notes.match(/Zn\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mB12 = notes.match(/B12\s+(\d+(?:\.\d+)?)\s*mcg/i);
+
+      if (mCa || mFe || mNa) {
+        totals.sodium += Number(mNa?.[1] || Math.round(cal * 0.6));
+        totals.potassium += Number(mK?.[1] || Math.round(cal * 1.1));
+        totals.calcium += Number(mCa?.[1] || 0);
+        totals.iron += Number(mFe?.[1] || 0);
+        totals.magnesium += Number(mMg?.[1] || Math.round(p * 1.6 + c * 0.4));
+        totals.zinc += Number(mZn?.[1] || Number((p * 0.08).toFixed(1)));
+        totals.b12 += Number(mB12?.[1] || 0);
+      } else {
+        // Derive evidence-based micronutrient estimates from food composition & keywords
+        let ca = p * 3.5 + 22;
+        let fe = p * 0.11 + (c * 0.03) + 0.6;
+        let na = cal * 0.55;
+        let mg = p * 1.4 + c * 0.65 + 14;
+        let zn = p * 0.075 + 0.4;
+        let k = p * 12 + c * 6 + 90;
+        let b12 = 0.05;
+
+        if (/paneer|milk|skyr|curd|yogurt|cheese|whey/.test(dish)) {
+          ca += 210;
+          zn += 1.2;
+          b12 += 0.65;
+        }
+        if (/sesame|til/.test(dish)) { ca += 95; fe += 1.4; mg += 35; }
+        if (/egg/.test(dish)) { b12 += 0.7; fe += 1.1; zn += 0.8; }
+        if (/soya|soy|tofu|lentil|dal|chickpea|rajma|chana/.test(dish)) { fe += 3.2; mg += 55; ca += 70; k += 320; }
+        if (/spinach|palak|greens|broccoli|carrot|capsicum|veggie|salad|cucumber|bean/.test(dish)) {
+          fe += 1.6;
+          mg += 42;
+          ca += 48;
+          k += 340;
+        }
+        if (/chicken|mutton|fish|tuna|salmon/.test(dish)) { zn += 2.2; b12 += 0.9; fe += 1.4; }
+        if (/oats|peanut|walnut|almond|seed|chia/.test(dish)) { mg += 65; zn += 1.1; fe += 1.8; }
+
+        totals.sodium += Math.round(na);
+        totals.calcium += Math.round(ca);
+        totals.iron += Number(fe.toFixed(1));
+        totals.magnesium += Math.round(mg);
+        totals.zinc += Number(zn.toFixed(1));
+        totals.potassium += Math.round(k);
+        totals.b12 += Number(b12.toFixed(2));
+      }
+
+      // Dietary Cholesterol estimate (animal & dairy sources)
+      let chol = 0;
+      if (/whole egg|egg curry|omelette|boiled egg/.test(dish) && !/only.*egg white|egg whites?/.test(dish)) {
+        chol += 186;
+      } else if (/egg/.test(dish) && !/egg white/.test(dish)) {
+        chol += 95;
+      }
+      if (/paneer|cheese|butter|ghee|milk|curd|skyr/.test(dish)) {
+        chol += Math.round(Math.max(18, fat * 2.1));
+      }
+      if (/chicken|fish|mutton|meat|prawn/.test(dish)) {
+        chol += Math.round(Math.max(45, p * 2.2));
+      }
+      totals.cholesterol += chol;
+    }
+
+    return {
+      sodium: Math.round(totals.sodium),
+      cholesterol: Math.round(totals.cholesterol),
+      calcium: Math.round(totals.calcium),
+      magnesium: Math.round(totals.magnesium),
+      zinc: Number(totals.zinc.toFixed(1)),
+      iron: Number(totals.iron.toFixed(1)),
+      potassium: Math.round(totals.potassium),
+      b12: Number(totals.b12.toFixed(2))
+    };
+  }
+
+  async openDailyInsightsModal() {
+    const modal = document.getElementById('dailyNutritionInsightsModal');
+    const body = document.getElementById('dailyInsightsModalBody');
+    const sub = document.getElementById('dailyInsightsSubtitle');
+    if (!modal || !body) return;
+
+    modal.classList.add('active');
+    const dateStr = this.selectedDate || this.getTodayDateString();
+    if (sub) sub.textContent = `${dateStr} • Your Highlight • Food Log Analysis • Calorie Budget • Macros • All Nutrients • Weekly Trend`;
+    body.innerHTML = '<div style="padding:2rem;text-align:center;color:var(--text-muted);">Computing Daily Insights, Micronutrient RDAs &amp; 7-Day Trend...</div>';
+
+    try {
+      const [dashRes, allFoodRes] = await Promise.all([
+        this.apiFetch(`/api/dashboard?date=${encodeURIComponent(dateStr)}`),
+        this.apiFetch('/api/food')
+      ]);
+
+      const allRemoteFoods = Array.isArray(allFoodRes?.items) ? allFoodRes.items : [];
+      const localQueue = typeof this.getFailsafeFoodsForDate === 'function' ? this.getFailsafeFoodsForDate(dateStr) : [];
+      const foods = allRemoteFoods
+        .filter(item => item.logged_date === dateStr)
+        .concat(localQueue);
+      const targets = dashRes?.targets || this.latestDashTargets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+      const calTarget = Math.max(100, Number(targets.calories || 2150));
+      const pTarget = Math.max(10, Number(targets.protein || 165));
+      const cTarget = Math.max(10, Number(targets.carbs || 215));
+      const fTarget = Math.max(10, Number(targets.fat || 65));
+      const burned = Math.round(Number(dashRes?.fitness?.total_active_burn ?? dashRes?.fitness?.calories_burned ?? 0));
+
+      const eatenCal = Math.round(foods.reduce((s, f) => s + Number(f.calories || 0), 0));
+      const pVal = Number(foods.reduce((s, f) => s + Number(f.protein || 0), 0).toFixed(1));
+      const cVal = Number(foods.reduce((s, f) => s + Number(f.carbs || 0), 0).toFixed(1));
+      const fVal = Number(foods.reduce((s, f) => s + Number(f.fat || 0), 0).toFixed(1));
+      const fibVal = Number(foods.reduce((s, f) => s + Number(f.fiber || 0), 0).toFixed(1));
+      const netRemaining = calTarget + burned - eatenCal;
+
+      // Highlight insight
+      const pRatio = Math.round((pVal / pTarget) * 100);
+      let highlightTitle = 'On Track for Lean Body Composition';
+      let highlightMsg = `You have logged ${foods.length} meal${foods.length === 1 ? '' : 's'} totaling ${eatenCal} kcal and ${pVal}g protein (${pRatio}% of your ${pTarget}g goal).`;
+      if (foods.length === 0) {
+        highlightTitle = 'Ready for Your First Meal of the Day';
+        highlightMsg = `No meals logged for ${dateStr} yet. Log a high-protein breakfast or open AI Diet Plan to pre-build your day.`;
+      } else if (netRemaining < -150) {
+        highlightTitle = 'Over Daily Calorie Budget';
+        highlightMsg = `You are ${Math.abs(netRemaining)} kcal above your net calorie allowance. Use FYN Brain's same-taste quantity swaps on your next meal.`;
+      } else if (pRatio < 60 && eatenCal > calTarget * 0.55) {
+        highlightTitle = 'Protein Density Needs a Boost';
+        highlightMsg = `You've used ${Math.round((eatenCal / calTarget) * 100)}% of calories but hit ${pRatio}% of your protein target. Prioritize Skyr, Whey, Egg Whites, or Paneer next.`;
+      }
+
+      // Food Log Analysis by Meal Type
+      const mealBuckets = { Breakfast: 0, Lunch: 0, Dinner: 0, Snack: 0 };
+      const mealCounts = { Breakfast: 0, Lunch: 0, Dinner: 0, Snack: 0 };
+      foods.forEach(item => {
+        const raw = String(item.meal_type || 'Snack');
+        const key = /break/i.test(raw) ? 'Breakfast' : /lunch/i.test(raw) ? 'Lunch' : /dinner/i.test(raw) ? 'Dinner' : 'Snack';
+        mealBuckets[key] += Number(item.calories || 0);
+        mealCounts[key] += 1;
+      });
+      const topSlot = Object.entries(mealBuckets).sort((a, b) => b[1] - a[1])[0];
+
+      // Macronutrient breakup kcal share
+      const totalMacroKcal = Math.max(1, pVal * 4 + cVal * 4 + fVal * 9);
+      const pShare = Math.round((pVal * 4 / totalMacroKcal) * 100);
+      const cShare = Math.round((cVal * 4 / totalMacroKcal) * 100);
+      const fShare = Math.max(0, 100 - pShare - cShare);
+
+      // Micronutrients + Custom RDAs
+      const rda = this.getNutrientRdaTargets();
+      const micros = this.computeDailyMicronutrients(foods);
+      const allNutrientRows = [
+        { key: 'sodium', name: 'Sodium', val: micros.sodium, req: rda.sodium, unit: 'mg', warnOver: true },
+        { key: 'cholesterol', name: 'Cholesterol', val: micros.cholesterol, req: rda.cholesterol, unit: 'mg', warnOver: true },
+        { key: 'calcium', name: 'Calcium', val: micros.calcium, req: rda.calcium, unit: 'mg', warnOver: false },
+        { key: 'magnesium', name: 'Magnesium', val: micros.magnesium, req: rda.magnesium, unit: 'mg', warnOver: false },
+        { key: 'zinc', name: 'Zinc', val: micros.zinc, req: rda.zinc, unit: 'mg', warnOver: false },
+        { key: 'iron', name: 'Iron', val: micros.iron, req: rda.iron, unit: 'mg', warnOver: false },
+        { key: 'potassium', name: 'Potassium', val: micros.potassium, req: rda.potassium, unit: 'mg', warnOver: false },
+        { key: 'b12', name: 'Vitamin B12', val: micros.b12, req: rda.b12, unit: 'mcg', warnOver: false }
+      ];
+
+      // 7-Day Weekly Trend
+      const weekByDate = {};
+      const dayLabels = [];
+      const baseAnchor = new Date(dateStr + 'T12:00:00');
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(baseAnchor);
+        d.setDate(baseAnchor.getDate() - i);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        weekByDate[iso] = 0;
+        dayLabels.push({ iso, short: d.toLocaleDateString('en-US', { weekday: 'short' }) });
+      }
+      (allRemoteFoods || []).forEach(item => {
+        if (item.logged_date && Object.prototype.hasOwnProperty.call(weekByDate, item.logged_date)) {
+          weekByDate[item.logged_date] += Number(item.calories || 0);
+        }
+      });
+      if (Object.prototype.hasOwnProperty.call(weekByDate, dateStr)) {
+        weekByDate[dateStr] = Math.max(weekByDate[dateStr], eatenCal);
+      }
+      const maxWeekCal = Math.max(calTarget, ...Object.values(weekByDate), 500);
+
+      body.innerHTML = `
+        <!-- 1. Your Highlight -->
+        <div class="brain-card-block" style="border-left: 3px solid var(--gold-dark); background: linear-gradient(135deg, rgba(212,163,89,0.12), rgba(212,163,89,0.03));">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <span class="dt-pill">YOUR HIGHLIGHT</span>
+            <span style="font-size:0.74rem;color:var(--text-muted);">${foods.length} meals logged on ${dateStr}</span>
+          </div>
+          <div style="font-size:1rem;font-weight:800;margin-top:0.35rem;">${this.escapeHtmlSafe(highlightTitle)}</div>
+          <p style="font-size:0.82rem;color:var(--text-secondary);margin:0.3rem 0 0;line-height:1.45;">${this.escapeHtmlSafe(highlightMsg)}</p>
+        </div>
+
+        <!-- 2. Calorie Budget -->
+        <div class="brain-card-block">
+          <h4 style="margin:0 0 0.6rem 0;font-size:0.88rem;">🔥 Calorie Budget</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.6rem;">
+            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
+              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Daily Target</div>
+              <div style="font-size:1.05rem;font-weight:800;">${calTarget.toLocaleString()} kcal</div>
+            </div>
+            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
+              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Food Consumed</div>
+              <div style="font-size:1.05rem;font-weight:800;">${eatenCal.toLocaleString()} kcal</div>
+            </div>
+            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
+              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Exercise Burned</div>
+              <div style="font-size:1.05rem;font-weight:800;color:#10b981;">+${burned.toLocaleString()} kcal</div>
+            </div>
+            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
+              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Net Remaining</div>
+              <div style="font-size:1.05rem;font-weight:800;color:${netRemaining >= 0 ? '#10b981' : '#ef4444'};">${netRemaining.toLocaleString()} kcal</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Food Log Analysis -->
+        <div class="brain-card-block">
+          <h4 style="margin:0 0 0.6rem 0;font-size:0.88rem;">🍽️ Food Log Analysis</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.55rem;margin-bottom:0.5rem;">
+            ${Object.keys(mealBuckets).map(slot => {
+              const cals = Math.round(mealBuckets[slot]);
+              const pct = eatenCal > 0 ? Math.round((cals / eatenCal) * 100) : 0;
+              return `
+                <div style="padding:0.5rem 0.6rem;background:var(--bg-elevated);border-radius:var(--radius-sm);border:1px solid var(--border-light);">
+                  <div style="font-size:0.72rem;font-weight:700;">${slot} (${mealCounts[slot]})</div>
+                  <div style="font-size:0.92rem;font-weight:800;">${cals} kcal <span style="font-size:0.7rem;font-weight:500;color:var(--text-muted);">(${pct}%)</span></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div style="font-size:0.76rem;color:var(--text-secondary);">
+            Avg protein / meal: <strong>${foods.length ? (pVal / foods.length).toFixed(1) : '0.0'}g</strong> • Total Dietary Fiber: <strong>${fibVal}g</strong>${topSlot && topSlot[1] > 0 ? ` • Highest calorie slot: <strong>${topSlot[0]}</strong> (${Math.round(topSlot[1])} kcal)` : ''}
+          </div>
+        </div>
+
+        <!-- 4. Macronutrient Breakup -->
+        <div class="brain-card-block">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
+            <h4 style="margin:0;font-size:0.88rem;">⚖️ Macronutrient Breakup</h4>
+            <span style="font-size:0.72rem;color:var(--text-muted);">Energy split: ${pShare}% Protein • ${cShare}% Carbs • ${fShare}% Fat</span>
+          </div>
+          <div class="nutrients-rda-grid">
+            ${[
+              { label: 'Protein', val: pVal, tgt: pTarget, unit: 'g', color: '#3b82f6' },
+              { label: 'Carbs', val: cVal, tgt: cTarget, unit: 'g', color: '#f59e0b' },
+              { label: 'Fat', val: fVal, tgt: fTarget, unit: 'g', color: '#ec4899' },
+              { label: 'Fiber', val: fibVal, tgt: 30, unit: 'g', color: '#10b981' }
+            ].map(m => {
+              const pct = Math.min(100, Math.round((m.val / Math.max(1, m.tgt)) * 100));
+              return `
+                <div class="nutrient-rda-row">
+                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:0.25rem;">
+                    <strong>${m.label}</strong>
+                    <span><strong>${m.val}${m.unit}</strong> / ${m.tgt}${m.unit} (${pct}%)</span>
+                  </div>
+                  <div style="height:6px;background:var(--border-light);border-radius:999px;overflow:hidden;">
+                    <div style="height:100%;width:${pct}%;background:${m.color};border-radius:999px;"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 5. Detailed Analysis — All Nutrients -->
+        <div class="brain-card-block">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
+            <div>
+              <h4 style="margin:0;font-size:0.88rem;">🧬 Detailed Micronutrient Analysis (All Nutrients)</h4>
+              <div style="font-size:0.72rem;color:var(--text-muted);">Hit vs Required daily intake across logged meals</div>
+            </div>
+            <button type="button" class="grocery-mini-btn" onclick="app.toggleNutrientRdaEditor()">⚙️ Edit Required RDAs</button>
+          </div>
+          <form id="nutrientRdaEditorPanel" onsubmit="app.saveCustomNutrientRdas(event)" style="display:none;padding:0.7rem;background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:var(--radius-sm);margin-bottom:0.7rem;">
+            <div style="font-size:0.74rem;font-weight:700;margin-bottom:0.45rem;">Customize Required Daily Nutrient Targets (e.g. Calcium 1000 mg, Iron 19 or 190 mg)</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:0.45rem;">
+              <label style="font-size:0.7rem;">Sodium (mg)<input type="number" step="1" id="rdaInputSodium" value="${rda.sodium}" style="padding:0.3rem;font-size:0.78rem;"></label>
+              <label style="font-size:0.7rem;">Cholesterol (mg)<input type="number" step="1" id="rdaInputCholesterol" value="${rda.cholesterol}" style="padding:0.3rem;font-size:0.78rem;"></label>
+              <label style="font-size:0.7rem;">Calcium (mg)<input type="number" step="1" id="rdaInputCalcium" value="${rda.calcium}" style="padding:0.3rem;font-size:0.78rem;"></label>
+              <label style="font-size:0.7rem;">Magnesium (mg)<input type="number" step="1" id="rdaInputMagnesium" value="${rda.magnesium}" style="padding:0.3rem;font-size:0.78rem;"></label>
+              <label style="font-size:0.7rem;">Zinc (mg)<input type="number" step="0.1" id="rdaInputZinc" value="${rda.zinc}" style="padding:0.3rem;font-size:0.78rem;"></label>
+              <label style="font-size:0.7rem;">Iron (mg)<input type="number" step="0.1" id="rdaInputIron" value="${rda.iron}" style="padding:0.3rem;font-size:0.78rem;"></label>
+              <label style="font-size:0.7rem;">Potassium (mg)<input type="number" step="1" id="rdaInputPotassium" value="${rda.potassium}" style="padding:0.3rem;font-size:0.78rem;"></label>
+              <label style="font-size:0.7rem;">Vit B12 (mcg)<input type="number" step="0.1" id="rdaInputB12" value="${rda.b12}" style="padding:0.3rem;font-size:0.78rem;"></label>
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:0.5rem;">
+              <button type="submit" class="btn-primary" style="width:auto;padding:0.35rem 0.9rem;font-size:0.76rem;">Save RDA Targets</button>
+            </div>
+          </form>
+          <div class="nutrients-rda-grid">
+            ${allNutrientRows.map(n => {
+              const pct = Math.min(100, Math.round((n.val / Math.max(0.1, n.req)) * 100));
+              const isOver = n.val > n.req;
+              const barColor = n.warnOver
+                ? (isOver ? '#ef4444' : '#10b981')
+                : (pct >= 80 ? '#10b981' : pct >= 40 ? '#d4a359' : '#3b82f6');
+              return `
+                <div class="nutrient-rda-row">
+                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:0.25rem;gap:0.4rem;">
+                    <strong>${n.name}</strong>
+                    <span><strong>${n.val} ${n.unit}</strong> / ${n.req} ${n.unit} (${pct}%)</span>
+                  </div>
+                  <div style="height:6px;background:var(--border-light);border-radius:999px;overflow:hidden;">
+                    <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 6. Weekly Trend (Last 7 Days) -->
+        <div class="brain-card-block">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
+            <h4 style="margin:0;font-size:0.88rem;">📈 7-Day Weekly Calorie Trend</h4>
+            <span style="font-size:0.72rem;color:var(--text-muted);">Goal: ${calTarget.toLocaleString()} kcal / day</span>
+          </div>
+          <div class="weekly-trend-bars">
+            ${dayLabels.map(dl => {
+              const cals = Math.round(weekByDate[dl.iso] || 0);
+              const hPct = cals > 0 ? Math.max(8, Math.min(100, Math.round((cals / maxWeekCal) * 100))) : 4;
+              const isSel = dl.iso === dateStr;
+              const fillColor = cals > calTarget ? '#ef4444' : isSel ? 'var(--gold-dark)' : '#10b981';
+              return `
+                <div class="weekly-bar-col" title="${dl.iso}: ${cals} kcal">
+                  <span style="font-size:0.65rem;color:var(--text-muted);">${cals || 0}</span>
+                  <div class="weekly-bar-track">
+                    <div class="weekly-bar-fill" style="height:${hPct}%;background:${fillColor};"></div>
+                  </div>
+                  <span style="font-size:0.68rem;font-weight:${isSel ? '800' : '600'};">${dl.short}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      console.error('Daily insights load error:', err);
+      body.innerHTML = `<div style="padding:1.5rem;color:#ef4444;">Failed to load Daily Insights: ${this.escapeHtmlSafe(err?.message || 'Error')}</div>`;
+    }
+  }
+
+  closeDailyInsightsModal() {
+    document.getElementById('dailyNutritionInsightsModal')?.classList.remove('active');
+  }
+
+  openAiDietPlanModal() {
+    const modal = document.getElementById('aiDietPlanModal');
+    const dateInput = document.getElementById('aiDietDateInput');
+    if (!modal) return;
+    if (dateInput && !dateInput.value) {
+      dateInput.value = this.selectedDate || this.getTodayDateString();
+    }
+    modal.classList.add('active');
+    const out = document.getElementById('aiDietPlanOutput');
+    if (out && !out.innerHTML.trim()) {
+      this.generateAiDietPlan();
+    }
+  }
+
+  closeAiDietPlanModal() {
+    document.getElementById('aiDietPlanModal')?.classList.remove('active');
+  }
+
+  escapeJsSingleQuote(str) {
+    return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  }
+
+  generateAiDietPlan() {
+    const out = document.getElementById('aiDietPlanOutput');
+    if (!out) return;
+    const planDate = document.getElementById('aiDietDateInput')?.value || this.selectedDate || this.getTodayDateString();
+    const style = document.getElementById('aiDietStyleInput')?.value || 'eggetarian';
+    const goal = document.getElementById('aiDietGoalInput')?.value || 'cut';
+
+    const targets = this.latestDashTargets || this.latestDashData?.targets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+    const calLimit = goal === 'cut' ? Number(targets.calories || 2150) : Number(targets.calories || 2150) + 120;
+    const recipes = Array.isArray(window.FYN_GO_TO_RECIPES) ? window.FYN_GO_TO_RECIPES : [];
+
+    const matchesStyle = (r) => {
+      const txt = `${r.name} ${(r.notes || '')}`.toLowerCase();
+      if (style === 'vegetarian') {
+        return !/\b(egg|chicken|fish|tuna|mutton|meat)\b/.test(txt);
+      }
+      if (style === 'eggetarian') {
+        return !/\b(chicken|fish|tuna|mutton|meat)\b/.test(txt);
+      }
+      return true;
+    };
+
+    const pool = recipes.filter(matchesStyle);
+    const byDensity = [...(pool.length ? pool : recipes)].sort((a, b) => (b.p / Math.max(1, b.cal)) - (a.p / Math.max(1, a.cal)));
+
+    const pickBySlot = (slotKeyword, fallbackIdx) => {
+      const found = byDensity.find(r => new RegExp(slotKeyword, 'i').test(r.type || r.name));
+      return found || byDensity[fallbackIdx % Math.max(1, byDensity.length)] || null;
+    };
+
+    const selected = [];
+    const usedIds = new Set();
+    const addUnique = (slotName, rx, idx) => {
+      let pick = byDensity.find(r => !usedIds.has(r.name) && new RegExp(rx, 'i').test(`${r.type || ''} ${r.name}`));
+      if (!pick) pick = byDensity.find(r => !usedIds.has(r.name)) || pickBySlot(rx, idx);
+      if (pick) {
+        usedIds.add(pick.name);
+        selected.push({ slot: slotName, recipe: pick });
+      }
+    };
+
+    addUnique('Breakfast', 'break|skyr|oats|egg|toast|bowl', 0);
+    addUnique('Lunch', 'lunch|curry|rice|paneer|soya|wrap|khichdi', 1);
+    addUnique('Snack', 'snack|whey|shake|sprout|chaat', 2);
+    addUnique('Dinner', 'dinner|platter|grilled|skillet|salad|chicken', 3);
+
+    const sum = selected.reduce((acc, s) => {
+      acc.cal += Number(s.recipe.cal || 0);
+      acc.p += Number(s.recipe.p || 0);
+      acc.c += Number(s.recipe.c || 0);
+      acc.f += Number(s.recipe.f || 0);
+      return acc;
+    }, { cal: 0, p: 0, c: 0, f: 0 });
+
+    this.lastGeneratedAiDietPlan = { planDate, style, goal, items: selected };
+
+    out.innerHTML = `
+      <div class="brain-card-block" style="border-left: 3px solid #10b981;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <strong>📅 Plan for ${this.escapeHtmlSafe(planDate)} (${this.escapeHtmlSafe(style)})</strong>
+          <span style="font-size:0.76rem;color:#10b981;font-weight:700;">Total: ${Math.round(sum.cal)} / ${Math.round(calLimit)} kcal • ${Math.round(sum.p)}g Protein</span>
+        </div>
+        <div style="font-size:0.74rem;color:var(--text-secondary);margin-top:0.25rem;">
+          Macros: ${Math.round(sum.p)}g P • ${Math.round(sum.c)}g C • ${Math.round(sum.f)}g F
+        </div>
+      </div>
+      ${selected.map(({ slot, recipe }) => `
+        <div class="brain-card-block" style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;">
+            <span class="dt-pill" style="margin-bottom:0.25rem;">${slot}</span>
+            <div style="font-weight:700;font-size:0.86rem;">${this.escapeHtmlSafe(recipe.name)}</div>
+            <div style="font-size:0.75rem;color:var(--text-secondary);margin-top:0.15rem;">
+              ${recipe.cal} kcal • <strong>${recipe.p}g P</strong> • ${recipe.c}g C • ${recipe.f}g F
+            </div>
+          </div>
+          <button type="button" class="grocery-mini-btn" style="border-color:var(--gold-dark);color:var(--gold-dark);" onclick="app.pickAiDietMeal('${this.escapeJsSingleQuote(recipe.name)}', '${slot}')">
+            + Fill &amp; Log
+          </button>
+        </div>
+      `).join('')}
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;flex-wrap:wrap;margin-top:0.25rem;">
+        <button type="button" class="btn-secondary" onclick="app.saveGeneratedDietPlanToTemplates()">
+          ⭐ Save Full Day to Saved Meals
+        </button>
+      </div>
+    `;
+  }
+
+  pickAiDietMeal(recipeName, slot) {
+    this.closeAiDietPlanModal();
+    this.navigate('food');
+    setTimeout(() => {
+      this.loadGoToRecipeToForm(recipeName);
+      const sel = document.getElementById('foodMealType');
+      if (sel && slot) sel.value = slot;
+    }, 140);
+  }
+
+  async saveGeneratedDietPlanToTemplates() {
+    const plan = this.lastGeneratedAiDietPlan;
+    if (!plan || !plan.items?.length) return;
+    let dayName = 'Usual';
+    try {
+      const d = new Date(plan.planDate + 'T12:00:00');
+      if (!Number.isNaN(d.getTime())) {
+        dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
+      }
+    } catch {}
+    let saved = 0;
+    for (const item of plan.items) {
+      try {
+        await this.apiFetch('/api/templates', {
+          method: 'POST',
+          body: {
+            dish_name: item.recipe.name,
+            meal_type: item.slot,
+            day_of_week: dayName,
+            calories: Number(item.recipe.cal || 0),
+            protein: Number(item.recipe.p || 0),
+            carbs: Number(item.recipe.c || 0),
+            fat: Number(item.recipe.f || 0),
+            scheduled_time: ''
+          }
+        });
+        saved++;
+      } catch (e) {
+        console.warn('Template save error:', e);
+      }
+    }
+    this.showToast(`Saved ${saved} AI Diet Plan meals to Saved Meals (${dayName})!`);
+    if (this.currentView === 'food') this.loadMealTemplates();
+  }
+
+  async openSnapGalleryModal() {
+    const modal = document.getElementById('snapGalleryModal');
+    const body = document.getElementById('snapGalleryBody');
+    if (!modal || !body) return;
+    modal.classList.add('active');
+    body.innerHTML = '<div style="padding:2rem;text-align:center;color:var(--text-muted);">Loading food snap gallery...</div>';
+
+    try {
+      const res = await this.apiFetch('/api/food?days=30');
+      const items = (res?.items || []).filter(item => item.image_url && String(item.image_url).trim().length > 5);
+      if (!items.length) {
+        body.innerHTML = `
+          <div style="text-align:center;padding:2rem;">
+            <p style="color:var(--text-secondary);margin-bottom:0.8rem;">No food snaps uploaded yet in the last 30 days.</p>
+            <button type="button" class="btn-primary" style="width:auto;" onclick="app.closeSnapGalleryModal(); app.triggerFoodSnapShortcut();">📷 Snap Your First Meal</button>
+          </div>
+        `;
+        return;
+      }
+      body.innerHTML = `
+        <div class="snap-gallery-grid">
+          ${items.map(f => `
+            <div class="snap-gallery-card">
+              <img src="${f.image_url}" alt="${this.escapeHtmlSafe(f.dish_name)}">
+              <div class="snap-gallery-meta">
+                <div style="font-weight:700;font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this.escapeHtmlSafe(f.dish_name)}</div>
+                <div style="font-size:0.7rem;color:var(--text-muted);">${f.logged_date || ''} • ${f.calories} kcal • ${f.protein}g P</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } catch (err) {
+      body.innerHTML = `<div style="padding:1.5rem;color:#ef4444;">Failed to load Snap Gallery: ${this.escapeHtmlSafe(err?.message || 'Error')}</div>`;
+    }
+  }
+
+  closeSnapGalleryModal() {
+    document.getElementById('snapGalleryModal')?.classList.remove('active');
   }
 
   showToast(message) {
