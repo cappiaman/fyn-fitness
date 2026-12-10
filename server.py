@@ -3479,22 +3479,26 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             dish_name = body.get('dish_name', 'Updated Meal').strip()
             meal_type = body.get('meal_type', 'Lunch')
             logged_time = body.get('logged_time', '').strip()
+            logged_date = (body.get('logged_date') or '').strip()
             calories = int(body.get('calories', 0))
             protein = float(body.get('protein', 0))
             carbs = float(body.get('carbs', 0))
             fat = float(body.get('fat', 0))
             fiber = float(body.get('fiber', 0))
             notes = body.get('notes', '')
+            c.execute('SELECT logged_date FROM food_logs WHERE id = ? AND user_id = ?', (food_id, user_id))
+            old_row = c.fetchone()
+            old_date = old_row['logged_date'] if old_row else today_str
+            target_date = logged_date or old_date
             c.execute('''
                 UPDATE food_logs
-                SET dish_name = ?, meal_type = ?, logged_time = ?, calories = ?, protein = ?, carbs = ?, fat = ?, fiber = ?, notes = ?
+                SET dish_name = ?, meal_type = ?, logged_time = ?, logged_date = ?, calories = ?, protein = ?, carbs = ?, fat = ?, fiber = ?, notes = ?
                 WHERE id = ? AND user_id = ?
-            ''', (dish_name, meal_type, logged_time, calories, protein, carbs, fat, fiber, notes, food_id, user_id))
+            ''', (dish_name, meal_type, logged_time, target_date, calories, protein, carbs, fat, fiber, notes, food_id, user_id))
             conn.commit()
-            c.execute('SELECT logged_date FROM food_logs WHERE id = ?', (food_id,))
-            frow = c.fetchone()
-            fdate = frow['logged_date'] if frow else today_str
-            calculate_daily_audit(user_id, fdate, conn)
+            calculate_daily_audit(user_id, target_date, conn)
+            if old_date and old_date != target_date:
+                calculate_daily_audit(user_id, old_date, conn)
             conn.close()
             return self.send_json({"message": "Food entry updated!", "id": food_id})
 

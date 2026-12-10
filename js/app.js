@@ -398,7 +398,60 @@ class FYNApp {
       this.loadAlarmsPage();
     }
 
+    this.syncDateTimeInputsForView(viewName);
     this.refreshIcons();
+  }
+
+  getNowTimeString() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  syncDateTimeInputsForView(viewName, forceNow = false) {
+    const defDate = forceNow ? this.getTodayDateString() : (this.selectedDate || this.getTodayDateString());
+    const defTime = this.getNowTimeString();
+    const setIf = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && (forceNow || !el.value)) el.value = val;
+    };
+    if (!viewName || viewName === 'food') {
+      setIf('foodLoggedDate', defDate);
+      setIf('foodLoggedTime', defTime);
+      setIf('recipeLabMealDate', defDate);
+      setIf('recipeLabMealTime', defTime);
+      setIf('manFoodDate', defDate);
+      setIf('manFoodTime', defTime);
+    }
+    if (!viewName || viewName === 'fitness') setIf('fitnessLoggedDate', defDate);
+    if (!viewName || viewName === 'sleep') setIf('sleepLoggedDate', defDate);
+    if (!viewName || viewName === 'weight') setIf('weightLoggedDate', defDate);
+  }
+
+  stampUploadDateTime(cat) {
+    const nowDate = this.getTodayDateString();
+    const nowTime = this.getNowTimeString();
+    this.lastUploadTimestamp = { date: nowDate, time: nowTime };
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = v;
+    };
+    if (cat === 'food') {
+      setVal('foodLoggedDate', nowDate);
+      setVal('foodLoggedTime', nowTime);
+    } else if (cat === 'fitness') {
+      setVal('fitnessLoggedDate', nowDate);
+    } else if (cat === 'sleep') {
+      setVal('sleepLoggedDate', nowDate);
+    } else if (cat === 'weight') {
+      setVal('weightLoggedDate', nowDate);
+    } else if (cat === 'recipe-main') {
+      setVal('recipeLabMealDate', nowDate);
+      setVal('recipeLabMealTime', nowTime);
+    } else if (cat === 'recipe-quick') {
+      setVal('qRecipeMealDate', nowDate);
+      setVal('qRecipeMealTime', nowTime);
+    }
+    return this.lastUploadTimestamp;
   }
 
   // -------------------------------------------------------------
@@ -2738,6 +2791,9 @@ class FYNApp {
       return;
     }
 
+    // Auto-select exact Date and Time of the moment of upload
+    this.stampUploadDateTime(cat);
+
     const reader = new FileReader();
     reader.onload = async (e) => {
       const b64 = e.target.result;
@@ -2919,11 +2975,12 @@ class FYNApp {
   async submitFood(e) {
     e.preventDefault();
     const timeEl = document.getElementById('foodLoggedTime');
+    const dateEl = document.getElementById('foodLoggedDate');
     const dishName = document.getElementById('foodDishName').value;
     const payload = {
       dish_name: dishName,
       meal_type: document.getElementById('foodMealType').value,
-      logged_time: timeEl ? timeEl.value.trim() : '',
+      logged_time: timeEl ? timeEl.value.trim() : this.getNowTimeString(),
       calories: parseInt(document.getElementById('foodCalories').value || 0),
       protein: parseFloat(document.getElementById('foodProtein').value || 0),
       carbs: parseFloat(document.getElementById('foodCarbs').value || 0),
@@ -2932,14 +2989,15 @@ class FYNApp {
       notes: document.getElementById('foodNotes').value,
       image_url: document.getElementById('foodImageUrl').value || this.uploadedUrls.food,
       ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
-      logged_date: this.selectedDate
+      logged_date: (dateEl && dateEl.value) ? dateEl.value : this.selectedDate
     };
 
     try {
       const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
-      this.showToast(this.formatFoodLoggedMessage('Meal logged!', res?.grocery_deductions));
+      this.showToast(this.formatFoodLoggedMessage(`Meal logged for ${payload.logged_date}!`, res?.grocery_deductions));
       this.clearPreview('food');
       document.getElementById('foodForm').reset();
+      this.syncDateTimeInputsForView('food');
       this.loadFoodList();
       this.loadDashboard();
       this.loadAiAudit();
@@ -2950,6 +3008,7 @@ class FYNApp {
       this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
       this.clearPreview('food');
       document.getElementById('foodForm').reset();
+      this.syncDateTimeInputsForView('food');
       this.loadFoodList();
       this.loadDashboard();
       this.showToast('Saved locally (fail-safe mode) & updated dashboard + grocery!');
@@ -2959,6 +3018,7 @@ class FYNApp {
 
   async submitFitness(e) {
     e.preventDefault();
+    const dateEl = document.getElementById('fitnessLoggedDate');
     const payload = {
       activity_type: document.getElementById('fitnessActivity').value,
       duration_min: parseInt(document.getElementById('fitnessDuration').value || 0),
@@ -2968,14 +3028,15 @@ class FYNApp {
       steps: parseInt(document.getElementById('fitnessSteps').value || 0),
       notes: document.getElementById('fitnessNotes').value,
       image_url: document.getElementById('fitnessImageUrl').value || this.uploadedUrls.fitness,
-      logged_date: this.selectedDate
+      logged_date: (dateEl && dateEl.value) ? dateEl.value : this.selectedDate
     };
 
     try {
       await this.apiFetch('/api/fitness', { method: 'POST', body: payload });
-      this.showToast('Workout logged! Dashboard synchronized.');
+      this.showToast(`Workout logged for ${payload.logged_date}! Dashboard synchronized.`);
       this.clearPreview('fitness');
       document.getElementById('fitnessForm').reset();
+      this.syncDateTimeInputsForView('fitness');
       this.loadFitnessList();
       this.loadDashboard();
       this.loadAiAudit();
@@ -3002,6 +3063,7 @@ class FYNApp {
     const scoreEl = document.getElementById('sleepScore');
     const awakeEl = document.getElementById('sleepAwake');
     const hrEl = document.getElementById('sleepRestHr');
+    const dateEl = document.getElementById('sleepLoggedDate');
 
     const payload = {
       total_hours: getValHM('sleepHoursH', 'sleepHoursM', 'sleepHours'),
@@ -3013,14 +3075,15 @@ class FYNApp {
       resting_hr: hrEl && hrEl.value !== '' ? parseInt(hrEl.value, 10) : 52,
       notes: document.getElementById('sleepNotes').value,
       image_url: document.getElementById('sleepImageUrl').value || this.uploadedUrls.sleep,
-      logged_date: this.selectedDate
+      logged_date: (dateEl && dateEl.value) ? dateEl.value : this.selectedDate
     };
 
     try {
       await this.apiFetch('/api/sleep', { method: 'POST', body: payload });
-      this.showToast('Sleep recorded! Dashboard synchronized.');
+      this.showToast(`Sleep recorded for ${payload.logged_date}! Dashboard synchronized.`);
       this.clearPreview('sleep');
       document.getElementById('sleepForm').reset();
+      this.syncDateTimeInputsForView('sleep');
       this.loadSleepList();
       this.loadDashboard();
       this.loadAiAudit();
@@ -3031,6 +3094,7 @@ class FYNApp {
 
   async submitWeight(e) {
     e.preventDefault();
+    const dateEl = document.getElementById('weightLoggedDate');
     const payload = {
       weight_kg: parseFloat(document.getElementById('weightVal').value || 0),
       body_fat_pct: parseFloat(document.getElementById('weightFatPct').value || 0),
@@ -3039,14 +3103,15 @@ class FYNApp {
       visceral_fat: parseInt(document.getElementById('weightVisceral').value || 0),
       notes: document.getElementById('weightNotes').value,
       image_url: document.getElementById('weightImageUrl').value || this.uploadedUrls.weight,
-      logged_date: this.selectedDate
+      logged_date: (dateEl && dateEl.value) ? dateEl.value : this.selectedDate
     };
 
     try {
       await this.apiFetch('/api/weight', { method: 'POST', body: payload });
-      this.showToast('Scale metrics saved! Dashboard synchronized.');
+      this.showToast(`Scale metrics saved for ${payload.logged_date}! Dashboard synchronized.`);
       this.clearPreview('weight');
       document.getElementById('weightForm').reset();
+      this.syncDateTimeInputsForView('weight');
       this.loadWeightList();
       this.loadDashboard();
       this.loadAiAudit();
@@ -3321,6 +3386,8 @@ class FYNApp {
   }
 
   resetQuickModalForms(specificTab = null) {
+    const defDate = this.selectedDate || this.getTodayDateString();
+    const defTime = this.getNowTimeString();
     // 1. Food Tab Form
     if (!specificTab || specificTab === 'food') {
       const qFoodName = document.getElementById('qFoodName');
@@ -3328,6 +3395,7 @@ class FYNApp {
       const qFoodProtein = document.getElementById('qFoodProtein');
       const qFoodCarbs = document.getElementById('qFoodCarbs');
       const qFoodFat = document.getElementById('qFoodFat');
+      const qFoodDate = document.getElementById('qFoodDate');
       const qFoodTime = document.getElementById('qFoodTime');
       const qFoodType = document.getElementById('qFoodType');
       const qFoodAiResultNote = document.getElementById('qFoodAiResultNote');
@@ -3338,7 +3406,8 @@ class FYNApp {
       if (qFoodProtein) qFoodProtein.value = '';
       if (qFoodCarbs) qFoodCarbs.value = '';
       if (qFoodFat) qFoodFat.value = '';
-      if (qFoodTime) qFoodTime.value = '';
+      if (qFoodDate) qFoodDate.value = defDate;
+      if (qFoodTime) qFoodTime.value = defTime;
       if (qFoodType) qFoodType.value = 'Snack';
       if (qFoodAiResultNote) {
         qFoodAiResultNote.textContent = '';
@@ -3357,12 +3426,14 @@ class FYNApp {
       const qFitBurn = document.getElementById('qFitBurn');
       const qFitHr = document.getElementById('qFitHr');
       const qFitSteps = document.getElementById('qFitSteps');
+      const qFitDate = document.getElementById('qFitDate');
 
       if (qFitType) qFitType.value = '';
       if (qFitDuration) qFitDuration.value = '';
       if (qFitBurn) qFitBurn.value = '';
       if (qFitHr) qFitHr.value = '';
       if (qFitSteps) qFitSteps.value = '';
+      if (qFitDate) qFitDate.value = defDate;
     }
 
     // 3. Sleep Tab Form
@@ -3373,6 +3444,7 @@ class FYNApp {
       const qSleepDeepH = document.getElementById('qSleepDeepH');
       const qSleepDeepM = document.getElementById('qSleepDeepM');
       const qSleepRestHr = document.getElementById('qSleepRestHr');
+      const qSleepDate = document.getElementById('qSleepDate');
 
       if (qSleepHoursH) qSleepHoursH.value = '';
       if (qSleepHoursM) qSleepHoursM.value = '';
@@ -3380,6 +3452,7 @@ class FYNApp {
       if (qSleepDeepH) qSleepDeepH.value = '';
       if (qSleepDeepM) qSleepDeepM.value = '';
       if (qSleepRestHr) qSleepRestHr.value = '';
+      if (qSleepDate) qSleepDate.value = defDate;
     }
 
     // 4. Weight / Scale Tab Form
@@ -3387,11 +3460,18 @@ class FYNApp {
       const qWeightVal = document.getElementById('qWeightVal');
       const qWeightFat = document.getElementById('qWeightFat');
       const qWeightNotes = document.getElementById('qWeightNotes');
+      const qWeightDate = document.getElementById('qWeightDate');
 
       if (qWeightVal) qWeightVal.value = '';
       if (qWeightFat) qWeightFat.value = '';
       if (qWeightNotes) qWeightNotes.value = '';
+      if (qWeightDate) qWeightDate.value = defDate;
     }
+
+    const qRecDate = document.getElementById('qRecipeMealDate');
+    const qRecTime = document.getElementById('qRecipeMealTime');
+    if (qRecDate && !qRecDate.value) qRecDate.value = defDate;
+    if (qRecTime && !qRecTime.value) qRecTime.value = defTime;
 
     // 5. Universal Photo Scanner Form
     if (!specificTab || specificTab === 'smart-photo') {
@@ -3436,6 +3516,12 @@ class FYNApp {
   async handleUniversalPhotoUpload(e) {
     const file = e.target.files ? e.target.files[0] : null;
     if (!file) return;
+
+    // Stamp exact upload moment Date & Time
+    this.lastUploadTimestamp = {
+      date: this.getTodayDateString(),
+      time: this.getNowTimeString()
+    };
 
     const emptyPrompt = document.getElementById('universalEmptyPrompt');
     const scanningState = document.getElementById('universalScanningState');
@@ -3739,16 +3825,28 @@ class FYNApp {
             </div>
           </div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Extraction Note</label>
-          <input type="text" id="uSleepNotes" value="${d.notes || 'Garmin Sleep Screenshot'}">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Sleep Date</label>
+            <input type="date" id="uSleepDate" value="${(this.lastUploadTimestamp && this.lastUploadTimestamp.date) || this.getTodayDateString()}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Extraction Note</label>
+            <input type="text" id="uSleepNotes" value="${d.notes || 'Garmin Sleep Screenshot'}">
+          </div>
         </div>
       `;
     } else if (cat === 'fitness') {
       html = `
-        <div class="form-group" style="margin-top: 0.5rem;">
-          <label class="form-label">Workout Type</label>
-          <input type="text" id="uFitType" value="${d.activity_type || 'Workout / Training'}">
+        <div class="form-grid-2" style="margin-top: 0.5rem;">
+          <div class="form-group">
+            <label class="form-label">Workout Type</label>
+            <input type="text" id="uFitType" value="${d.activity_type || 'Workout / Training'}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Workout Date</label>
+            <input type="date" id="uFitDate" value="${(this.lastUploadTimestamp && this.lastUploadTimestamp.date) || this.getTodayDateString()}">
+          </div>
         </div>
         <div class="form-grid-2">
           <div class="form-group">
@@ -3783,7 +3881,7 @@ class FYNApp {
             <input type="number" step="0.1" id="uWeightFat" value="${d.body_fat_pct || 28.5}">
           </div>
         </div>
-        <div class="form-grid-2">
+        <div class="form-grid-3">
           <div class="form-group">
             <label class="form-label">Muscle Mass (kg)</label>
             <input type="number" step="0.1" id="uWeightMuscle" value="${d.muscle_mass_kg || 78.0}">
@@ -3791,6 +3889,10 @@ class FYNApp {
           <div class="form-group">
             <label class="form-label">BMI</label>
             <input type="number" step="0.1" id="uWeightBmi" value="${d.bmi || (this.currentUser && this.currentUser.weight_kg && this.currentUser.height_cm ? +(this.currentUser.weight_kg / Math.pow(this.currentUser.height_cm / 100, 2)).toFixed(1) : 35.5)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Weigh-in Date</label>
+            <input type="date" id="uWeightDate" value="${(this.lastUploadTimestamp && this.lastUploadTimestamp.date) || this.getTodayDateString()}">
           </div>
         </div>
       `;
@@ -3800,7 +3902,7 @@ class FYNApp {
           <label class="form-label">Dish Name</label>
           <input type="text" id="uFoodName" value="${d.dish_name || 'Whole Wheat Roti with Aloo Gobi & Fresh Curd'}">
         </div>
-        <div class="form-grid-2">
+        <div class="form-grid-3">
           <div class="form-group">
             <label class="form-label">Meal Type</label>
             <select id="uFoodType">
@@ -3811,11 +3913,19 @@ class FYNApp {
             </select>
           </div>
           <div class="form-group">
+            <label class="form-label">Date</label>
+            <input type="date" id="uFoodDate" value="${(this.lastUploadTimestamp && this.lastUploadTimestamp.date) || this.getTodayDateString()}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Time</label>
+            <input type="time" id="uFoodTime" value="${(this.lastUploadTimestamp && this.lastUploadTimestamp.time) || this.getNowTimeString()}">
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group">
             <label class="form-label">Calories (kcal)</label>
             <input type="number" id="uFoodCalories" value="${d.calories || 420}">
           </div>
-        </div>
-        <div class="form-grid-2">
           <div class="form-group">
             <label class="form-label">Protein (g)</label>
             <input type="number" step="0.1" id="uFoodProtein" value="${d.protein || 14}">
@@ -3872,10 +3982,10 @@ class FYNApp {
           resting_hr: 52,
           notes: document.getElementById('uSleepNotes')?.value || 'Garmin Sleep Telemetry',
           image_url: imgUrl,
-          logged_date: this.selectedDate
+          logged_date: document.getElementById('uSleepDate')?.value || this.selectedDate
         };
         await this.apiFetch('/api/sleep', { method: 'POST', body: payload });
-        this.showToast('Garmin Sleep recorded and dashboard synchronized!');
+        this.showToast(`Garmin Sleep recorded for ${payload.logged_date} and dashboard synchronized!`);
 
       } else if (cat === 'fitness') {
         const payload = {
@@ -3887,10 +3997,10 @@ class FYNApp {
           steps: parseInt(document.getElementById('uFitSteps')?.value || 6800),
           notes: 'Garmin Workout OCR',
           image_url: imgUrl,
-          logged_date: this.selectedDate
+          logged_date: document.getElementById('uFitDate')?.value || this.selectedDate
         };
         await this.apiFetch('/api/fitness', { method: 'POST', body: payload });
-        this.showToast('Workout recorded and dashboard synchronized!');
+        this.showToast(`Workout recorded for ${payload.logged_date} and dashboard synchronized!`);
 
       } else if (cat === 'weight') {
         const payload = {
@@ -3901,10 +4011,10 @@ class FYNApp {
           visceral_fat: 6,
           notes: 'Scale OCR',
           image_url: imgUrl,
-          logged_date: this.selectedDate
+          logged_date: document.getElementById('uWeightDate')?.value || this.selectedDate
         };
         await this.apiFetch('/api/weight', { method: 'POST', body: payload });
-        this.showToast('Scale weight recorded and dashboard synchronized!');
+        this.showToast(`Scale weight recorded for ${payload.logged_date} and dashboard synchronized!`);
 
       } else if (cat === 'food') {
         if (this.activeMealEditor) {
@@ -3913,6 +4023,7 @@ class FYNApp {
         const payload = {
           dish_name: document.getElementById('uFoodName')?.value || 'Nutritious Meal',
           meal_type: document.getElementById('uFoodType')?.value || 'Lunch',
+          logged_time: document.getElementById('uFoodTime')?.value || this.getNowTimeString(),
           calories: parseInt(document.getElementById('uFoodCalories')?.value || 420),
           protein: parseFloat(document.getElementById('uFoodProtein')?.value || 14),
           carbs: parseFloat(document.getElementById('uFoodCarbs')?.value || 58),
@@ -3920,7 +4031,7 @@ class FYNApp {
           fiber: 6.5,
           notes: 'Food Vision Log',
           image_url: imgUrl,
-          logged_date: this.selectedDate
+          logged_date: document.getElementById('uFoodDate')?.value || this.selectedDate
         };
         await this.apiFetch('/api/food', { method: 'POST', body: payload });
         this.showToast('Meal logged and dashboard synchronized!');
@@ -4051,8 +4162,8 @@ class FYNApp {
     container.innerHTML = `
       <div class="food-editor-card">
         ${assistantBannerHtml}
-        <!-- Top Row: Meal Type Pill Dropdown -->
-        <div class="food-editor-top">
+        <!-- Top Row: Meal Type Pill Dropdown + Upload Date & Time -->
+        <div class="food-editor-top" style="flex-wrap: wrap; gap: 0.45rem;">
           <select id="feMealTypeSelect" class="food-meal-pill-select" onchange="app.onFoodMealTypeChange(this.value)">
             <option value="Morning Snack" ${this.activeMealEditor.meal_type === 'Morning Snack' ? 'selected' : ''}>Morning Snack ▾</option>
             <option value="Breakfast" ${this.activeMealEditor.meal_type === 'Breakfast' ? 'selected' : ''}>Breakfast ▾</option>
@@ -4060,6 +4171,10 @@ class FYNApp {
             <option value="Evening Snack" ${this.activeMealEditor.meal_type === 'Evening Snack' ? 'selected' : ''}>Evening Snack ▾</option>
             <option value="Dinner" ${this.activeMealEditor.meal_type === 'Dinner' ? 'selected' : ''}>Dinner ▾</option>
           </select>
+          <div style="display: flex; gap: 0.35rem; align-items: center;">
+            <input type="date" id="feLoggedDate" value="${(this.lastUploadTimestamp && this.lastUploadTimestamp.date) || this.getTodayDateString()}" style="font-size: 0.74rem; padding: 0.28rem 0.45rem; border-radius: 6px;">
+            <input type="time" id="feLoggedTime" value="${(this.lastUploadTimestamp && this.lastUploadTimestamp.time) || this.getNowTimeString()}" style="font-size: 0.74rem; padding: 0.28rem 0.45rem; border-radius: 6px;">
+          </div>
           <span style="font-size: 0.7rem; color: ${visionVerified ? '#10b981' : '#f59e0b'}; font-weight: 700; text-transform: uppercase;">
             ${statusBadgeText}
           </span>
@@ -4592,9 +4707,12 @@ class FYNApp {
       return;
     }
 
+    const feDateEl = document.getElementById('feLoggedDate');
+    const feTimeEl = document.getElementById('feLoggedTime');
     const payload = {
       dish_name: this.activeMealEditor.dish_name || 'Healthy Meal',
       meal_type: this.activeMealEditor.meal_type || 'Lunch',
+      logged_time: (feTimeEl && feTimeEl.value) ? feTimeEl.value.trim() : this.getNowTimeString(),
       calories: parseInt(this.activeMealEditor.calories || 0),
       protein: parseFloat(this.activeMealEditor.protein || 0),
       carbs: parseFloat(this.activeMealEditor.carbs || 0),
@@ -4604,7 +4722,7 @@ class FYNApp {
       notes: `Itemized breakdown (${(this.activeMealEditor.items || []).map(i => `${i.name}: ${i.weight_g}g`).join(', ')})`,
       image_url: this.activeMealEditor.imageUrl || this.currentUniversalScan?.imageUrl || '',
       ingredients_deduct: this.getRecipeIngredientsForDish(this.activeMealEditor.dish_name, this.activeMealEditor.items),
-      logged_date: this.selectedDate
+      logged_date: (feDateEl && feDateEl.value) ? feDateEl.value : this.selectedDate
     };
 
     try {
@@ -4639,18 +4757,19 @@ class FYNApp {
   async submitQuickFood(e) {
     e.preventDefault();
     const timeEl = document.getElementById('qFoodTime');
+    const dateEl = document.getElementById('qFoodDate');
     const fatEl = document.getElementById('qFoodFat');
     const dishName = document.getElementById('qFoodName').value;
     const payload = {
       dish_name: dishName,
       meal_type: document.getElementById('qFoodType').value,
-      logged_time: timeEl ? timeEl.value.trim() : '',
+      logged_time: timeEl && timeEl.value ? timeEl.value.trim() : this.getNowTimeString(),
       calories: parseInt(document.getElementById('qFoodCalories').value || 0),
       protein: parseFloat(document.getElementById('qFoodProtein').value || 0),
       carbs: parseFloat(document.getElementById('qFoodCarbs').value || 0),
       fat: parseFloat(fatEl ? fatEl.value || 0 : 0),
       ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
-      logged_date: this.selectedDate
+      logged_date: (dateEl && dateEl.value) ? dateEl.value : this.selectedDate
     };
     try {
       const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
@@ -4672,13 +4791,14 @@ class FYNApp {
 
   async submitQuickFitness(e) {
     e.preventDefault();
+    const qFitDateEl = document.getElementById('qFitDate');
     const payload = {
       activity_type: document.getElementById('qFitType').value,
       duration_min: parseInt(document.getElementById('qFitDuration').value || 0),
       calories_burned: parseInt(document.getElementById('qFitBurn').value || 0),
       avg_hr: parseInt(document.getElementById('qFitHr').value || 0),
       steps: parseInt(document.getElementById('qFitSteps').value || 0),
-      logged_date: this.selectedDate
+      logged_date: (qFitDateEl && qFitDateEl.value) ? qFitDateEl.value : this.selectedDate
     };
     try {
       await this.apiFetch('/api/fitness', { method: 'POST', body: payload });
@@ -4707,6 +4827,7 @@ class FYNApp {
 
     const qScoreRaw = document.getElementById('qSleepScore')?.value;
     const qHrRaw = document.getElementById('qSleepRestHr')?.value;
+    const qSleepDateEl = document.getElementById('qSleepDate');
 
     const payload = {
       total_hours: totalHours,
@@ -4716,7 +4837,7 @@ class FYNApp {
       light_hours: +(totalHours * 0.55).toFixed(2),
       resting_hr: qHrRaw !== undefined && qHrRaw !== '' ? parseInt(qHrRaw, 10) : 52,
       notes: `Quick Sleep Log: ${this.formatSleepDuration(totalHours)}`,
-      logged_date: this.selectedDate
+      logged_date: (qSleepDateEl && qSleepDateEl.value) ? qSleepDateEl.value : this.selectedDate
     };
     try {
       await this.apiFetch('/api/sleep', { method: 'POST', body: payload });
@@ -4731,11 +4852,12 @@ class FYNApp {
 
   async submitQuickWeight(e) {
     e.preventDefault();
+    const qWeightDateEl = document.getElementById('qWeightDate');
     const payload = {
       weight_kg: parseFloat(document.getElementById('qWeightVal').value || 0),
       body_fat_pct: parseFloat(document.getElementById('qWeightFat').value || 0),
       notes: document.getElementById('qWeightNotes').value,
-      logged_date: this.selectedDate
+      logged_date: (qWeightDateEl && qWeightDateEl.value) ? qWeightDateEl.value : this.selectedDate
     };
     try {
       await this.apiFetch('/api/weight', { method: 'POST', body: payload });
@@ -7486,6 +7608,8 @@ class FYNApp {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
+    this.stampUploadDateTime(scope === 'quick' ? 'recipe-quick' : 'recipe-main');
+
     if (!this.recipeLabelImages[scope]) {
       this.recipeLabelImages[scope] = [];
     }
@@ -7776,12 +7900,15 @@ class FYNApp {
 
     const dishName = data.dish_name || 'Custom Recipe Dish';
     const timeId = scope === 'quick' ? 'qRecipeMealTime' : 'recipeLabMealTime';
+    const dateId = scope === 'quick' ? 'qRecipeMealDate' : 'recipeLabMealDate';
     const mealTypeId = scope === 'quick' ? 'qRecipeMealType' : 'recipeLabMealType';
 
     const timeEl = document.getElementById(timeId);
+    const dateEl = document.getElementById(dateId);
     const mealTypeEl = document.getElementById(mealTypeId);
 
-    const loggedTime = timeEl && timeEl.value ? timeEl.value : new Date().toTimeString().substring(0, 5);
+    const loggedTime = timeEl && timeEl.value ? timeEl.value : this.getNowTimeString();
+    const loggedDate = dateEl && dateEl.value ? dateEl.value : (this.selectedDate || this.getTodayDateString());
     const mealType = mealTypeEl && mealTypeEl.value ? mealTypeEl.value : (data.meal_type || 'Lunch');
 
     const micros = data.micros || {};
@@ -7804,7 +7931,7 @@ class FYNApp {
         const wm = String(ing.quantity || '').match(/(\d+(?:\.\d+)?)/);
         return { name: ing.ingredient || '', qty: wm ? parseFloat(wm[1]) : 50, unit: 'g' };
       }).filter(x => x.name),
-      logged_date: this.selectedDate || this.getTodayDateString()
+      logged_date: loggedDate
     };
 
     try {
@@ -8628,7 +8755,7 @@ class FYNApp {
     const payload = {
       dish_name: dishName,
       meal_type: document.getElementById('manFoodType').value || 'Lunch',
-      logged_time: document.getElementById('manFoodTime').value || new Date().toTimeString().substring(0, 5),
+      logged_time: document.getElementById('manFoodTime').value || this.getNowTimeString(),
       calories: parseInt(document.getElementById('manFoodCal').value || 0, 10),
       protein: parseFloat(document.getElementById('manFoodP').value || 0),
       carbs: parseFloat(document.getElementById('manFoodC').value || 0),
@@ -8636,7 +8763,7 @@ class FYNApp {
       fiber: parseFloat(document.getElementById('manFoodFib').value || 0),
       notes: 'Manual Fail-Safe Food Log',
       ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
-      logged_date: this.selectedDate
+      logged_date: document.getElementById('manFoodDate')?.value || this.selectedDate
     };
 
     try {
@@ -8664,6 +8791,7 @@ class FYNApp {
     document.getElementById('editFoodId').value = f.id;
     document.getElementById('editFoodName').value = f.dish_name || '';
     document.getElementById('editFoodType').value = f.meal_type || 'Lunch';
+    document.getElementById('editFoodDate').value = f.logged_date || this.selectedDate || this.getTodayDateString();
     document.getElementById('editFoodTime').value = f.logged_time || '';
     document.getElementById('editFoodCal').value = f.calories || 0;
     document.getElementById('editFoodP').value = f.protein || 0;
@@ -8680,6 +8808,7 @@ class FYNApp {
       id: parseInt(document.getElementById('editFoodId').value, 10),
       dish_name: document.getElementById('editFoodName').value.trim(),
       meal_type: document.getElementById('editFoodType').value,
+      logged_date: document.getElementById('editFoodDate').value || this.selectedDate,
       logged_time: document.getElementById('editFoodTime').value,
       calories: parseInt(document.getElementById('editFoodCal').value || 0, 10),
       protein: parseFloat(document.getElementById('editFoodP').value || 0),
@@ -8695,7 +8824,7 @@ class FYNApp {
       this.showToast(`Updated "${payload.dish_name}"!`);
       await this.loadFoodList();
       await this.loadDashboard();
-      this.openPostMealBrainModal(mealPayload);
+      this.openPostMealBrainModal(payload);
       await this.loadAiAudit();
     } catch (err) {
       alert('Failed updating meal: ' + err.message);

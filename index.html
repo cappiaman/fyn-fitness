@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.8.7-sleep-score-fix">
+  <link rel="stylesheet" href="css/styles.css?v=5.8.9-date-time-auto">
 </head>
 <body class="unauth-mode">
 
@@ -794,6 +794,10 @@
                     </select>
                   </div>
                   <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" style="font-size: 0.7rem;">Date</label>
+                    <input type="date" id="manFoodDate">
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label" style="font-size: 0.7rem;">Time</label>
                     <input type="time" id="manFoodTime">
                   </div>
@@ -1502,6 +1506,10 @@
                     </select>
                   </div>
                   <div class="form-group">
+                    <label class="form-label">Date</label>
+                    <input type="date" id="foodLoggedDate">
+                  </div>
+                  <div class="form-group">
                     <label class="form-label">Time Eaten</label>
                     <input type="time" id="foodLoggedTime">
                   </div>
@@ -1623,6 +1631,10 @@
                       <option value="Dinner">Dinner</option>
                       <option value="Snack">Snack</option>
                     </select>
+                  </div>
+                  <div>
+                    <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Date</label>
+                    <input type="date" id="recipeLabMealDate" style="width: 100%; padding: 0.45rem 0.6rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary);">
                   </div>
                   <div>
                     <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Time Eaten</label>
@@ -1883,9 +1895,15 @@
                   </div>
                 </div>
 
-                <div class="form-group">
-                  <label class="form-label">Step Count</label>
-                  <input type="number" id="fitnessSteps" placeholder="6800">
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label class="form-label">Step Count</label>
+                    <input type="number" id="fitnessSteps" placeholder="6800">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Date</label>
+                    <input type="date" id="fitnessLoggedDate">
+                  </div>
                 </div>
 
                 <div class="form-group">
@@ -2047,9 +2065,15 @@
                   </div>
                 </div>
 
-                <div class="form-group">
-                  <label class="form-label">Resting HR (BPM)</label>
-                  <input type="number" id="sleepRestHr" placeholder="50">
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label class="form-label">Resting HR (BPM)</label>
+                    <input type="number" id="sleepRestHr" placeholder="50">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Sleep Date</label>
+                    <input type="date" id="sleepLoggedDate">
+                  </div>
                 </div>
 
                 <div class="form-group">
@@ -2157,9 +2181,15 @@
                   </div>
                 </div>
 
-                <div class="form-group">
-                  <label class="form-label">Visceral Fat Level (1-20)</label>
-                  <input type="number" id="weightVisceral" placeholder="5">
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label class="form-label">Visceral Fat Level (1-20)</label>
+                    <input type="number" id="weightVisceral" placeholder="5">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Weigh-in Date</label>
+                    <input type="date" id="weightLoggedDate">
+                  </div>
                 </div>
 
                 <div class="form-group">
@@ -3249,6 +3279,10 @@
                 </select>
               </div>
               <div>
+                <label class="form-label" style="font-size: 0.7rem; margin-bottom: 0.2rem;">Date</label>
+                <input type="date" id="qRecipeMealDate" style="width: 100%; padding: 0.4rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 4px; color: var(--text-primary);">
+              </div>
+              <div>
                 <label class="form-label" style="font-size: 0.7rem; margin-bottom: 0.2rem;">Time Eaten</label>
                 <input type="time" id="qRecipeMealTime" style="width: 100%; padding: 0.4rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 4px; color: var(--text-primary);">
               </div>
@@ -3298,6 +3332,10 @@
                 </select>
               </div>
               <div class="form-group">
+                <label class="form-label">Date</label>
+                <input type="date" id="qFoodDate">
+              </div>
+              <div class="form-group">
                 <label class="form-label">Time</label>
                 <input type="time" id="qFoodTime">
               </div>
@@ -3343,7 +3381,7 @@
                 <input type="number" id="qFitBurn" placeholder="450" required>
               </div>
             </div>
-            <div class="form-grid-2">
+            <div class="form-grid-3">
               <div class="form-group">
                 <label class="form-label">Avg Heart Rate</label>
                 <input type="number" id="qFitHr" placeholder="142">
@@ -3351,6 +3389,10 @@
               <div class="form-group">
                 <label class="form-label">Steps</label>
                 <input type="number" id="qFitSteps" placeholder="6500">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Date</label>
+                <input type="date" id="qFitDate">
               </div>
             </div>
             <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
@@ -3392,6 +3434,10 @@
                 <input type="number" id="qSleepRestHr" placeholder="52">
               </div>
             </div>
+            <div class="form-group">
+              <label class="form-label">Sleep Date</label>
+              <input type="date" id="qSleepDate">
+            </div>
             <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
               <button type="submit" class="btn-primary" style="flex: 2;">Log Sleep & Update Dashboard</button>
               <button type="button" class="btn-secondary" onclick="app.resetQuickModalForms('sleep')" style="flex: 1;" title="Erase unsaved sleep details">Clear Form</button>
@@ -3411,9 +3457,15 @@
                 <input type="number" step="0.1" id="qWeightFat" placeholder="16.8">
               </div>
             </div>
-            <div class="form-group">
-              <label class="form-label">Notes</label>
-              <input type="text" id="qWeightNotes" placeholder="HealthifyMe morning weigh-in">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Notes</label>
+                <input type="text" id="qWeightNotes" placeholder="HealthifyMe morning weigh-in">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Weigh-in Date</label>
+                <input type="date" id="qWeightDate">
+              </div>
             </div>
             <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
               <button type="submit" class="btn-primary" style="flex: 2;">Log Weight & Update Dashboard</button>
@@ -4141,6 +4193,10 @@
               </select>
             </div>
             <div class="form-group">
+              <label class="form-label">Date</label>
+              <input type="date" id="editFoodDate">
+            </div>
+            <div class="form-group">
               <label class="form-label">Time</label>
               <input type="time" id="editFoodTime">
             </div>
@@ -4561,7 +4617,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.8.7-sleep-score-fix"></script>
-  <script src="js/app.js?v=5.8.7-sleep-score-fix"></script>
+  <script src="js/supabase-client.js?v=5.8.9-date-time-auto"></script>
+  <script src="js/app.js?v=5.8.9-date-time-auto"></script>
 </body>
 </html>

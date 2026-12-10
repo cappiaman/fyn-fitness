@@ -1423,6 +1423,7 @@ window.FYN_SUPABASE = {
         fiber: parseFloat(body.fiber || 0),
         notes: body.notes || ''
       };
+      if (body.logged_date) updateData.logged_date = body.logged_date;
       const { data, error } = await sb.from('food_logs').update(updateData).eq('id', id).select();
       if (error) throw error;
       const logDate = data?.[0]?.logged_date || new Date().toISOString().split('T')[0];
