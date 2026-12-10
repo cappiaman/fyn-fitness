@@ -455,6 +455,248 @@ def parse_time_str(val_str: str) -> (float, int):
     m_val = int(m.group(2)) if m.group(2) else 0
     return round(h + (m_val / 60.0), 2), m_val
 
+def parse_sleep_duration_mins(val_str: str):
+    """Parse Garmin/Apple sleep token ('2h 46m', '28m', '--') into exact integer minutes, or None if unreadable."""
+    if val_str is None:
+        return None
+    s = str(val_str).strip()
+    if not s:
+        return None
+    if re.fullmatch(r'[-—–]{1,4}', s) or re.search(r'(?:^|\s)[-—–]{2}(?:\s|$)', s):
+        return 0
+    # Ignore clock timestamps like 06:20 or battery 74%
+    if re.search(r'\d{1,2}:\d{2}', s) or '%' in s:
+        return None
+    hm = re.search(r'(\d+)\s*h(?:ours?|rs?)?\s*(\d+)\s*m(?:in(?:utes?)?)?', s, re.IGNORECASE)
+    if hm:
+        return int(hm.group(1)) * 60 + int(hm.group(2))
+    h_only = re.search(r'(\d+)\s*h(?:ours?|rs?)?(?![a-z])', s, re.IGNORECASE)
+    m_only = re.search(r'(\d+)\s*m(?:in(?:utes?)?)?(?![a-z])', s, re.IGNORECASE)
+    if h_only or m_only:
+        h = int(h_only.group(1)) if h_only else 0
+        mins = int(m_only.group(1)) if m_only else 0
+        return h * 60 + mins
+    return None
+
+def parse_garmin_sleep_ocr(lines: list) -> dict:
+    """Label-aware + 2-column row-paired parser for Garmin Connect / Apple Health Sleep screenshots."""
+    cleaned_lines = []
+    for idx, raw in enumerate(lines):
+        s = re.sub(r'[•●◉◆]', ' ', str(raw)).strip()
+        if not s:
+            continue
+        # Skip phone status bar at very top (e.g. '00:26', '74', '1d 7d 4w 1y')
+        if idx <= 2 and re.match(r'^\d{1,2}:\d{2}(?:\s+\d{1,3}%?)?$', s):
+            continue
+        if re.match(r'^1d\b.*\b4w\b', s, re.IGNORECASE):
+            continue
+        cleaned_lines.append(s)
+
+    def extract_tokens(line_str):
+        """Return ordered duration/dash tokens in a line."""
+        toks = []
+        pattern = re.compile(r'(\d+\s*h(?:ours?|rs?)?\s*\d+\s*m(?:in(?:utes?)?)?|\d+\s*h(?:ours?|rs?)?|\d+\s*m(?:in(?:utes?)?)?|(?<![\w\d])[-—–]{2}(?![\w\d]))', re.IGNORECASE)
+        for m in pattern.finditer(line_str):
+            val = parse_sleep_duration_mins(m.group(0))
+            if val is not None:
+                toks.append(val)
+        return toks
+
+    stages = {'total': None, 'deep': None, 'light': None, 'rem': None, 'awake': None}
+    stage_patterns = [
+        ('total', r'\btotal\s*sleep\b'),
+        ('deep', r'\bdeep\b'),
+        ('light', r'\blight\b'),
+        ('rem', r'\brem\b'),
+        ('awake', r'\bawake\b'),
+    ]
+
+    # Pass 0: Handle 2-column split-row OCR BEFORE single-line pairing:
+    # Garmin renders a 2x2 stage grid:
+    #   --          2h 18m
+    #   Deep        Light
+    #   28m         7m
+    #   REM         Awake
+    # OCR may emit two value lines followed by two label lines, OR "2h 18m" followed by "Deep", "Light" when "--" drops.
+    def is_single_stage_label(s):
+        matched = [k for k, rx in stage_patterns if re.search(rx, s, re.IGNORECASE)]
+        return matched[0] if (len(matched) == 1 and not extract_tokens(s)) else None
+
+    consumed_indices = set()
+    i = 0
+    while i < len(cleaned_lines) - 1:
+        k1 = is_single_stage_label(cleaned_lines[i])
+        k2 = is_single_stage_label(cleaned_lines[i + 1])
+        if k1 and k2 and {k1, k2} in ({'deep', 'light'}, {'rem', 'awake'}):
+            # Look backward up to 2 lines (stop if hitting another label or consumed line)
+            vals = []
+            val_indices = []
+            for j in range(max(0, i - 2), i):
+                if j in consumed_indices or is_single_stage_label(cleaned_lines[j]):
+                    continue
+                if re.search(r'\btotal\s*sleep\b', cleaned_lines[j], re.IGNORECASE):
+                    continue
+                tks = extract_tokens(cleaned_lines[j])
+                if tks:
+                    vals.extend(tks)
+                    val_indices.append(j)
+            if len(vals) >= 2:
+                stages[k1] = vals[-2]
+                stages[k2] = vals[-1]
+                consumed_indices.update(val_indices[-2:])
+                consumed_indices.add(i)
+                consumed_indices.add(i + 1)
+            elif len(vals) == 1 and {k1, k2} == {'deep', 'light'}:
+                # One token survived before [Deep, Light] because "--" dropped in OCR:
+                # Assign large stage (>50% likely Light) to light and leave deep=None for Total-Light-REM solver
+                stages['light'] = vals[0]
+                consumed_indices.update(val_indices)
+                consumed_indices.add(i)
+                consumed_indices.add(i + 1)
+            i += 2
+            continue
+        i += 1
+
+    # Pass 1: Explicit inline & vertical-adjacent pairing (Value -> Label or Label -> Value)
+    for i, line in enumerate(cleaned_lines):
+        if i in consumed_indices:
+            continue
+        # Skip sleep timeline legend row like "Deep Light REM Awake" all on 1 line
+        matched_labels = [k for k, rx in stage_patterns if re.search(rx, line, re.IGNORECASE)]
+        if len(matched_labels) >= 3:
+            continue
+
+        if len(matched_labels) == 2:
+            # 2-column label row (e.g. "Deep  Light" or "REM  Awake")
+            row_toks = extract_tokens(line)
+            if len(row_toks) < 2 and i > 0 and (i - 1) not in consumed_indices:
+                row_toks = extract_tokens(cleaned_lines[i - 1])
+            if len(row_toks) < 2 and i >= 2:
+                prev2 = [] if (i - 2) in consumed_indices else extract_tokens(cleaned_lines[i - 2])
+                prev1 = [] if (i - 1) in consumed_indices else extract_tokens(cleaned_lines[i - 1])
+                if len(prev2) == 1 and len(prev1) == 1:
+                    row_toks = [prev2[0], prev1[0]]
+            if len(row_toks) >= 2:
+                if stages[matched_labels[0]] is None:
+                    stages[matched_labels[0]] = row_toks[0]
+                if stages[matched_labels[1]] is None:
+                    stages[matched_labels[1]] = row_toks[1]
+            elif len(row_toks) == 1 and set(matched_labels) == {'deep', 'light'} and stages['light'] is None:
+                stages['light'] = row_toks[0]
+            continue
+
+        if len(matched_labels) == 1:
+            k = matched_labels[0]
+            if stages[k] is not None:
+                continue
+            inline_toks = extract_tokens(line)
+            if inline_toks:
+                stages[k] = inline_toks[0]
+                continue
+            # Check line immediately above (Garmin Connect puts metric ABOVE its label)
+            if i > 0 and (i - 1) not in consumed_indices:
+                above_toks = extract_tokens(cleaned_lines[i - 1])
+                if len(above_toks) == 1:
+                    stages[k] = above_toks[0]
+                    consumed_indices.add(i - 1)
+                    continue
+            # Check line immediately below (some layouts put label ABOVE value)
+            if i + 1 < len(cleaned_lines) and (i + 1) not in consumed_indices:
+                below_toks = extract_tokens(cleaned_lines[i + 1])
+                if len(below_toks) == 1 and not any(re.search(rx, cleaned_lines[i + 1], re.IGNORECASE) for _, rx in stage_patterns):
+                    stages[k] = below_toks[0]
+                    consumed_indices.add(i + 1)
+                    continue
+
+    # Pass 3: Timeline span cross-check (e.g. "06:20" and "09:13" at bottom)
+    timeline_span_mins = None
+    all_text = ' '.join(cleaned_lines)
+    # Only consider bottom half HH:MM pairs so we ignore phone clock at top
+    bottom_text = ' '.join(cleaned_lines[len(cleaned_lines) // 2:]) if len(cleaned_lines) >= 4 else all_text
+    times = re.findall(r'\b([01]?\d|2[0-3]):([0-5]\d)\b', bottom_text)
+    if len(times) >= 2:
+        t1 = int(times[-2][0]) * 60 + int(times[-2][1])
+        t2 = int(times[-1][0]) * 60 + int(times[-1][1])
+        diff = (t2 - t1) if t2 >= t1 else (1440 - t1 + t2)
+        if 15 <= diff <= 900:
+            timeline_span_mins = diff
+
+    # Pass 4: Fallback duration collection across all lines if labels failed
+    all_durs = []
+    for line in cleaned_lines:
+        for t in extract_tokens(line):
+            if t > 0:
+                all_durs.append(t)
+
+    if stages['total'] is None:
+        if all_durs:
+            stages['total'] = max(all_durs)
+        elif timeline_span_mins is not None:
+            stages['total'] = max(0, timeline_span_mins - (stages['awake'] or 0))
+
+    # Mathematical conservation: Total Sleep = Deep + Light + REM
+    # If Deep had "--" dropped by OCR while Light & REM & Total are known -> Deep = Total - Light - REM (= 0 when 2h46m - 2h18m - 28m = 0!)
+    t_m = stages['total']
+    d_m = stages['deep']
+    l_m = stages['light']
+    r_m = stages['rem']
+    if t_m is not None:
+        if d_m is None and l_m is not None and r_m is not None:
+            d_m = max(0, t_m - l_m - r_m)
+        elif l_m is None and d_m is not None and r_m is not None:
+            l_m = max(0, t_m - d_m - r_m)
+        elif r_m is None and d_m is not None and l_m is not None:
+            r_m = max(0, t_m - d_m - l_m)
+
+    if t_m is None and any(x is not None for x in (d_m, l_m, r_m)):
+        t_m = (d_m or 0) + (l_m or 0) + (r_m or 0)
+
+    # Last-resort synthetic default ONLY when zero telemetry was detected at all
+    if t_m is None:
+        t_m = 450
+        d_m = 75 if d_m is None else d_m
+        l_m = 270 if l_m is None else l_m
+        r_m = 105 if r_m is None else r_m
+    else:
+        d_m = 0 if d_m is None else d_m
+        l_m = max(0, t_m - d_m - (r_m or 0)) if l_m is None else l_m
+        r_m = max(0, t_m - d_m - l_m) if r_m is None else r_m
+
+    a_m = stages['awake'] if stages['awake'] is not None else 0
+
+    # Sleep Score: ONLY extract explicitly labeled score (number before OR after 'Sleep Score'); never confuse status-bar battery %
+    score_m = (
+        re.search(r'(?:sleep\s*score|overall\s*score|\bscore\b)[:\s]*(\d{2,3})(?!\s*%)', all_text, re.IGNORECASE)
+        or re.search(r'\b(\d{2,3})\s+(?:sleep\s*score|overall\s*score|\bscore\b)', all_text, re.IGNORECASE)
+    )
+    if score_m and 1 <= int(score_m.group(1)) <= 100:
+        sleep_score = int(score_m.group(1))
+    else:
+        sleep_score = 0 if t_m < 180 else min(98, max(40, round((t_m / 480.0) * 86)))
+
+    def fmt_hm(mins):
+        h, m = divmod(int(mins), 60)
+        return f"{h}h {m}m" if h > 0 else f"{m}m"
+
+    return {
+        'total_hours': round(t_m / 60.0, 2),
+        'total_h': t_m // 60,
+        'total_m': t_m % 60,
+        'deep_hours': round(d_m / 60.0, 2),
+        'deep_h': d_m // 60,
+        'deep_m': d_m % 60,
+        'light_hours': round(l_m / 60.0, 2),
+        'light_h': l_m // 60,
+        'light_m': l_m % 60,
+        'rem_hours': round(r_m / 60.0, 2),
+        'rem_h': r_m // 60,
+        'rem_m': r_m % 60,
+        'awake_min': int(a_m),
+        'sleep_score': int(sleep_score),
+        'resting_hr': 52,
+        'notes': f"Garmin Sleep Telemetry: {fmt_hm(t_m)} total (Deep: {fmt_hm(d_m)}, Light: {fmt_hm(l_m)}, REM: {fmt_hm(r_m)}, Awake: {a_m}m)"
+    }
+
 def extract_from_ocr_text(ocr_text: str, category: str = "auto") -> dict:
     lines = [l.strip() for l in ocr_text.splitlines() if l.strip()]
     full_text = ' '.join(lines)
@@ -500,31 +742,7 @@ def extract_from_ocr_text(ocr_text: str, category: str = "auto") -> dict:
     res = {'category': detected_cat, '_source': 'native-vision-ocr', 'raw_ocr_lines': lines[:12]}
     
     if detected_cat == 'sleep':
-        tokens = re.findall(r'(\d+\s*h\s*\d+\s*m|\d+\s*h|\d+\s*m)', full_text, re.IGNORECASE)
-        total_h, _ = parse_time_str(tokens[0]) if len(tokens) > 0 else (8.8, 48)
-        deep_h, _ = parse_time_str(tokens[1]) if len(tokens) > 1 else (1.37, 22)
-        light_h, _ = parse_time_str(tokens[2]) if len(tokens) > 2 else (5.08, 5)
-        rem_h, _ = parse_time_str(tokens[3]) if len(tokens) > 3 else (2.35, 21)
-        _, awake_m = parse_time_str(tokens[4]) if len(tokens) > 4 else (0.0, 10)
-        
-        sleep_score = 88
-        for l in lines:
-            if re.match(r'^\d{2,3}$', l):
-                val = int(l)
-                if 50 <= val <= 100 and val != 57: # skip battery icon percentages
-                    sleep_score = val
-                    break
-                    
-        res.update({
-            'total_hours': total_h,
-            'deep_hours': deep_h,
-            'light_hours': light_h,
-            'rem_hours': rem_h,
-            'awake_min': awake_m,
-            'sleep_score': sleep_score,
-            'resting_hr': 52,
-            'notes': f'Garmin Sleep: {tokens[0] if tokens else "8h 48m"} total (Deep: {tokens[1] if len(tokens)>1 else "1h 22m"}, REM: {tokens[3] if len(tokens)>3 else "2h 21m"}, Light: {tokens[2] if len(tokens)>2 else "5h 5m"}, Awake: {tokens[4] if len(tokens)>4 else "10m"})'
-        })
+        res.update(parse_garmin_sleep_ocr(lines))
         
     elif detected_cat == 'fitness':
         cal = 480
@@ -709,7 +927,7 @@ def analyze_with_gemini(image_path: str = "", image_base64: str = "", mime_type:
                 "auto": f"Examine this health image (food/meal plate/packaging, Garmin sleep, Garmin workout, or weighing scale). Identify category ('food', 'sleep', 'fitness', or 'weight'). CRITICAL: Any meal, food, beverage, food label, or food tracker app MUST be 'food' (never 'weight'). If food, identify EVERY visible food item accurately and populate the items array with realistic weights and macros. {food_schema}",
                 "food": f"You are an expert HealthifyMe / NIN & USDA nutritionist. Inspect this food image carefully and identify EVERY visible item/ingredient and portion weight in grams. Do not guess unrelated dishes. {food_schema}",
                 "fitness": "Analyze this workout screenshot. Extract activity_type, duration_min, calories_burned, avg_hr, distance_km, steps. Respond ONLY in JSON.",
-                "sleep": "Analyze this sleep screenshot. Extract total_hours, sleep_score, deep_hours, rem_hours, light_hours, awake_min, resting_hr. Respond ONLY in JSON.",
+                "sleep": "Analyze this Garmin Connect / Apple Health sleep screenshot EXACTLY. Extract JSON with integer hour+min AND decimal hours: total_h, total_m, total_hours, deep_h, deep_m, deep_hours, light_h, light_m, light_hours, rem_h, rem_m, rem_hours, awake_min, sleep_score, resting_hr, notes. CRITICAL RULES: (1) If any stage shows '--' (e.g. '-- Deep'), its hours/minutes MUST be 0 (never invent a number). (2) NEVER use phone top status-bar battery % or clock time (e.g. '00:26', '74') as sleep_score or sleep time; if no explicit Sleep Score is shown, set sleep_score to 0. Respond ONLY in JSON.",
                 "weight": "Analyze this scale screenshot. Extract weight_kg, body_fat_pct, muscle_mass_kg, bmi, visceral_fat. Respond ONLY in JSON."
             }
             prompt = prompts.get(category, prompts["auto"])

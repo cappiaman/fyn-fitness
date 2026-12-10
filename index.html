@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.8.3-clean-ui">
+  <link rel="stylesheet" href="css/styles.css?v=5.8.4-garmin-sleep-goals">
 </head>
 <body class="unauth-mode">
 
@@ -265,6 +265,9 @@
                 <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;" id="ytSelectedDateLabel">Tap any day on the calendar or generate an AI Diet Plan</div>
               </div>
               <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary" onclick="app.openGoalCourseModal()" style="font-size: 0.76rem; padding: 0.38rem 0.75rem;">
+                  🎯 Edit Calories &amp; Course
+                </button>
                 <button type="button" class="btn-secondary" onclick="app.openAiDietPlanModal()" style="font-size: 0.76rem; padding: 0.38rem 0.75rem; border-color: var(--gold-dark); color: var(--gold-dark);">
                   🤖 AI Diet Plan
                 </button>
@@ -312,6 +315,49 @@
                   <button type="button" class="yt-action-pill" onclick="app.navigate('sleep')">😴 Log Sleep</button>
                   <button type="button" class="yt-action-pill" onclick="app.navigate('weight')">⚖️ Log Scale</button>
                   <button type="button" class="yt-action-pill" onclick="app.logWaterIntake(250)">💧 +250ml Water</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Morning / Afternoon / Evening Calorie Distribution -->
+            <div class="yt-daypart-grid" id="ytDayPartCalories">
+              <div class="yt-daypart-pill">
+                <span class="yt-daypart-label">🌅 Morning <small>(Before 12 PM)</small></span>
+                <strong id="ytMorningCal">0 kcal</strong>
+              </div>
+              <div class="yt-daypart-pill">
+                <span class="yt-daypart-label">☀️ Afternoon <small>(12–5 PM)</small></span>
+                <strong id="ytAfternoonCal">0 kcal</strong>
+              </div>
+              <div class="yt-daypart-pill">
+                <span class="yt-daypart-label">🌙 Evening <small>(5 PM+)</small></span>
+                <strong id="ytEveningCal">0 kcal</strong>
+              </div>
+            </div>
+
+            <!-- Calories to Burn Today (Walk, Exercise & Non-Food Activity) -->
+            <div class="yt-burn-tracker-card" id="ytBurnTrackerBox">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                <div>
+                  <strong style="font-size: 0.84rem;">🔥 Calories to Burn Today (Walk, Exercise &amp; Activity)</strong>
+                  <div style="font-size: 0.72rem; color: var(--text-muted);" id="ytBurnEquivalents">
+                    Loading activity burn equivalents...
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                  <span style="font-size: 0.78rem; font-weight: 800;" id="ytBurnStatusBadge">0 / 500 kcal burned</span>
+                  <button type="button" class="grocery-mini-btn" onclick="app.openGoalCourseModal('burn')">✏️ Edit Burn Target</button>
+                </div>
+              </div>
+              <div class="yt-burn-progress-track">
+                <div class="yt-burn-progress-fill" id="ytBurnProgressFill" style="width: 0%;"></div>
+              </div>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                <span style="font-size: 0.75rem; font-weight: 700; color: var(--gold-dark);" id="ytBurnLeftLabel">500 kcal left to burn today</span>
+                <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                  <button type="button" class="yt-action-pill" onclick="app.openQuickBurnModal('Brisk Walk')">🚶 +Log Walk</button>
+                  <button type="button" class="yt-action-pill" onclick="app.openQuickBurnModal('Strength & Workout')">🏋️ +Log Exercise</button>
+                  <button type="button" class="yt-action-pill" onclick="app.openQuickBurnModal('Sports / Cardio / Activity')">⚡ +Other Activity</button>
                 </div>
               </div>
             </div>
@@ -1216,14 +1262,32 @@
                 <button type="button" class="grocery-mini-btn" onclick="app.openDailyInsightsModal()" style="border-color: var(--gold-dark); color: var(--gold-dark); padding: 0.4rem 0.75rem;">
                   📊 Daily Insights →
                 </button>
+                <button type="button" class="grocery-mini-btn" onclick="app.openGoalCourseModal()">
+                  🎯 Edit Calories &amp; Course
+                </button>
                 <button type="button" class="grocery-mini-btn" onclick="app.openAiDietPlanModal()">
                   🤖 AI Diet Plan
                 </button>
               </div>
             </div>
 
+            <div class="yt-daypart-grid" id="foodDayPartCalories" style="margin-top: 0.25rem;">
+              <div class="yt-daypart-pill">
+                <span class="yt-daypart-label">🌅 Morning</span>
+                <strong id="foodMorningCal">0 kcal</strong>
+              </div>
+              <div class="yt-daypart-pill">
+                <span class="yt-daypart-label">☀️ Afternoon</span>
+                <strong id="foodAfternoonCal">0 kcal</strong>
+              </div>
+              <div class="yt-daypart-pill">
+                <span class="yt-daypart-label">🌙 Evening</span>
+                <strong id="foodEveningCal">0 kcal</strong>
+              </div>
+            </div>
+
             <div class="food-track-shortcuts">
-              <button type="button" class="yt-action-pill" onclick="document.getElementById('foodImageInput')?.click()">📷 Click Photo</button>
+              <button type="button" class="yt-action-pill" onclick="document.getElementById('foodFileInput')?.click()">📷 Click Photo</button>
               <button type="button" class="yt-action-pill" onclick="document.getElementById('foodDishName')?.focus(); document.getElementById('foodForm')?.scrollIntoView({behavior:'smooth', block:'center'})">➕ Add Manually</button>
               <button type="button" class="yt-action-pill" onclick="document.getElementById('goToRecipesGrid')?.scrollIntoView({behavior:'smooth', block:'center'})">🍳 Insight Recipes</button>
               <button type="button" class="yt-action-pill" onclick="app.openSnapGalleryModal()">🖼️ Snap Gallery</button>
@@ -4313,6 +4377,102 @@
     </div>
   </div>
 
+  <!-- Edit Daily Calories, Activity Burn Goal & Course Modal -->
+  <div id="goalCourseModal" class="modal-overlay" onclick="if(event.target === this) app.closeGoalCourseModal()">
+    <div class="modal-dialog" style="max-width: 620px; max-height: 92vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.45rem;">
+            <i data-lucide="target" style="width: 19px; height: 19px; color: var(--gold-dark);"></i>
+            <h3 class="modal-title" style="margin: 0;">Edit Daily Calories, Burn Goal &amp; Set Course</h3>
+          </div>
+          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">Choose your fitness course preset or customize exact daily calories, macros &amp; non-food burn target</div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="app.closeGoalCourseModal()" title="Close">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body" style="overflow-y: auto; display: flex; flex-direction: column; gap: 0.9rem;">
+        <div>
+          <label class="form-label" style="margin-bottom: 0.45rem; display: block;">1. Select Your Course / Phase</label>
+          <div class="course-preset-grid" id="coursePresetGrid">
+            <button type="button" class="course-preset-btn" data-course="cut" onclick="app.applyCoursePreset('cut')">
+              <strong>🔥 Fat Loss Cut</strong>
+              <span>2,150 kcal • 165g P • Burn 600</span>
+            </button>
+            <button type="button" class="course-preset-btn" data-course="aggressive" onclick="app.applyCoursePreset('aggressive')">
+              <strong>⚡ Aggressive Cut</strong>
+              <span>1,850 kcal • 170g P • Burn 650</span>
+            </button>
+            <button type="button" class="course-preset-btn" data-course="recomp" onclick="app.applyCoursePreset('recomp')">
+              <strong>⚖️ Lean Recomp</strong>
+              <span>2,500 kcal • 175g P • Burn 500</span>
+            </button>
+            <button type="button" class="course-preset-btn" data-course="bulk" onclick="app.applyCoursePreset('bulk')">
+              <strong>💪 Lean Gain</strong>
+              <span>2,900 kcal • 170g P • Burn 400</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="goalCourseForm" onsubmit="app.saveGoalCourseModal(event)" style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <div class="form-grid-2">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Course Name</label>
+              <input type="text" id="gcCourseName" placeholder="e.g. Summer Fat Loss Cut">
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Target Goal Date</label>
+              <input type="date" id="gcTargetDate">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Daily Calorie Intake Target (kcal)</label>
+              <input type="number" id="gcCalories" min="1000" max="6000" required>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Calories to Burn via Walk / Exercise / Activity (kcal)</label>
+              <input type="number" id="gcBurnKcal" min="100" max="3000" required>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Protein (g)</label>
+              <input type="number" id="gcProtein" min="40" max="400" required>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Carbs (g)</label>
+              <input type="number" id="gcCarbs" min="20" max="700" required>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Fat (g)</label>
+              <input type="number" id="gcFat" min="15" max="250" required>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Daily Steps Target</label>
+              <input type="number" id="gcSteps" min="1000" max="40000" step="500" required>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Goal Weight (kg)</label>
+              <input type="number" id="gcWeight" min="35" max="250" step="0.1" required>
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.25rem;">
+            <button type="button" class="btn-secondary" onclick="app.closeGoalCourseModal()">Cancel</button>
+            <button type="submit" class="btn-primary" style="width: auto; padding: 0.55rem 1.3rem;">Save Daily Calories &amp; Course</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Daily Insights Modal (HealthifyMe-Style: Highlight, Food Log Analysis, Budget, Macros, All Nutrients, Weekly Trend) -->
   <div id="dailyNutritionInsightsModal" class="modal-overlay" onclick="if(event.target === this) app.closeDailyInsightsModal()">
     <div class="modal-dialog" style="max-width: 720px; max-height: 92vh; display: flex; flex-direction: column;">
@@ -4401,7 +4561,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.8.3-clean-ui"></script>
-  <script src="js/app.js?v=5.8.3-clean-ui"></script>
+  <script src="js/supabase-client.js?v=5.8.4-garmin-sleep-goals"></script>
+  <script src="js/app.js?v=5.8.4-garmin-sleep-goals"></script>
 </body>
 </html>

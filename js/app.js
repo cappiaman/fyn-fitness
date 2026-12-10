@@ -2887,11 +2887,11 @@ class FYNApp {
       setHM('sleepRemH', 'sleepRemM', 'sleepRem', d.rem_hours, d.rem_h, d.rem_m);
       setHM('sleepLightH', 'sleepLightM', 'sleepLight', d.light_hours, d.light_h, d.light_m);
 
-      if (d.awake_min !== undefined) {
+      if (d.awake_min !== undefined && d.awake_min !== null) {
         const elAwake = document.getElementById('sleepAwake');
         if (elAwake) elAwake.value = d.awake_min;
       }
-      if (d.sleep_score) {
+      if (d.sleep_score !== undefined && d.sleep_score !== null) {
         const elScore = document.getElementById('sleepScore');
         if (elScore) elScore.value = d.sleep_score;
       }
@@ -2999,14 +2999,18 @@ class FYNApp {
       return parseFloat(elHidden?.value || 0);
     };
 
+    const scoreEl = document.getElementById('sleepScore');
+    const awakeEl = document.getElementById('sleepAwake');
+    const hrEl = document.getElementById('sleepRestHr');
+
     const payload = {
       total_hours: getValHM('sleepHoursH', 'sleepHoursM', 'sleepHours'),
-      sleep_score: parseInt(document.getElementById('sleepScore').value || 88, 10),
+      sleep_score: scoreEl && scoreEl.value !== '' ? parseInt(scoreEl.value, 10) : 0,
       deep_hours: getValHM('sleepDeepH', 'sleepDeepM', 'sleepDeep'),
       rem_hours: getValHM('sleepRemH', 'sleepRemM', 'sleepRem'),
       light_hours: getValHM('sleepLightH', 'sleepLightM', 'sleepLight'),
-      awake_min: parseInt(document.getElementById('sleepAwake').value || 10, 10),
-      resting_hr: parseInt(document.getElementById('sleepRestHr').value || 52, 10),
+      awake_min: awakeEl && awakeEl.value !== '' ? parseInt(awakeEl.value, 10) : 0,
+      resting_hr: hrEl && hrEl.value !== '' ? parseInt(hrEl.value, 10) : 52,
       notes: document.getElementById('sleepNotes').value,
       image_url: document.getElementById('sleepImageUrl').value || this.uploadedUrls.sleep,
       logged_date: this.selectedDate
@@ -10642,11 +10646,257 @@ class FYNApp {
       const burned = Math.round(Number(fit.total_active_burn ?? fit.calories_burned ?? 0));
       sumEl.textContent = `${mealCount} meal${mealCount === 1 ? '' : 's'} • ${fitCount} workout${fitCount === 1 ? '' : 's'}${burned ? ` (${burned} kcal burned)` : ''}`;
     }
+
+    const timelineFoods = Array.isArray(d.timeline)
+      ? d.timeline.filter(item => item.category === 'food')
+      : [];
+    const localQueue = typeof this.getFailsafeFoodsForDate === 'function' ? this.getFailsafeFoodsForDate(this.selectedDate || this.getTodayDateString()) : [];
+    const foodsForDayPart = timelineFoods.length ? timelineFoods.concat(localQueue) : (this.cachedFoodItems || localQueue);
+    this.updateDayPartCaloriesUI(foodsForDayPart);
+    this.updateBurnTrackerUI(d);
+  }
+
+  computeDayPartCalories(foods) {
+    const out = { morning: 0, afternoon: 0, evening: 0 };
+    const list = Array.isArray(foods) ? foods : [];
+    list.forEach(item => {
+      const cals = Math.round(Number(item.calories || 0));
+      if (!cals) return;
+      const t = String(item.logged_time || '').trim();
+      let bucket = null;
+      const m = t.match(/^(\d{1,2}):(\d{2})/);
+      if (m) {
+        let hr = parseInt(m[1], 10);
+        if (/pm/i.test(t) && hr < 12) hr += 12;
+        if (/am/i.test(t) && hr === 12) hr = 0;
+        if (hr < 12) bucket = 'morning';
+        else if (hr < 17) bucket = 'afternoon';
+        else bucket = 'evening';
+      } else {
+        const mt = String(item.meal_type || '').toLowerCase();
+        if (/break|morning/.test(mt)) bucket = 'morning';
+        else if (/lunch|afternoon/.test(mt)) bucket = 'afternoon';
+        else bucket = 'evening';
+      }
+      out[bucket] += cals;
+    });
+    return out;
+  }
+
+  updateDayPartCaloriesUI(foods) {
+    const dp = this.computeDayPartCalories(foods);
+    const setTxt = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = `${Math.round(v).toLocaleString()} kcal`;
+    };
+    setTxt('ytMorningCal', dp.morning);
+    setTxt('ytAfternoonCal', dp.afternoon);
+    setTxt('ytEveningCal', dp.evening);
+    setTxt('foodMorningCal', dp.morning);
+    setTxt('foodAfternoonCal', dp.afternoon);
+    setTxt('foodEveningCal', dp.evening);
+  }
+
+  updateBurnTrackerUI(dashData) {
+    const d = dashData || this.latestDashData || {};
+    const targets = d.targets || this.latestDashTargets || {};
+    const fit = d.fitness || {};
+    const burnTarget = Math.max(100, Math.round(Number(targets.burn_kcal ?? targets.burn_target_kcal ?? this.currentUser?.burn_target_kcal ?? 500)));
+    const burned = Math.round(Number(fit.total_active_burn ?? fit.calories_burned ?? 0));
+    const remaining = Math.max(0, burnTarget - burned);
+    const pct = Math.min(100, Math.round((burned / burnTarget) * 100));
+
+    const statusEl = document.getElementById('ytBurnStatusBadge');
+    const barEl = document.getElementById('ytBurnProgressFill');
+    const leftEl = document.getElementById('ytBurnLeftLabel');
+    const eqEl = document.getElementById('ytBurnEquivalents');
+
+    if (statusEl) statusEl.textContent = `${burned.toLocaleString()} / ${burnTarget.toLocaleString()} kcal burned (${pct}%)`;
+    if (barEl) barEl.style.width = `${pct}%`;
+
+    if (remaining === 0) {
+      if (leftEl) {
+        leftEl.textContent = `Goal Complete! +${(burned - burnTarget).toLocaleString()} kcal extra burned`;
+        leftEl.style.color = '#10b981';
+      }
+      if (eqEl) eqEl.textContent = 'Daily non-food calorie burn target achieved via walk, workout, or activity!';
+    } else {
+      if (leftEl) {
+        leftEl.textContent = `${remaining.toLocaleString()} kcal left to burn today`;
+        leftEl.style.color = 'var(--gold-dark)';
+      }
+      const walkMins = Math.max(5, Math.round(remaining / 4.5));
+      const walkSteps = Math.round(remaining / 0.042);
+      const gymMins = Math.max(5, Math.round(remaining / 7.0));
+      const cardioMins = Math.max(5, Math.round(remaining / 10.0));
+      if (eqEl) {
+        eqEl.textContent = `Burn options: 🚶 ~${walkMins}m brisk walk (~${walkSteps.toLocaleString()} steps) • 🏋️ ~${gymMins}m workout • ⚡ ~${cardioMins}m cardio`;
+      }
+    }
+  }
+
+  openQuickBurnModal(activityPreset = 'Brisk Walk') {
+    if (!this.currentUser) {
+      this.openAuthModal('login');
+      return;
+    }
+    this.openQuickUpdateModal();
+    this.switchQuickTab('fitness');
+    const t = this.latestDashTargets || this.latestDashData?.targets || {};
+    const burnTarget = Number(t.burn_kcal ?? t.burn_target_kcal ?? this.currentUser?.burn_target_kcal ?? 500);
+    const burned = Number(this.latestDashData?.fitness?.total_active_burn ?? this.latestDashData?.fitness?.calories_burned ?? 0);
+    const rem = Math.max(100, Math.round(burnTarget - burned));
+
+    const typeEl = document.getElementById('qFitType');
+    const durEl = document.getElementById('qFitDuration');
+    const burnEl = document.getElementById('qFitBurn');
+    const stepsEl = document.getElementById('qFitSteps');
+
+    if (typeEl) typeEl.value = activityPreset;
+    if (/walk/i.test(activityPreset)) {
+      const mins = Math.min(90, Math.max(20, Math.round(rem / 4.5)));
+      if (durEl) durEl.value = mins;
+      if (burnEl) burnEl.value = Math.round(mins * 4.5);
+      if (stepsEl) stepsEl.value = Math.round(mins * 105);
+    } else if (/strength|workout/i.test(activityPreset)) {
+      const mins = Math.min(75, Math.max(30, Math.round(rem / 7.0)));
+      if (durEl) durEl.value = mins;
+      if (burnEl) burnEl.value = Math.round(mins * 7.0);
+    } else {
+      const mins = Math.min(60, Math.max(20, Math.round(rem / 9.0)));
+      if (durEl) durEl.value = mins;
+      if (burnEl) burnEl.value = Math.round(mins * 9.0);
+    }
+    if (burnEl) burnEl.focus();
+  }
+
+  getGoalCourseMeta() {
+    const uid = this.currentUser?.id || 'guest';
+    try {
+      return JSON.parse(localStorage.getItem(`fyn_course_meta_${uid}`) || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  async openGoalCourseModal(focusSection = '') {
+    if (!this.currentUser) {
+      this.openAuthModal('login');
+      return;
+    }
+    const modal = document.getElementById('goalCourseModal');
+    if (!modal) return;
+    modal.classList.add('active');
+
+    let s = this.latestDashTargets || {};
+    try {
+      const res = await this.apiFetch('/api/targets');
+      if (res && res.settings) s = res.settings;
+    } catch (_) {}
+
+    const meta = this.getGoalCourseMeta();
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el && v !== undefined && v !== null) el.value = v;
+    };
+    setVal('gcCourseName', meta.courseName || 'Fat Loss & Performance Cut');
+    setVal('gcTargetDate', meta.targetDate || '');
+    setVal('gcCalories', s.calorie_target ?? s.calories ?? 2150);
+    setVal('gcBurnKcal', s.burn_target_kcal ?? s.burn_kcal ?? 500);
+    setVal('gcProtein', s.protein_target ?? s.protein ?? 155);
+    setVal('gcCarbs', s.carbs_target ?? s.carbs ?? 175);
+    setVal('gcFat', s.fat_target ?? s.fat ?? 75);
+    setVal('gcSteps', s.step_target ?? s.steps ?? 10000);
+    setVal('gcWeight', s.weight_target_kg ?? 74.0);
+
+    document.querySelectorAll('#coursePresetGrid .course-preset-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.course === meta.presetKey);
+    });
+
+    if (focusSection === 'burn') {
+      setTimeout(() => document.getElementById('gcBurnKcal')?.focus(), 120);
+    } else {
+      setTimeout(() => document.getElementById('gcCalories')?.focus(), 120);
+    }
+  }
+
+  closeGoalCourseModal() {
+    document.getElementById('goalCourseModal')?.classList.remove('active');
+  }
+
+  applyCoursePreset(presetKey) {
+    const presets = {
+      cut: { name: 'Fat Loss Cut', cal: 2150, burn: 600, p: 165, c: 210, f: 70, steps: 10000 },
+      aggressive: { name: 'Aggressive Fat Loss', cal: 1850, burn: 650, p: 170, c: 155, f: 60, steps: 12000 },
+      recomp: { name: 'Lean Body Recomp', cal: 2500, burn: 500, p: 175, c: 280, f: 75, steps: 10000 },
+      bulk: { name: 'Lean Muscle Gain', cal: 2900, burn: 400, p: 170, c: 375, f: 80, steps: 8500 }
+    };
+    const p = presets[presetKey];
+    if (!p) return;
+    this.selectedCoursePresetKey = presetKey;
+    document.getElementById('gcCourseName').value = p.name;
+    document.getElementById('gcCalories').value = p.cal;
+    document.getElementById('gcBurnKcal').value = p.burn;
+    document.getElementById('gcProtein').value = p.p;
+    document.getElementById('gcCarbs').value = p.c;
+    document.getElementById('gcFat').value = p.f;
+    document.getElementById('gcSteps').value = p.steps;
+    document.querySelectorAll('#coursePresetGrid .course-preset-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.course === presetKey);
+    });
+  }
+
+  async saveGoalCourseModal(e) {
+    e.preventDefault();
+    const uid = this.currentUser?.id || 'guest';
+    const payload = {
+      calorie_target: parseInt(document.getElementById('gcCalories').value || 2150, 10),
+      burn_target_kcal: parseInt(document.getElementById('gcBurnKcal').value || 500, 10),
+      protein_target: parseInt(document.getElementById('gcProtein').value || 155, 10),
+      carbs_target: parseInt(document.getElementById('gcCarbs').value || 175, 10),
+      fat_target: parseInt(document.getElementById('gcFat').value || 75, 10),
+      step_target: parseInt(document.getElementById('gcSteps').value || 10000, 10),
+      weight_target_kg: parseFloat(document.getElementById('gcWeight').value || 74.0)
+    };
+    const courseMeta = {
+      presetKey: this.selectedCoursePresetKey || 'custom',
+      courseName: document.getElementById('gcCourseName').value.trim() || 'Custom Course',
+      targetDate: document.getElementById('gcTargetDate').value || ''
+    };
+    try {
+      localStorage.setItem(`fyn_course_meta_${uid}`, JSON.stringify(courseMeta));
+    } catch {}
+
+    try {
+      await this.apiFetch('/api/targets', { method: 'POST', body: payload });
+      this.latestDashTargets = {
+        calories: payload.calorie_target,
+        protein: payload.protein_target,
+        carbs: payload.carbs_target,
+        fat: payload.fat_target,
+        burn_kcal: payload.burn_target_kcal,
+        burn_target_kcal: payload.burn_target_kcal,
+        steps: payload.step_target
+      };
+      this.closeGoalCourseModal();
+      this.showToast(`Course "${courseMeta.courseName}" saved! Daily goal: ${payload.calorie_target} kcal • Burn goal: ${payload.burn_target_kcal} kcal`);
+      await this.checkAuth();
+      this.loadDashboard();
+      if (this.currentView === 'food') {
+        this.loadFoodList();
+      }
+      if (document.getElementById('dailyNutritionInsightsModal')?.classList.contains('active')) {
+        this.openDailyInsightsModal(this.insightsSlotFilter || 'All Meals');
+      }
+    } catch (err) {
+      alert('Failed updating course targets: ' + err.message);
+    }
   }
 
   updateFoodTrackTopFromList(foods) {
     const targetDate = this.selectedDate || this.getTodayDateString();
     const list = (Array.isArray(foods) ? foods : []).filter(item => (item.logged_date || targetDate) === targetDate);
+    this.updateDayPartCaloriesUI(list);
     const totals = list.reduce((acc, item) => {
       acc.cal += Number(item.calories || 0);
       acc.p += Number(item.protein || 0);
@@ -10950,7 +11200,7 @@ class FYNApp {
       // Contributors per macro
       const sortedByCal = [...foods].sort((a, b) => Number(b.calories || 0) - Number(a.calories || 0));
 
-      // Food Log Analysis across slots
+      // Food Log Analysis across slots & Morning / Afternoon / Evening
       const mealBuckets = { Breakfast: 0, Lunch: 0, Dinner: 0, Snack: 0 };
       const mealCounts = { Breakfast: 0, Lunch: 0, Dinner: 0, Snack: 0 };
       dayFoods.forEach(item => {
@@ -10958,6 +11208,10 @@ class FYNApp {
         mealBuckets[key] += Number(item.calories || 0);
         mealCounts[key] += 1;
       });
+      const dayPart = this.computeDayPartCalories(dayFoods);
+      const burnGoal = Math.max(100, Math.round(Number(dailyTargets.burn_kcal ?? dailyTargets.burn_target_kcal ?? this.currentUser?.burn_target_kcal ?? 500)));
+      const dayBurned = Math.round(Number(dashRes?.fitness?.total_active_burn ?? dashRes?.fitness?.calories_burned ?? 0));
+      const burnRem = Math.max(0, burnGoal - dayBurned);
 
       // Micronutrients + Custom RDAs
       const rda = this.getNutrientRdaTargets();
@@ -11036,9 +11290,12 @@ class FYNApp {
         <!-- 2. Your Calorie Budget & Macronutrients Breakup (HealthifyMe Clean Style) -->
         <div class="hm-clean-card">
           <div class="hm-clean-card-body" style="display:flex;flex-direction:column;gap:0.85rem;">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
               <span style="font-weight:800;font-size:0.9rem;">🔴 Your Calorie Budget (${this.escapeHtmlSafe(this.insightsSlotFilter)})</span>
-              <span style="font-size:0.72rem;color:var(--text-muted);">${foods.length} meal${foods.length === 1 ? '' : 's'}</span>
+              <div style="display:flex;align-items:center;gap:0.5rem;">
+                <span style="font-size:0.72rem;color:var(--text-muted);">${foods.length} meal${foods.length === 1 ? '' : 's'}</span>
+                <button type="button" class="grocery-mini-btn" onclick="app.closeDailyInsightsModal(); app.openGoalCourseModal();" style="font-size:0.7rem;padding:0.2rem 0.55rem;">🎯 Edit Calories &amp; Course</button>
+              </div>
             </div>
 
             <div class="hm-budget-hero-row">
@@ -11124,8 +11381,36 @@ class FYNApp {
           </div>
         ` : ''}
 
-        <!-- 4. Food Log Analysis Slot Breakdown -->
+        <!-- 4. Food Log Analysis (Morning / Afternoon / Evening + Meal Slots + Activity Burn Goal) -->
         <div class="brain-card-block">
+          <h4 style="margin:0 0 0.55rem 0;font-size:0.86rem;">🌅 Morning / Afternoon / Evening Calories</h4>
+          <div class="yt-daypart-grid" style="margin-bottom:0.75rem;">
+            <div class="yt-daypart-pill">
+              <span class="yt-daypart-label">🌅 Morning</span>
+              <strong>${dayPart.morning.toLocaleString()} kcal</strong>
+            </div>
+            <div class="yt-daypart-pill">
+              <span class="yt-daypart-label">☀️ Afternoon</span>
+              <strong>${dayPart.afternoon.toLocaleString()} kcal</strong>
+            </div>
+            <div class="yt-daypart-pill">
+              <span class="yt-daypart-label">🌙 Evening</span>
+              <strong>${dayPart.evening.toLocaleString()} kcal</strong>
+            </div>
+          </div>
+
+          <h4 style="margin:0 0 0.55rem 0;font-size:0.86rem;">🔥 Calories to Burn via Walk / Exercise / Activity</h4>
+          <div class="yt-burn-tracker-card" style="margin-bottom:0.75rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <strong style="font-size:0.82rem;">${dayBurned.toLocaleString()} / ${burnGoal.toLocaleString()} kcal burned</strong>
+              <span style="font-size:0.76rem;font-weight:700;color:${burnRem === 0 ? '#10b981' : 'var(--gold-dark)'};">${burnRem === 0 ? 'Burn Goal Achieved!' : `${burnRem} kcal left to burn`}</span>
+            </div>
+            <div class="yt-burn-progress-track">
+              <div class="yt-burn-progress-fill" style="width:${Math.min(100, Math.round((dayBurned / burnGoal) * 100))}%;"></div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--text-muted);">${burnRem > 0 ? `Options: 🚶 ~${Math.max(5, Math.round(burnRem / 4.5))}m brisk walk (${Math.round(burnRem / 0.042).toLocaleString()} steps) • 🏋️ ~${Math.max(5, Math.round(burnRem / 7))}m exercise • ⚡ ~${Math.max(5, Math.round(burnRem / 10))}m cardio` : 'Daily activity burn goal completed!'}</div>
+          </div>
+
           <h4 style="margin:0 0 0.55rem 0;font-size:0.86rem;">🍽️ Food Log Analysis (All Day Slots)</h4>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.5rem;">
             ${Object.keys(mealBuckets).map(slot => {

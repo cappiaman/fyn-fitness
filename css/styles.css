@@ -5559,6 +5559,110 @@ body.light-theme .garmin-brand-pill {
   }
 }
 
+/* Morning / Afternoon / Evening Calorie Strip + Non-Food Burn Tracker + Course Modal */
+.yt-daypart-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.55rem;
+}
+
+.yt-daypart-pill {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  padding: 0.55rem 0.72rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.yt-daypart-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.yt-daypart-label small {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+}
+
+.yt-daypart-pill strong {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.yt-burn-tracker-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.yt-burn-progress-track {
+  height: 8px;
+  background: var(--bg-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.yt-burn-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f97316, #10b981);
+  border-radius: 999px;
+  transition: width 0.45s ease;
+}
+
+.course-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.55rem;
+}
+
+.course-preset-btn {
+  text-align: left;
+  padding: 0.68rem 0.8rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: var(--text-primary);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.course-preset-btn strong {
+  font-size: 0.82rem;
+}
+
+.course-preset-btn span {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+.course-preset-btn.active,
+.course-preset-btn:hover {
+  border-color: var(--gold-dark);
+  background: rgba(196, 139, 40, 0.08);
+}
+
+@media (max-width: 768px) {
+  .yt-daypart-grid {
+    grid-template-columns: 1fr;
+  }
+  .course-preset-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 

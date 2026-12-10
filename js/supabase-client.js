@@ -2126,8 +2126,8 @@ window.FYN_SUPABASE = {
 // Direct multimodal analysis via Google Gemini API + Tesseract.js OCR
 // ===================================================================
 
-// Downscale & compress high-resolution mobile photos for fast OCR and minimal storage bloat
-function downscaleImageForOCR(base64Str, maxWidth = 1000, quality = 0.85) {
+// Downscale & compress high-resolution mobile photos for fast OCR (with auto dark-mode inversion for Garmin Connect Dark UI)
+function downscaleImageForOCR(base64Str, maxWidth = 1000, quality = 0.85, autoInvertDark = true) {
   return new Promise((resolve) => {
     try {
       if (!base64Str || typeof Image === 'undefined' || !base64Str.startsWith('data:image')) {
@@ -2137,7 +2137,6 @@ function downscaleImageForOCR(base64Str, maxWidth = 1000, quality = 0.85) {
       img.onload = () => {
         let width = img.width;
         let height = img.height;
-        if (width <= maxWidth && height <= maxWidth && base64Str.length < 90000) return resolve(base64Str);
         if (width > height) {
           if (width > maxWidth) {
             height = Math.round((height * maxWidth) / width);
@@ -2154,6 +2153,28 @@ function downscaleImageForOCR(base64Str, maxWidth = 1000, quality = 0.85) {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
+
+        if (autoInvertDark) {
+          try {
+            const imgData = ctx.getImageData(0, 0, width, height);
+            const data = imgData.data;
+            let lumSum = 0;
+            let sampleCount = 0;
+            for (let i = 0; i < data.length; i += 32) {
+              lumSum += (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+              sampleCount++;
+            }
+            if (sampleCount > 0 && (lumSum / sampleCount) < 92) {
+              // Dark-mode screenshot (e.g. Garmin black background): invert for crisp OCR recognition
+              for (let i = 0; i < data.length; i += 4) {
+                data[i] = 255 - data[i];
+                data[i + 1] = 255 - data[i + 1];
+                data[i + 2] = 255 - data[i + 2];
+              }
+              ctx.putImageData(imgData, 0, 0);
+            }
+          } catch (_) {}
+        }
         resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.onerror = () => resolve(base64Str);
@@ -2196,6 +2217,12 @@ If this image is FOOD:
 - Name the actual dish accurately (do NOT guess random dishes).
 - Break down EVERY visible ingredient into the "items" array with realistic estimated weight in grams ("weight_g"), calories, protein, carbs, fat, fiber, and exact per-gram rates ("cal_per_g", "p_per_g", "c_per_g", "f_per_g", "fib_per_g").
 - Ensure the top-level "calories", "protein", "carbs", "fat", "fiber" match the exact sum of "items".
+
+If this image is SLEEP (e.g. Garmin Connect / Apple Health Sleep screenshot):
+- Read exact durations above or next to Total Sleep, Deep, Light, REM, and Awake.
+- If a stage shows "--" (e.g. "-- Deep"), its duration MUST be 0 (0.0 hours). NEVER guess fake values.
+- NEVER use the top phone status bar time (e.g. "00:26") or battery number (e.g. "74") as sleep time or sleep_score. If no Sleep Score is shown, set sleep_score to 0.
+- Also populate integer helper fields "total_h", "total_m", "deep_h", "deep_m", "light_h", "light_m", "rem_h", "rem_m".
 
 Respond ONLY with a valid JSON object matching this schema:
 {
@@ -2393,107 +2420,171 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
   };
 
   if (detectedCat === 'sleep') {
-    // 1. High-Precision Garmin Sleep Parser
-    const parseTokenToMins = (str) => {
-      if (!str) return 0;
-      const hMatch = str.match(/(\d+)\s*h(?:ours?)?/i);
-      const mMatch = str.match(/(\d+)\s*m(?:ins?)?/i);
-      const h = hMatch ? parseInt(hMatch[1], 10) : 0;
-      const m = mMatch ? parseInt(mMatch[1], 10) : 0;
-      return h * 60 + m;
+    const parseSleepDurationMins = (valStr) => {
+      if (valStr == null) return null;
+      const s = String(valStr).trim();
+      if (!s) return null;
+      if (/^[-—–]{1,4}$/.test(s) || /(?:^|\s)[-—–]{2}(?:\s|$)/.test(s)) return 0;
+      if (/\d{1,2}:\d{2}/.test(s) || s.includes('%')) return null;
+      const hm = s.match(/(\d+)\s*h(?:ours?|rs?)?\s*(\d+)\s*m(?:in(?:utes?)?)?/i);
+      if (hm) return parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10);
+      const hOnly = s.match(/(\d+)\s*h(?:ours?|rs?)?(?![a-z])/i);
+      const mOnly = s.match(/(\d+)\s*m(?:in(?:utes?)?)?(?![a-z])/i);
+      if (hOnly || mOnly) {
+        return (hOnly ? parseInt(hOnly[1], 10) * 60 : 0) + (mOnly ? parseInt(mOnly[1], 10) : 0);
+      }
+      return null;
     };
 
-    // Extract all "Xh Ym" or "Xh"
-    const hmRegex = /(\d+)\s*h(?:ours?)?(?:\s*(\d+)\s*m(?:ins?)?)?/gi;
-    const allMatches = [];
-    let m;
-    while ((m = hmRegex.exec(text)) !== null) {
-      const mins = parseTokenToMins(m[0]);
-      if (mins > 0 && !allMatches.some(item => item.mins === mins)) {
-        allMatches.push({ raw: m[0], mins, index: m.index });
+    const rawLines = String(ocrText || '').split(/\r?\n/);
+    const cleanedLines = [];
+    rawLines.forEach((raw, idx) => {
+      const s = raw.replace(/[•●◉◆]/g, ' ').trim();
+      if (!s) return;
+      if (idx <= 2 && /^\d{1,2}:\d{2}(?:\s+\d{1,3}%?)?$/.test(s)) return;
+      if (/^1d\b.*\b4w\b/i.test(s)) return;
+      cleanedLines.push(s);
+    });
+    if (cleanedLines.length === 0 && text.trim()) {
+      cleanedLines.push(text.trim());
+    }
+
+    const extractLineTokens = (lineStr) => {
+      const toks = [];
+      const rx = /(\d+\s*h(?:ours?|rs?)?\s*\d+\s*m(?:in(?:utes?)?)?|\d+\s*h(?:ours?|rs?)?|\d+\s*m(?:in(?:utes?)?)?|(?<![\w\d])[-—–]{2}(?![\w\d]))/gi;
+      let match;
+      while ((match = rx.exec(lineStr)) !== null) {
+        const val = parseSleepDurationMins(match[0]);
+        if (val !== null) toks.push(val);
+      }
+      return toks;
+    };
+
+    const stages = { total: null, deep: null, light: null, rem: null, awake: null };
+    const stagePatterns = [
+      ['total', /\btotal\s*sleep\b/i],
+      ['deep', /\bdeep\b/i],
+      ['light', /\blight\b/i],
+      ['rem', /\brem\b/i],
+      ['awake', /\bawake\b/i]
+    ];
+
+    const isSingleStageLabel = (s) => {
+      const matched = stagePatterns.filter(([, rx]) => rx.test(s)).map(([k]) => k);
+      return matched.length === 1 && extractLineTokens(s).length === 0 ? matched[0] : null;
+    };
+
+    const consumed = new Set();
+    for (let i = 0; i < cleanedLines.length - 1; i++) {
+      const k1 = isSingleStageLabel(cleanedLines[i]);
+      const k2 = isSingleStageLabel(cleanedLines[i + 1]);
+      if (k1 && k2 && ((k1 === 'deep' && k2 === 'light') || (k1 === 'light' && k2 === 'deep') || (k1 === 'rem' && k2 === 'awake') || (k1 === 'awake' && k2 === 'rem'))) {
+        const vals = [];
+        const valIndices = [];
+        for (let j = Math.max(0, i - 2); j < i; j++) {
+          if (consumed.has(j) || isSingleStageLabel(cleanedLines[j]) || /\btotal\s*sleep\b/i.test(cleanedLines[j])) continue;
+          const tks = extractLineTokens(cleanedLines[j]);
+          if (tks.length) {
+            vals.push(...tks);
+            valIndices.push(j);
+          }
+        }
+        if (vals.length >= 2) {
+          stages[k1] = vals[vals.length - 2];
+          stages[k2] = vals[vals.length - 1];
+          valIndices.slice(-2).forEach(ix => consumed.add(ix));
+          consumed.add(i);
+          consumed.add(i + 1);
+        } else if (vals.length === 1 && (k1 === 'deep' || k2 === 'deep')) {
+          stages.light = vals[0];
+          valIndices.forEach(ix => consumed.add(ix));
+          consumed.add(i);
+          consumed.add(i + 1);
+        }
+        i++;
       }
     }
 
-    // Extract standalone minutes for awake time (e.g. "10m" or "10 mins")
-    let awakeMinutes = 10;
-    const mOnlyRegex = /(?:awake[:\s]*)?(\d+)\s*m(?:ins?)?\b/gi;
-    while ((m = mOnlyRegex.exec(text)) !== null) {
-      const val = parseInt(m[1], 10);
-      if (val > 0 && val < 120 && !m[0].includes('h')) {
-        awakeMinutes = val;
+    cleanedLines.forEach((line, i) => {
+      if (consumed.has(i)) return;
+      const matched = stagePatterns.filter(([, rx]) => rx.test(line)).map(([k]) => k);
+      if (matched.length >= 3) return;
+      if (matched.length === 2) {
+        let rowToks = extractLineTokens(line);
+        if (rowToks.length < 2 && i > 0 && !consumed.has(i - 1)) rowToks = extractLineTokens(cleanedLines[i - 1]);
+        if (rowToks.length >= 2) {
+          if (stages[matched[0]] === null) stages[matched[0]] = rowToks[0];
+          if (stages[matched[1]] === null) stages[matched[1]] = rowToks[1];
+        } else if (rowToks.length === 1 && matched.includes('deep') && matched.includes('light') && stages.light === null) {
+          stages.light = rowToks[0];
+        }
+        return;
       }
-    }
-
-    let deepMins = 0;
-    let lightMins = 0;
-    let remMins = 0;
-    let totalMins = 0;
-
-    // Stage keyword matching
-    const deepMatch = text.match(/deep(?:[\s\w]*?)(\d+)\s*h(?:ours?)?(?:\s*(\d+)\s*m(?:ins?)?)?/i) ||
-                      text.match(/(\d+)\s*h(?:ours?)?(?:\s*(\d+)\s*m(?:ins?)?)?(?:[\s\w]*?)deep/i);
-    if (deepMatch) deepMins = parseTokenToMins(deepMatch[0]);
-
-    const lightMatch = text.match(/light(?:[\s\w]*?)(\d+)\s*h(?:ours?)?(?:\s*(\d+)\s*m(?:ins?)?)?/i) ||
-                       text.match(/(\d+)\s*h(?:ours?)?(?:\s*(\d+)\s*m(?:ins?)?)?(?:[\s\w]*?)light/i);
-    if (lightMatch) lightMins = parseTokenToMins(lightMatch[0]);
-
-    const remMatch = text.match(/rem(?:[\s\w]*?)(\d+)\s*h(?:ours?)?(?:\s*(\d+)\s*m(?:ins?)?)?/i) ||
-                     text.match(/(\d+)\s*h(?:ours?)?(?:\s*(\d+)\s*m(?:ins?)?)?(?:[\s\w]*?)rem/i);
-    if (remMatch) remMins = parseTokenToMins(remMatch[0]);
-
-    // Sort durations descending
-    const sortedDurations = [...allMatches].sort((a, b) => b.mins - a.mins);
-
-    // In Garmin Connect, Total Sleep is the largest duration (e.g. 8h 48m = 528 min)
-    if (sortedDurations.length > 0 && sortedDurations[0].mins >= 240) {
-      totalMins = sortedDurations[0].mins;
-    }
-
-    // Mathematical identity: Total Sleep = Deep + Light + REM
-    const sumStages = (deepMins || 0) + (lightMins || 0) + (remMins || 0);
-    if (sumStages > 0 && (!totalMins || totalMins < sumStages)) {
-      totalMins = sumStages;
-    }
-
-    // If keywords were displaced, map stages by relative physiological proportions:
-    // Light is largest (~5h 5m), REM is second (~2h 21m), Deep is third (~1h 22m)
-    if ((!deepMins || !lightMins || !remMins) && sortedDurations.length >= 3) {
-      if (!totalMins) totalMins = sortedDurations[0].mins;
-      const stageCandidates = sortedDurations.filter(d => Math.abs(d.mins - totalMins) > 15);
-      if (stageCandidates.length >= 3) {
-        if (!lightMins) lightMins = stageCandidates[0].mins; // e.g. 305m (5h 5m)
-        if (!remMins) remMins = stageCandidates[1].mins;     // e.g. 141m (2h 21m)
-        if (!deepMins) deepMins = stageCandidates[2].mins;   // e.g. 82m (1h 22m)
-      } else if (stageCandidates.length === 2) {
-        if (!lightMins) lightMins = stageCandidates[0].mins;
-        if (!remMins) remMins = stageCandidates[1].mins;
-        if (!deepMins && totalMins > (lightMins + remMins)) deepMins = totalMins - (lightMins + remMins);
+      if (matched.length === 1) {
+        const k = matched[0];
+        if (stages[k] !== null) return;
+        const inlineToks = extractLineTokens(line);
+        if (inlineToks.length) { stages[k] = inlineToks[0]; return; }
+        if (i > 0 && !consumed.has(i - 1)) {
+          const above = extractLineTokens(cleanedLines[i - 1]);
+          if (above.length === 1) { stages[k] = above[0]; consumed.add(i - 1); return; }
+        }
+        if (i + 1 < cleanedLines.length && !consumed.has(i + 1)) {
+          const below = extractLineTokens(cleanedLines[i + 1]);
+          const nextHasLabel = stagePatterns.some(([, rx]) => rx.test(cleanedLines[i + 1]));
+          if (below.length === 1 && !nextHasLabel) { stages[k] = below[0]; consumed.add(i + 1); }
+        }
       }
+    });
+
+    const bottomText = cleanedLines.length >= 4 ? cleanedLines.slice(Math.floor(cleanedLines.length / 2)).join(' ') : text;
+    let timelineSpan = null;
+    const tMatches = [...bottomText.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)];
+    if (tMatches.length >= 2) {
+      const m1 = parseInt(tMatches[tMatches.length - 2][1], 10) * 60 + parseInt(tMatches[tMatches.length - 2][2], 10);
+      const m2 = parseInt(tMatches[tMatches.length - 1][1], 10) * 60 + parseInt(tMatches[tMatches.length - 1][2], 10);
+      const diff = m2 >= m1 ? (m2 - m1) : (1440 - m1 + m2);
+      if (diff >= 15 && diff <= 900) timelineSpan = diff;
     }
 
-    // Default robust fallbacks matching Garmin standard architecture
-    if (!totalMins) totalMins = 528; // 8h 48m
-    if (!deepMins) deepMins = 82;    // 1h 22m
-    if (!lightMins) lightMins = 305; // 5h 5m
-    if (!remMins) remMins = 141;    // 2h 21m
-
-    // Verify mathematical integrity: total must equal or exceed stages
-    if (totalMins < (deepMins + lightMins + remMins)) {
-      totalMins = deepMins + lightMins + remMins;
+    const allDurs = [];
+    cleanedLines.forEach(l => extractLineTokens(l).forEach(v => { if (v > 0) allDurs.push(v); }));
+    if (stages.total === null) {
+      if (allDurs.length) stages.total = Math.max(...allDurs);
+      else if (timelineSpan !== null) stages.total = Math.max(0, timelineSpan - (stages.awake || 0));
     }
 
-    // Sleep Score extraction: ignore status bar battery (e.g. 57%)
-    let sleepScore = 88;
-    const explicitScoreMatch = text.match(/(?:sleep\s*score|score)[:\s]*([5-9]\d|100)(?!%)/i);
-    if (explicitScoreMatch) {
-      sleepScore = parseInt(explicitScoreMatch[1], 10);
+    let totalMins = stages.total;
+    let deepMins = stages.deep;
+    let lightMins = stages.light;
+    let remMins = stages.rem;
+    if (totalMins !== null) {
+      if (deepMins === null && lightMins !== null && remMins !== null) deepMins = Math.max(0, totalMins - lightMins - remMins);
+      else if (lightMins === null && deepMins !== null && remMins !== null) lightMins = Math.max(0, totalMins - deepMins - remMins);
+      else if (remMins === null && deepMins !== null && lightMins !== null) remMins = Math.max(0, totalMins - deepMins - lightMins);
+    }
+    if (totalMins === null && [deepMins, lightMins, remMins].some(v => v !== null)) {
+      totalMins = (deepMins || 0) + (lightMins || 0) + (remMins || 0);
+    }
+    if (totalMins === null) {
+      totalMins = 450;
+      if (deepMins === null) deepMins = 75;
+      if (lightMins === null) lightMins = 270;
+      if (remMins === null) remMins = 105;
     } else {
-      // Calculate realistic physiological sleep score from duration & deep sleep ratio
-      if (totalMins >= 480 && deepMins >= 60 && remMins >= 90) sleepScore = 88;
-      else if (totalMins >= 420) sleepScore = 82;
-      else if (totalMins >= 360) sleepScore = 75;
-      else sleepScore = 65;
+      deepMins = deepMins === null ? 0 : deepMins;
+      lightMins = lightMins === null ? Math.max(0, totalMins - deepMins - (remMins || 0)) : lightMins;
+      remMins = remMins === null ? Math.max(0, totalMins - deepMins - lightMins) : remMins;
+    }
+    const awakeMinutes = stages.awake !== null ? stages.awake : 0;
+
+    const scoreM = text.match(/(?:sleep\s*score|overall\s*score|\bscore\b)[:\s]*(\d{2,3})(?!\s*%)/i)
+      || text.match(/\b(\d{2,3})\s+(?:sleep\s*score|overall\s*score|\bscore\b)/i);
+    let sleepScore = 0;
+    if (scoreM && parseInt(scoreM[1], 10) >= 1 && parseInt(scoreM[1], 10) <= 100) {
+      sleepScore = parseInt(scoreM[1], 10);
+    } else if (totalMins >= 180) {
+      sleepScore = Math.min(98, Math.max(40, Math.round((totalMins / 480) * 86)));
     }
 
     const totalHours = +(totalMins / 60).toFixed(2);
@@ -2528,7 +2619,7 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
       awake_min: awakeMinutes,
       sleep_score: sleepScore,
       resting_hr: 52,
-      notes: `Garmin Sleep Telemetry: ${formatHM(totalMins)} total (Deep: ${formatHM(deepMins)}, REM: ${formatHM(remMins)}, Light: ${formatHM(lightMins)}, Awake: ${awakeMinutes}m)`
+      notes: `Garmin Sleep Telemetry: ${formatHM(totalMins)} total (Deep: ${formatHM(deepMins)}, Light: ${formatHM(lightMins)}, REM: ${formatHM(remMins)}, Awake: ${awakeMinutes}m)`
     };
   } else if (detectedCat === 'fitness') {
     // Garmin / Workout Fitness Parser
