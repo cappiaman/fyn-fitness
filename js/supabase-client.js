@@ -2910,92 +2910,163 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     }
   }
 
-  // 2. Client-side rule & culinary fallback
-  const vtLow = voiceClean.toLowerCase();
+  // 2. Client-side rule & culinary fallback (Accurate Quantity, Unit & Indian Ingredient Parser)
+  const wordNumMap = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', half: '0.5' };
+  let vtNorm = voiceClean.toLowerCase();
+  vtNorm = vtNorm.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b/g, m => wordNumMap[m] || m);
+  vtNorm = vtNorm
+    .replace(/(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?/gi, '$1 g ')
+    .replace(/(\d+(?:\.\d+)?)\s*(?:ml)\b\.?/gi, '$1 ml ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
   let totCal = 0, totP = 0, totC = 0, totF = 0, totFib = 0;
   const ingredients = [];
 
+  // Specific multi-word & non-overlapping rules ordered highest specificity first
   const rules = [
-    { kw: ['paneer', 'panner', 'cottage cheese'], name: 'Paneer', cal: 265, p: 18.3, c: 3.0, f: 20.8, fib: 0.0, unit: '100g' },
-    { kw: ['egg', 'eggs', 'anda'], name: 'Whole Eggs', cal: 74, p: 6.3, c: 0.4, f: 5.0, fib: 0.0, unit: '1 large' },
-    { kw: ['egg white', 'egg whites'], name: 'Egg Whites', cal: 17, p: 3.6, c: 0.2, f: 0.1, fib: 0.0, unit: '1 egg white' },
-    { kw: ['chicken', 'chicken breast', 'murgh'], name: 'Chicken Breast', cal: 165, p: 31.0, c: 0.0, f: 3.6, fib: 0.0, unit: '100g' },
-    { kw: ['oats', 'oatmeal'], name: 'Rolled Oats', cal: 150, p: 5.0, c: 27.0, f: 3.0, fib: 4.0, unit: '40g' },
-    { kw: ['whey', 'protein powder', 'protein shake'], name: 'Whey Protein', cal: 120, p: 24.0, c: 2.0, f: 1.5, fib: 0.0, unit: '1 scoop' },
-    { kw: ['rice', 'chawal'], name: 'Cooked Rice', cal: 195, p: 4.0, c: 42.0, f: 0.5, fib: 0.6, unit: '150g' },
-    { kw: ['roti', 'chapati', 'phulka'], name: 'Wheat Roti', cal: 85, p: 3.0, c: 18.0, f: 0.4, fib: 2.2, unit: '1 piece' },
-    { kw: ['protein bread', 'high protein bread'], name: 'High-Protein Bread', cal: 110, p: 10.0, c: 12.0, f: 2.0, fib: 3.5, unit: '1 slice' },
-    { kw: ['bread', 'toast', 'sourdough'], name: 'Bread / Toast', cal: 75, p: 2.5, c: 14.0, f: 1.0, fib: 1.5, unit: '1 slice' },
-    { kw: ['mushroom', 'mushrooms', 'khumb'], name: 'Sautéed Mushrooms', cal: 35, p: 3.1, c: 4.5, f: 0.5, fib: 1.5, unit: '100g' },
-    { kw: ['veggie', 'veggies', 'vegetables', 'bell pepper', 'capsicum', 'onion', 'tomato', 'spinach', 'salad'], name: 'Mixed Sautéed Veggies', cal: 45, p: 2.0, c: 8.5, f: 0.4, fib: 3.0, unit: '100g' },
-    { kw: ['dal', 'lentil', 'moong', 'toor'], name: 'Cooked Dal / Lentils', cal: 150, p: 9.0, c: 24.0, f: 2.0, fib: 4.0, unit: '150g' },
-    { kw: ['tofu', 'soya', 'soy'], name: 'Tofu / Soya', cal: 145, p: 15.0, c: 3.5, f: 8.0, fib: 1.5, unit: '100g' },
-    { kw: ['milk', 'doodh'], name: 'Milk', cal: 65, p: 3.3, c: 4.8, f: 3.6, fib: 0.0, unit: '100ml' },
-    { kw: ['ghee', 'butter', 'oil', 'olive oil'], name: 'Cooking Fat (Ghee/Oil)', cal: 115, p: 0.0, c: 0.0, f: 13.0, fib: 0.0, unit: '1 tbsp' },
-    { kw: ['curd', 'dahi', 'yogurt'], name: 'Curd / Dahi', cal: 60, p: 3.5, c: 4.5, f: 3.0, fib: 0.0, unit: '100g' },
-    { kw: ['peanut', 'peanuts', 'peanut butter'], name: 'Peanut Butter / Peanuts', cal: 95, p: 4.0, c: 3.0, f: 8.0, fib: 1.0, unit: '1 tbsp' },
-    { kw: ['banana', 'kela'], name: 'Banana', cal: 89, p: 1.1, c: 23.0, f: 0.3, fib: 2.6, unit: '1 medium' }
+    { kw: ['egg white', 'egg whites'], name: 'Egg Whites', cal: 17, p: 3.6, c: 0.2, f: 0.1, fib: 0.0, unit: '1 egg white', baseNum: 1, mode: 'count' },
+    { kw: ['whole egg', 'whole eggs', 'eggs', 'egg', 'anda'], name: 'Whole Eggs', cal: 74, p: 6.3, c: 0.4, f: 5.0, fib: 0.0, unit: '1 large egg', baseNum: 1, mode: 'count' },
+    { kw: ['soya chunks', 'soya chunk', 'soy chunks', 'soy chunk', 'nutrela', 'soya'], name: 'Soya Chunks (Boiled)', cal: 115, p: 17.5, c: 11.0, f: 0.2, fib: 4.3, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['silken tofu', 'tofu'], name: 'Tofu', cal: 95, p: 10.0, c: 2.0, f: 5.0, fib: 0.8, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['high-protein bread', 'high protein bread', 'protein bread'], name: 'High-Protein Bread', cal: 110, p: 10.0, c: 12.0, f: 2.0, fib: 3.5, unit: '1 slice', baseNum: 1, mode: 'count' },
+    { kw: ['paneer', 'panner', 'cottage cheese'], name: 'Paneer', cal: 265, p: 18.3, c: 3.0, f: 20.8, fib: 0.0, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['chicken breast', 'chicken', 'murgh'], name: 'Chicken Breast', cal: 165, p: 31.0, c: 0.0, f: 3.6, fib: 0.0, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['rolled oats', 'oatmeal', 'oats'], name: 'Rolled Oats', cal: 375, p: 12.5, c: 67.5, f: 7.5, fib: 10.0, unit: '40g', baseNum: 100, mode: 'weight', defaultG: 40 },
+    { kw: ['whey protein', 'protein powder', 'protein shake', 'whey'], name: 'Whey Protein', cal: 120, p: 24.0, c: 2.0, f: 1.5, fib: 0.0, unit: '1 scoop', baseNum: 1, mode: 'count' },
+    { kw: ['rice', 'chawal'], name: 'Cooked Rice', cal: 130, p: 2.7, c: 28.0, f: 0.3, fib: 0.4, unit: '150g', baseNum: 100, mode: 'weight', defaultG: 150 },
+    { kw: ['roti', 'chapati', 'phulka'], name: 'Wheat Roti', cal: 85, p: 3.0, c: 18.0, f: 0.4, fib: 2.2, unit: '1 piece', baseNum: 1, mode: 'count' },
+    { kw: ['bread', 'toast', 'sourdough'], name: 'Bread / Toast', cal: 75, p: 2.5, c: 14.0, f: 1.0, fib: 1.5, unit: '1 slice', baseNum: 1, mode: 'count' },
+    { kw: ['button mushrooms', 'mushroom', 'mushrooms', 'khumb'], name: 'Mushrooms', cal: 22, p: 3.1, c: 3.3, f: 0.3, fib: 1.0, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['tomatoes', 'tomato', 'tamatar'], name: 'Tomatoes', cal: 18, p: 0.9, c: 3.9, f: 0.2, fib: 1.2, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['onions', 'onion', 'pyaz'], name: 'Onion', cal: 40, p: 1.1, c: 9.3, f: 0.1, fib: 1.7, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['cucumbers', 'cucumber', 'kheera'], name: 'Cucumber', cal: 15, p: 0.7, c: 3.6, f: 0.1, fib: 0.5, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['sweet corn', 'corn'], name: 'Sweet Corn', cal: 86, p: 3.3, c: 19.0, f: 1.2, fib: 2.4, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['bell pepper', 'capsicum', 'shimla mirch'], name: 'Capsicum', cal: 26, p: 1.0, c: 6.0, f: 0.3, fib: 2.0, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['green beans', 'french beans', 'beans', 'bean'], name: 'Green Beans', cal: 31, p: 1.8, c: 7.0, f: 0.2, fib: 2.7, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['carrots', 'carrot', 'gajar'], name: 'Carrot', cal: 41, p: 0.9, c: 9.6, f: 0.2, fib: 2.8, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['broccoli'], name: 'Broccoli', cal: 34, p: 2.8, c: 6.6, f: 0.4, fib: 2.6, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['spinach', 'palak'], name: 'Spinach', cal: 23, p: 2.9, c: 3.6, f: 0.4, fib: 2.2, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['sesame seeds', 'sesame', 'til'], name: 'Sesame Seeds', cal: 29, p: 0.9, c: 1.2, f: 2.5, fib: 0.6, unit: '1 tsp', baseNum: 1, mode: 'tsp_or_weight', per100Cal: 573, per100P: 17.7, per100C: 23.4, per100F: 49.7, per100Fib: 11.8 },
+    { kw: ['chia seeds', 'chia'], name: 'Chia Seeds', cal: 49, p: 1.7, c: 4.2, f: 3.1, fib: 3.4, unit: '1 tbsp', baseNum: 1, mode: 'count' },
+    { kw: ['mixed veggies', 'veggies', 'vegetables', 'veggie', 'salad'], name: 'Mixed Sautéed Veggies', cal: 45, p: 2.0, c: 8.5, f: 0.4, fib: 3.0, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['dal', 'lentil', 'moong', 'toor'], name: 'Cooked Dal / Lentils', cal: 100, p: 6.0, c: 16.0, f: 1.3, fib: 2.7, unit: '150g', baseNum: 100, mode: 'weight', defaultG: 150 },
+    { kw: ['milk', 'doodh'], name: 'Milk', cal: 65, p: 3.3, c: 4.8, f: 3.6, fib: 0.0, unit: '100ml', baseNum: 100, mode: 'weight' },
+    { kw: ['olive oil', 'ghee', 'butter', 'oil'], name: 'Cooking Fat (Ghee/Oil)', cal: 115, p: 0.0, c: 0.0, f: 13.0, fib: 0.0, unit: '1 tbsp', baseNum: 1, mode: 'count' },
+    { kw: ['greek yogurt', 'hung curd', 'skyr', 'curd', 'dahi', 'yogurt'], name: 'Curd / Yogurt', cal: 60, p: 3.5, c: 4.5, f: 3.0, fib: 0.0, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['peanut butter', 'peanuts', 'peanut'], name: 'Peanuts / Peanut Butter', cal: 95, p: 4.0, c: 3.0, f: 8.0, fib: 1.0, unit: '1 tbsp', baseNum: 1, mode: 'count' },
+    { kw: ['banana', 'kela'], name: 'Banana', cal: 89, p: 1.1, c: 23.0, f: 0.3, fib: 2.6, unit: '1 medium', baseNum: 1, mode: 'count' },
+    { kw: ['sweet potato', 'shakarkandi'], name: 'Sweet Potato', cal: 86, p: 1.6, c: 20.0, f: 0.1, fib: 3.0, unit: '100g', baseNum: 100, mode: 'weight' }
   ];
 
+  let workingText = vtNorm;
   const matchedNames = [];
+  const prepAdj = '(?:(?:boiled|cooked|steamed|raw|fresh|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole)\\s+){0,3}';
+
   for (const r of rules) {
     if (r.name === 'Bread / Toast' && matchedNames.includes('High-Protein Bread')) continue;
-    if (r.name === 'Whole Eggs' && matchedNames.includes('Egg Whites') && !/\bwhole\s+eggs?\b/i.test(vtLow)) continue;
-    if (r.kw.some(k => new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(vtLow))) {
-      let mult = 1.0;
-      let qtyStr = r.unit;
-      for (const k of r.kw) {
-        const regex = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:g|gm|grams|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|spoon|spoons)?\\s*(?:of\\s+)?${k}`, 'i');
-        const match = vtLow.match(regex);
-        if (match) {
-          const val = parseFloat(match[1]);
-          if (val > 0) {
-            if (r.unit.includes('g') && val > 10) {
-              const baseG = parseFloat(r.unit.replace(/[^\d]/g, '')) || 100;
-              mult = val / baseG;
-              qtyStr = `${Math.round(val)}g`;
-            } else if (val <= 10) {
-              mult = val;
-              qtyStr = `${val} ${r.unit}`;
-            }
-          }
-          break;
-        }
+    if (r.name === 'Whole Eggs' && matchedNames.includes('Egg Whites') && !/\bwhole\s+eggs?\b/i.test(workingText)) continue;
+    if (r.name === 'Mixed Sautéed Veggies' && matchedNames.some(n => ['Tomatoes', 'Onion', 'Cucumber', 'Sweet Corn', 'Capsicum', 'Green Beans', 'Carrot', 'Broccoli', 'Spinach'].includes(n))) continue;
+
+    let hitKw = null;
+    for (const k of r.kw) {
+      const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${esc}\\b`, 'i').test(workingText)) {
+        hitKw = k;
+        break;
       }
-
-      const cal = Math.round(r.cal * mult);
-      const p = Math.round(r.p * mult * 10) / 10;
-      const c = Math.round(r.c * mult * 10) / 10;
-      const f = Math.round(r.f * mult * 10) / 10;
-      const fib = Math.round(r.fib * mult * 10) / 10;
-
-      totCal += cal;
-      totP += p;
-      totC += c;
-      totF += f;
-      totFib += fib;
-
-      ingredients.push({
-        ingredient: r.name,
-        quantity: qtyStr,
-        calories: cal,
-        protein: p,
-        carbs: c,
-        fat: f,
-        source: 'Voice Recipe & Packaging Analysis'
-      });
-      matchedNames.push(r.name);
     }
+    if (!hitKw) continue;
+
+    let mult = r.defaultG ? (r.defaultG / r.baseNum) : 1.0;
+    let qtyStr = r.unit;
+    let used100gScale = false;
+    let matchedSpan = null;
+
+    for (const k of r.kw) {
+      const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const preRx = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups|spoon|spoons|bowl|bowls|large|medium|small)?\\s*(?:of\\s+)?${prepAdj}\\b${esc}\\b`, 'i');
+      const postRx = new RegExp(`\\b${esc}\\b\\s*(?::|-|about)?\\s*(\\d+(?:\\.\\d+)?)\\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups)?`, 'i');
+      const match = workingText.match(preRx) || workingText.match(postRx);
+      if (match) {
+        const val = parseFloat(match[1]);
+        const unitTok = (match[2] || '').toLowerCase();
+        matchedSpan = match[0];
+        if (val > 0) {
+          if (r.mode === 'weight' && (unitTok === 'g' || unitTok === 'ml' || val > 5)) {
+            mult = val / r.baseNum;
+            qtyStr = `${Math.round(val)}${unitTok === 'ml' ? 'ml' : 'g'}`;
+          } else if (r.mode === 'tsp_or_weight') {
+            if (unitTok === 'g' || val > 5) {
+              used100gScale = true;
+              mult = val / 100;
+              qtyStr = `${Math.round(val)}g`;
+            } else {
+              mult = unitTok === 'tbsp' ? val * 2 : val;
+              qtyStr = `${val} ${unitTok || 'tsp'}`;
+            }
+          } else {
+            mult = val;
+            const singularUnit = r.unit.replace(/^1\s+/, '');
+            qtyStr = `${Number.isInteger(val) ? val : val} ${singularUnit}${val !== 1 && !singularUnit.endsWith('s') ? 's' : ''}`;
+          }
+        }
+        break;
+      }
+    }
+
+    // Consume matched span so overlapping keywords (e.g. "egg whites" -> "eggs") don't double-count
+    if (matchedSpan) {
+      workingText = workingText.replace(matchedSpan, ' ');
+    } else {
+      const escHit = hitKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      workingText = workingText.replace(new RegExp(`\\b${escHit}\\b`, 'i'), ' ');
+    }
+
+    const baseCal = used100gScale ? r.per100Cal : r.cal;
+    const baseP = used100gScale ? r.per100P : r.p;
+    const baseC = used100gScale ? r.per100C : r.c;
+    const baseF = used100gScale ? r.per100F : r.f;
+    const baseFib = used100gScale ? r.per100Fib : r.fib;
+
+    const cal = Math.round(baseCal * mult);
+    const p = Math.round(baseP * mult * 10) / 10;
+    const c = Math.round(baseC * mult * 10) / 10;
+    const f = Math.round(baseF * mult * 10) / 10;
+    const fib = Math.round(baseFib * mult * 10) / 10;
+
+    totCal += cal;
+    totP += p;
+    totC += c;
+    totF += f;
+    totFib += fib;
+
+    ingredients.push({
+      ingredient: r.name,
+      quantity: qtyStr,
+      calories: cal,
+      protein: p,
+      carbs: c,
+      fat: f,
+      source: 'Voice Recipe & Packaging Analysis'
+    });
+    matchedNames.push(r.name);
   }
 
   let dishTitle = 'Chef Custom Dish';
-  const styleSuffix = /\bsandwich\b/i.test(vtLow) ? 'Sandwich' : (/\bsalad\b/i.test(vtLow) ? 'Salad' : 'Bowl');
+  const styleSuffix = /\bcurry\b/i.test(vtNorm) ? 'Curry Bowl' : (/\bsandwich\b/i.test(vtNorm) ? 'Sandwich' : (/\bsalad\b/i.test(vtNorm) ? 'Salad' : 'Bowl'));
   if (matchedNames.length === 1) {
     dishTitle = `Prepared ${matchedNames[0]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Specialty'}`;
   } else if (matchedNames.length === 2) {
     dishTitle = `${matchedNames[0]} & ${matchedNames[1]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Fusion'}`;
   } else if (matchedNames.length > 2) {
-    dishTitle = `High-Protein ${matchedNames[0]} & ${matchedNames[1]} ${styleSuffix}`;
+    const proteins = matchedNames.filter(n => ['Egg Whites', 'Whole Eggs', 'Soya Chunks (Boiled)', 'Tofu', 'Paneer', 'Chicken Breast', 'Whey Protein'].includes(n));
+    const carbs = matchedNames.filter(n => ['Cooked Rice', 'Wheat Roti', 'Rolled Oats', 'High-Protein Bread', 'Sweet Potato'].includes(n));
+    if (proteins.length > 0 && carbs.length > 0) {
+      dishTitle = `${proteins.slice(0, 2).join(' & ')} with ${carbs[0]} ${styleSuffix}`;
+    } else {
+      dishTitle = `High-Protein ${matchedNames[0]} & ${matchedNames[1]} ${styleSuffix}`;
+    }
   } else {
     totCal = 420; totP = 24; totC = 45; totF = 14; totFib = 5;
     ingredients.push({
@@ -3011,10 +3082,10 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
   }
 
   let mType = defaultMealType;
-  if (/breakfast|morning|oats|pancake|toast|egg/i.test(vtLow)) mType = 'Breakfast';
-  else if (/snack|shake|smoothie|peanut/i.test(vtLow)) mType = 'Snack';
-  else if (/dinner|night/i.test(vtLow)) mType = 'Dinner';
-  else if (/lunch|afternoon|rice|curry/i.test(vtLow)) mType = 'Lunch';
+  if (/\bbreakfast\b/i.test(vtNorm)) mType = 'Breakfast';
+  else if (/\bsnack\b/i.test(vtNorm)) mType = 'Snack';
+  else if (/\bdinner\b/i.test(vtNorm)) mType = 'Dinner';
+  else if (/\blunch\b/i.test(vtNorm)) mType = 'Lunch';
 
   return {
     dish_name: dishTitle,
@@ -3033,7 +3104,7 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
       magnesium_mg: Math.round(totCal * 0.18),
       zinc_mg: Math.round((totP * 0.12 + 1.2) * 10) / 10,
       vitamin_b12_mcg: Math.round(totP * 0.05 * 100) / 100,
-      vitamin_d_iu: /egg|milk/i.test(vtLow) ? 40 : 10,
+      vitamin_d_iu: /egg|milk/i.test(vtNorm) ? 40 : 10,
       saturated_fat_g: Math.round(totF * 0.42 * 10) / 10,
       unsaturated_fat_g: Math.round(totF * 0.58 * 10) / 10
     },

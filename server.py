@@ -960,85 +960,141 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         except Exception as e:
             print(f"[Gemini Recipe AI Warning]: {e}. Falling back to Rule-Based Culinary Heuristic.")
 
-    # 2. Rule-Based & OCR Fallback Culinary Engine
-    vt_low = voice_clean.lower()
+    # 2. Rule-Based & OCR Fallback Culinary Engine (Accurate Quantity, Unit & Indian Ingredient Parser)
+    word_num_map = {
+        "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+        "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "half": "0.5"
+    }
+    vt_norm = voice_clean.lower()
+    vt_norm = re.sub(r'\b(' + '|'.join(word_num_map.keys()) + r')\b', lambda m: word_num_map[m.group(0)], vt_norm)
+    vt_norm = re.sub(r'(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?', r'\1 g ', vt_norm)
+    vt_norm = re.sub(r'(\d+(?:\.\d+)?)\s*(?:ml)\b\.?', r'\1 ml ', vt_norm)
+    vt_norm = re.sub(r'\s+', ' ', vt_norm).strip()
+    vt_low = vt_norm
+
     dish_title = "Chef's Custom Recipe"
     ingredients = []
     tot_cal, tot_p, tot_c, tot_f, tot_fib = 0, 0.0, 0.0, 0.0, 0.0
 
-    # Common ingredient knowledge base
     rules = [
-        {"kw": ["paneer", "panner", "cottage cheese"], "name": "Paneer", "cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "unit": "100g"},
-        {"kw": ["egg", "eggs", "anda"], "name": "Eggs", "cal": 74, "p": 6.3, "c": 0.4, "f": 5.0, "fib": 0.0, "unit": "1 large"},
-        {"kw": ["egg white", "egg whites"], "name": "Egg Whites", "cal": 17, "p": 3.6, "c": 0.2, "f": 0.1, "fib": 0.0, "unit": "1 egg white"},
-        {"kw": ["chicken", "chicken breast", "murgh"], "name": "Chicken Breast", "cal": 165, "p": 31.0, "c": 0.0, "f": 3.6, "fib": 0.0, "unit": "100g"},
-        {"kw": ["oats", "oatmeal"], "name": "Rolled Oats", "cal": 150, "p": 5.0, "c": 27.0, "f": 3.0, "fib": 4.0, "unit": "40g"},
-        {"kw": ["whey", "protein powder", "whey protein"], "name": "Whey Protein", "cal": 120, "p": 24.0, "c": 2.0, "f": 1.5, "fib": 0.0, "unit": "1 scoop"},
-        {"kw": ["rice", "chawal"], "name": "Cooked Rice", "cal": 195, "p": 4.0, "c": 42.0, "f": 0.5, "fib": 0.6, "unit": "150g"},
-        {"kw": ["roti", "chapati", "phulka"], "name": "Wheat Roti", "cal": 85, "p": 3.0, "c": 18.0, "f": 0.4, "fib": 2.2, "unit": "1 piece"},
-        {"kw": ["protein bread", "high protein bread"], "name": "High-Protein Bread", "cal": 110, "p": 10.0, "c": 12.0, "f": 2.0, "fib": 3.5, "unit": "1 slice"},
-        {"kw": ["bread", "toast", "sourdough"], "name": "Bread / Toast", "cal": 75, "p": 2.5, "c": 14.0, "f": 1.0, "fib": 1.5, "unit": "1 slice"},
-        {"kw": ["mushroom", "mushrooms", "khumb"], "name": "Sautéed Mushrooms", "cal": 35, "p": 3.1, "c": 4.5, "f": 0.5, "fib": 1.5, "unit": "100g"},
-        {"kw": ["veggie", "veggies", "vegetables", "bell pepper", "capsicum", "onion", "tomato", "spinach", "salad"], "name": "Mixed Sautéed Veggies", "cal": 45, "p": 2.0, "c": 8.5, "f": 0.4, "fib": 3.0, "unit": "100g"},
-        {"kw": ["dal", "lentil", "moong", "toor"], "name": "Cooked Dal / Lentils", "cal": 150, "p": 9.0, "c": 24.0, "f": 2.0, "fib": 4.0, "unit": "150g"},
-        {"kw": ["tofu", "soya", "soy"], "name": "Tofu / Soya", "cal": 145, "p": 15.0, "c": 3.5, "f": 8.0, "fib": 1.5, "unit": "100g"},
-        {"kw": ["milk", "doodh"], "name": "Milk", "cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "unit": "100ml"},
-        {"kw": ["ghee", "butter", "oil", "olive oil"], "name": "Cooking Fat (Ghee/Oil)", "cal": 115, "p": 0.0, "c": 0.0, "f": 13.0, "fib": 0.0, "unit": "1 tbsp"},
-        {"kw": ["curd", "dahi", "yogurt"], "name": "Curd / Dahi", "cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "unit": "100g"},
-        {"kw": ["peanut", "peanuts", "peanut butter"], "name": "Peanuts / Peanut Butter", "cal": 95, "p": 4.0, "c": 3.0, "f": 8.0, "fib": 1.0, "unit": "1 tbsp"},
-        {"kw": ["banana", "kela"], "name": "Banana", "cal": 89, "p": 1.1, "c": 23.0, "f": 0.3, "fib": 2.6, "unit": "1 medium"},
-        {"kw": ["sweet potato", "shakarkandi"], "name": "Sweet Potato", "cal": 86, "p": 1.6, "c": 20.0, "f": 0.1, "fib": 3.0, "unit": "100g"}
+        {"kw": ["egg white", "egg whites"], "name": "Egg Whites", "cal": 17, "p": 3.6, "c": 0.2, "f": 0.1, "fib": 0.0, "unit": "1 egg white", "base": 1, "mode": "count"},
+        {"kw": ["whole egg", "whole eggs", "eggs", "egg", "anda"], "name": "Whole Eggs", "cal": 74, "p": 6.3, "c": 0.4, "f": 5.0, "fib": 0.0, "unit": "1 large egg", "base": 1, "mode": "count"},
+        {"kw": ["soya chunks", "soya chunk", "soy chunks", "soy chunk", "nutrela", "soya"], "name": "Soya Chunks (Boiled)", "cal": 115, "p": 17.5, "c": 11.0, "f": 0.2, "fib": 4.3, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["silken tofu", "tofu"], "name": "Tofu", "cal": 95, "p": 10.0, "c": 2.0, "f": 5.0, "fib": 0.8, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["high-protein bread", "high protein bread", "protein bread"], "name": "High-Protein Bread", "cal": 110, "p": 10.0, "c": 12.0, "f": 2.0, "fib": 3.5, "unit": "1 slice", "base": 1, "mode": "count"},
+        {"kw": ["paneer", "panner", "cottage cheese"], "name": "Paneer", "cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["chicken breast", "chicken", "murgh"], "name": "Chicken Breast", "cal": 165, "p": 31.0, "c": 0.0, "f": 3.6, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["rolled oats", "oatmeal", "oats"], "name": "Rolled Oats", "cal": 375, "p": 12.5, "c": 67.5, "f": 7.5, "fib": 10.0, "unit": "40g", "base": 100, "mode": "weight", "default_g": 40},
+        {"kw": ["whey protein", "protein powder", "protein shake", "whey"], "name": "Whey Protein", "cal": 120, "p": 24.0, "c": 2.0, "f": 1.5, "fib": 0.0, "unit": "1 scoop", "base": 1, "mode": "count"},
+        {"kw": ["rice", "chawal"], "name": "Cooked Rice", "cal": 130, "p": 2.7, "c": 28.0, "f": 0.3, "fib": 0.4, "unit": "150g", "base": 100, "mode": "weight", "default_g": 150},
+        {"kw": ["roti", "chapati", "phulka"], "name": "Wheat Roti", "cal": 85, "p": 3.0, "c": 18.0, "f": 0.4, "fib": 2.2, "unit": "1 piece", "base": 1, "mode": "count"},
+        {"kw": ["bread", "toast", "sourdough"], "name": "Bread / Toast", "cal": 75, "p": 2.5, "c": 14.0, "f": 1.0, "fib": 1.5, "unit": "1 slice", "base": 1, "mode": "count"},
+        {"kw": ["button mushrooms", "mushroom", "mushrooms", "khumb"], "name": "Mushrooms", "cal": 22, "p": 3.1, "c": 3.3, "f": 0.3, "fib": 1.0, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["tomatoes", "tomato", "tamatar"], "name": "Tomatoes", "cal": 18, "p": 0.9, "c": 3.9, "f": 0.2, "fib": 1.2, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["onions", "onion", "pyaz"], "name": "Onion", "cal": 40, "p": 1.1, "c": 9.3, "f": 0.1, "fib": 1.7, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["cucumbers", "cucumber", "kheera"], "name": "Cucumber", "cal": 15, "p": 0.7, "c": 3.6, "f": 0.1, "fib": 0.5, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["sweet corn", "corn"], "name": "Sweet Corn", "cal": 86, "p": 3.3, "c": 19.0, "f": 1.2, "fib": 2.4, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["bell pepper", "capsicum", "shimla mirch"], "name": "Capsicum", "cal": 26, "p": 1.0, "c": 6.0, "f": 0.3, "fib": 2.0, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["green beans", "french beans", "beans", "bean"], "name": "Green Beans", "cal": 31, "p": 1.8, "c": 7.0, "f": 0.2, "fib": 2.7, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["carrots", "carrot", "gajar"], "name": "Carrot", "cal": 41, "p": 0.9, "c": 9.6, "f": 0.2, "fib": 2.8, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["broccoli"], "name": "Broccoli", "cal": 34, "p": 2.8, "c": 6.6, "f": 0.4, "fib": 2.6, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["spinach", "palak"], "name": "Spinach", "cal": 23, "p": 2.9, "c": 3.6, "f": 0.4, "fib": 2.2, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["sesame seeds", "sesame", "til"], "name": "Sesame Seeds", "cal": 29, "p": 0.9, "c": 1.2, "f": 2.5, "fib": 0.6, "unit": "1 tsp", "base": 1, "mode": "tsp_or_weight", "p100_cal": 573, "p100_p": 17.7, "p100_c": 23.4, "p100_f": 49.7, "p100_fib": 11.8},
+        {"kw": ["chia seeds", "chia"], "name": "Chia Seeds", "cal": 49, "p": 1.7, "c": 4.2, "f": 3.1, "fib": 3.4, "unit": "1 tbsp", "base": 1, "mode": "count"},
+        {"kw": ["mixed veggies", "veggies", "vegetables", "veggie", "salad"], "name": "Mixed Sautéed Veggies", "cal": 45, "p": 2.0, "c": 8.5, "f": 0.4, "fib": 3.0, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["dal", "lentil", "moong", "toor"], "name": "Cooked Dal / Lentils", "cal": 100, "p": 6.0, "c": 16.0, "f": 1.3, "fib": 2.7, "unit": "150g", "base": 100, "mode": "weight", "default_g": 150},
+        {"kw": ["milk", "doodh"], "name": "Milk", "cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "unit": "100ml", "base": 100, "mode": "weight"},
+        {"kw": ["olive oil", "ghee", "butter", "oil"], "name": "Cooking Fat (Ghee/Oil)", "cal": 115, "p": 0.0, "c": 0.0, "f": 13.0, "fib": 0.0, "unit": "1 tbsp", "base": 1, "mode": "count"},
+        {"kw": ["greek yogurt", "hung curd", "skyr", "curd", "dahi", "yogurt"], "name": "Curd / Yogurt", "cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["peanut butter", "peanuts", "peanut"], "name": "Peanuts / Peanut Butter", "cal": 95, "p": 4.0, "c": 3.0, "f": 8.0, "fib": 1.0, "unit": "1 tbsp", "base": 1, "mode": "count"},
+        {"kw": ["banana", "kela"], "name": "Banana", "cal": 89, "p": 1.1, "c": 23.0, "f": 0.3, "fib": 2.6, "unit": "1 medium", "base": 1, "mode": "count"},
+        {"kw": ["sweet potato", "shakarkandi"], "name": "Sweet Potato", "cal": 86, "p": 1.6, "c": 20.0, "f": 0.1, "fib": 3.0, "unit": "100g", "base": 100, "mode": "weight"}
     ]
 
+    working_text = vt_norm
     matched_names = []
+    prep_adj = r'(?:(?:boiled|cooked|steamed|raw|fresh|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole)\s+){0,3}'
+    veggie_names = {"Tomatoes", "Onion", "Cucumber", "Sweet Corn", "Capsicum", "Green Beans", "Carrot", "Broccoli", "Spinach"}
+
     for r in rules:
         if r["name"] == "Bread / Toast" and "High-Protein Bread" in matched_names:
             continue
-        if r["name"] == "Eggs" and "Egg Whites" in matched_names and not re.search(r'\bwhole\s+eggs?\b', vt_low):
+        if r["name"] == "Whole Eggs" and "Egg Whites" in matched_names and not re.search(r'\bwhole\s+eggs?\b', working_text):
             continue
-        if any(re.search(rf'\b{re.escape(k)}\b', vt_low) for k in r["kw"]):
-            # Detect quantity in voice text (e.g., "2 eggs", "200g paneer", "2 slices bread")
-            qty_multiplier = 1.0
-            qty_str = r["unit"]
-            for k in r["kw"]:
-                pattern = rf'(\d+(?:\.\d+)?)\s*(?:g|gm|grams|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|spoon|spoons)?\s*(?:of\s+)?{k}'
-                match = re.search(pattern, vt_low)
-                if match:
-                    val = float(match.group(1))
-                    if val > 0:
-                        if "g" in r["unit"] and val > 10:
-                            unit_base = float(re.findall(r'\d+', r["unit"])[0])
-                            qty_multiplier = val / unit_base
-                            qty_str = f"{int(val)}g"
-                        elif val <= 10:
-                            qty_multiplier = val
-                            qty_str = f"{int(val) if val.is_integer() else val} {r['unit']}"
-                    break
+        if r["name"] == "Mixed Sautéed Veggies" and any(v in matched_names for v in veggie_names):
+            continue
 
-            item_cal = int(round(r["cal"] * qty_multiplier))
-            item_p = round(r["p"] * qty_multiplier, 1)
-            item_c = round(r["c"] * qty_multiplier, 1)
-            item_f = round(r["f"] * qty_multiplier, 1)
+        hit_kw = next((k for k in r["kw"] if re.search(rf'\b{re.escape(k)}\b', working_text)), None)
+        if not hit_kw:
+            continue
 
-            tot_cal += item_cal
-            tot_p += item_p
-            tot_c += item_c
-            tot_f += item_f
-            tot_fib += round(r["fib"] * qty_multiplier, 1)
+        qty_multiplier = (r["default_g"] / r["base"]) if r.get("default_g") else 1.0
+        qty_str = r["unit"]
+        use_100g = False
+        matched_span = None
 
-            ingredients.append({
-                "ingredient": r["name"],
-                "quantity": qty_str,
-                "calories": item_cal,
-                "protein": item_p,
-                "carbs": item_c,
-                "fat": item_f,
-                "source": "Voice Recipe & Packaging Analysis"
-            })
-            matched_names.append(r["name"])
+        for k in r["kw"]:
+            esc = re.escape(k)
+            pre_rx = rf'(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups|spoon|spoons|bowl|bowls|large|medium|small)?\s*(?:of\s+)?{prep_adj}\b{esc}\b'
+            post_rx = rf'\b{esc}\b\s*(?::|-|about)?\s*(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups)?'
+            match = re.search(pre_rx, working_text) or re.search(post_rx, working_text)
+            if match:
+                val = float(match.group(1))
+                unit_tok = (match.group(2) or '').lower()
+                matched_span = match.group(0)
+                if val > 0:
+                    if r["mode"] == "weight" and (unit_tok in ('g', 'ml') or val > 5):
+                        qty_multiplier = val / r["base"]
+                        qty_str = f"{int(round(val))}{'ml' if unit_tok == 'ml' else 'g'}"
+                    elif r["mode"] == "tsp_or_weight":
+                        if unit_tok == 'g' or val > 5:
+                            use_100g = True
+                            qty_multiplier = val / 100.0
+                            qty_str = f"{int(round(val))}g"
+                        else:
+                            qty_multiplier = val * 2 if unit_tok == 'tbsp' else val
+                            qty_str = f"{int(val) if val.is_integer() else val} {unit_tok or 'tsp'}"
+                    else:
+                        qty_multiplier = val
+                        sing = re.sub(r'^1\s+', '', r["unit"])
+                        plural = 's' if val != 1 and not sing.endswith('s') else ''
+                        qty_str = f"{int(val) if val.is_integer() else val} {sing}{plural}"
+                break
+
+        if matched_span:
+            working_text = working_text.replace(matched_span, ' ', 1)
+        else:
+            working_text = re.sub(rf'\b{re.escape(hit_kw)}\b', ' ', working_text, count=1)
+
+        b_cal = r["p100_cal"] if use_100g else r["cal"]
+        b_p = r["p100_p"] if use_100g else r["p"]
+        b_c = r["p100_c"] if use_100g else r["c"]
+        b_f = r["p100_f"] if use_100g else r["f"]
+        b_fib = r["p100_fib"] if use_100g else r["fib"]
+
+        item_cal = int(round(b_cal * qty_multiplier))
+        item_p = round(b_p * qty_multiplier, 1)
+        item_c = round(b_c * qty_multiplier, 1)
+        item_f = round(b_f * qty_multiplier, 1)
+
+        tot_cal += item_cal
+        tot_p += item_p
+        tot_c += item_c
+        tot_f += item_f
+        tot_fib += round(b_fib * qty_multiplier, 1)
+
+        ingredients.append({
+            "ingredient": r["name"],
+            "quantity": qty_str,
+            "calories": item_cal,
+            "protein": item_p,
+            "carbs": item_c,
+            "fat": item_f,
+            "source": "Voice Recipe & Packaging Analysis"
+        })
+        matched_names.append(r["name"])
 
     if not ingredients:
-        # Default fallback
         tot_cal, tot_p, tot_c, tot_f, tot_fib = 420, 22.0, 48.0, 14.0, 5.0
         ingredients.append({
             "ingredient": "Custom Prepared Dish Ingredients",
@@ -1051,23 +1107,27 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         })
         dish_title = "Homestyle Healthy Preparation"
     else:
-        style_suffix = "Sandwich" if "sandwich" in vt_low else ("Salad" if "salad" in vt_low else "Bowl")
+        style_suffix = "Curry Bowl" if re.search(r'\bcurry\b', vt_low) else ("Sandwich" if "sandwich" in vt_low else ("Salad" if "salad" in vt_low else "Bowl"))
         if len(matched_names) == 1:
             dish_title = f"Prepared {matched_names[0]} {style_suffix if style_suffix != 'Bowl' else 'Specialty'}"
         elif len(matched_names) == 2:
             dish_title = f"{matched_names[0]} & {matched_names[1]} {style_suffix if style_suffix != 'Bowl' else 'Fusion'}"
         else:
-            dish_title = f"High-Protein {matched_names[0]} & {matched_names[1]} {style_suffix}"
+            proteins = [n for n in matched_names if n in ("Egg Whites", "Whole Eggs", "Soya Chunks (Boiled)", "Tofu", "Paneer", "Chicken Breast", "Whey Protein")]
+            carbs = [n for n in matched_names if n in ("Cooked Rice", "Wheat Roti", "Rolled Oats", "High-Protein Bread", "Sweet Potato")]
+            if proteins and carbs:
+                dish_title = f"{' & '.join(proteins[:2])} with {carbs[0]} {style_suffix}"
+            else:
+                dish_title = f"High-Protein {matched_names[0]} & {matched_names[1]} {style_suffix}"
 
-    # Determine Meal Type
     m_type = default_meal_type
-    if any(w in vt_low for w in ["breakfast", "morning", "oats", "pancake", "chilla", "eggs", "toast"]):
+    if re.search(r'\bbreakfast\b', vt_low):
         m_type = "Breakfast"
-    elif any(w in vt_low for w in ["snack", "smoothie", "shake", "protein shake", "peanuts"]):
+    elif re.search(r'\bsnack\b', vt_low):
         m_type = "Snack"
-    elif any(w in vt_low for w in ["dinner", "night"]):
+    elif re.search(r'\bdinner\b', vt_low):
         m_type = "Dinner"
-    elif any(w in vt_low for w in ["lunch", "afternoon", "rice", "curry"]):
+    elif re.search(r'\blunch\b', vt_low):
         m_type = "Lunch"
 
     # Compute Micronutrient Estimates
