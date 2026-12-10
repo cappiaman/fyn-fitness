@@ -2941,6 +2941,7 @@ class FYNApp {
       this.loadFoodList();
       this.loadDashboard();
       this.loadAiAudit();
+      this.openPostMealBrainModal(payload);
     } catch (err) {
       console.warn('Cloud/API food save failed, saving to offline fail-safe queue:', err);
       this.saveFailsafeFoodLocally(payload);
@@ -2950,6 +2951,7 @@ class FYNApp {
       this.loadFoodList();
       this.loadDashboard();
       this.showToast('Saved locally (fail-safe mode) & updated dashboard + grocery!');
+      this.openPostMealBrainModal(payload);
     }
   }
 
@@ -3071,22 +3073,35 @@ class FYNApp {
       return;
     }
 
-    list.innerHTML = merged.map(f => {
+    list.innerHTML = merged.map((f, idx) => {
       const isLocal = String(f.id || '').startsWith('local_');
+      const analysis = this.analyzeLoggedMealIntelligence(f);
+      const topSwap = analysis.swaps[0];
       return `
         <div class="timeline-item">
           <div class="timeline-icon-badge"><i data-lucide="utensils" style="width: 18px; height: 18px;"></i></div>
           <div class="timeline-content">
             <div class="timeline-title-row">
-              <span class="timeline-title">${f.dish_name} ${isLocal ? '<span style="font-size:0.65rem;color:#f59e0b;">(Offline Saved)</span>' : ''}</span>
+              <span class="timeline-title">${this.escapeHtmlSafe(f.dish_name)} ${isLocal ? '<span style="font-size:0.65rem;color:#f59e0b;">(Offline Saved)</span>' : ''}</span>
               <span class="timeline-tag">${f.logged_date || this.selectedDate}${f.logged_time ? ' • ⏰ ' + f.logged_time : ''} • ${f.meal_type || 'Meal'}</span>
             </div>
-            ${f.notes ? `<div class="timeline-desc">${f.notes}</div>` : ''}
+            ${f.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(f.notes)}</div>` : ''}
             <div class="timeline-metrics-strip">
               <span><strong>${f.calories}</strong> kcal</span>
               <span>Protein: ${f.protein}g</span>
               <span>Carbs: ${f.carbs}g</span>
               <span>Fat: ${f.fat}g</span>
+            </div>
+            <div class="meal-brain-inline-strip">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                <span style="color: var(--gold-dark); font-weight: 700;">🧠 ${this.escapeHtmlSafe(analysis.verdictLabel)} • ${analysis.proteinPer100Cal}g P / 100 kcal</span>
+                <button type="button" class="grocery-mini-btn" onclick="app.openMealBrainForIndex(${idx})" style="border-color: var(--gold-dark); color: var(--gold-dark); padding: 0.18rem 0.5rem; font-size: 0.7rem;">
+                  Full Analysis &amp; Next Meal →
+                </button>
+              </div>
+              <div style="color: var(--text-secondary); line-height: 1.35;">
+                <strong>Same-Taste Swap:</strong> ${this.escapeHtmlSafe(topSwap ? `${topSwap.item}: ${topSwap.insteadQty} (${topSwap.impact})` : analysis.insights[0])}
+              </div>
             </div>
             ${f.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${f.image_url}" style="width: 100%; border-radius: 4px;" alt="Food"></div>` : ''}
           </div>
@@ -3848,6 +3863,11 @@ class FYNApp {
         };
         await this.apiFetch('/api/food', { method: 'POST', body: payload });
         this.showToast('Meal logged and dashboard synchronized!');
+        this.closeQuickModal();
+        this.loadDashboard();
+        this.loadAiAudit();
+        this.openPostMealBrainModal(payload);
+        return;
       }
 
       this.closeQuickModal();
@@ -4544,12 +4564,14 @@ class FYNApp {
       if (this.currentView === 'food') {
         this.loadFoodList();
       }
+      this.openPostMealBrainModal(payload);
     } catch (err) {
       this.saveFailsafeFoodLocally(payload);
       this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
       this.closeQuickModal();
       this.loadDashboard();
       this.showToast('Saved locally (fail-safe mode) & deducted grocery!');
+      this.openPostMealBrainModal(payload);
     }
   }
 
@@ -4576,12 +4598,14 @@ class FYNApp {
       this.loadDashboard();
       this.loadAiAudit();
       if (this.currentView === 'food') this.loadFoodList();
+      this.openPostMealBrainModal(payload);
     } catch (err) {
       this.saveFailsafeFoodLocally(payload);
       this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
       this.closeQuickModal();
       this.loadDashboard();
       this.showToast('Saved locally (fail-safe mode) & updated dashboard!');
+      this.openPostMealBrainModal(payload);
     }
   }
 
@@ -7705,6 +7729,7 @@ class FYNApp {
       carbs: Number((Number(data.carbs) || 0).toFixed(1)),
       fat: Number((Number(data.fat) || 0).toFixed(1)),
       fiber: Number((Number(data.fiber) || 0).toFixed(1)),
+      items: data.ingredients_breakdown || [],
       notes: notes,
       image_url: (this.recipeLabelImages[scope] && this.recipeLabelImages[scope][0]) ? this.recipeLabelImages[scope][0] : '',
       ingredients_deduct: (data.ingredients_breakdown || []).map(ing => {
@@ -7724,6 +7749,7 @@ class FYNApp {
 
       await this.loadFoodList();
       await this.loadDashboard();
+      this.openPostMealBrainModal(mealPayload);
       await this.loadAiAudit();
 
       if (scope === 'quick') {
@@ -7740,6 +7766,7 @@ class FYNApp {
       this.deductLocalGroceryFallback(mealPayload.dish_name, mealPayload.ingredients_deduct);
       await this.loadFoodList();
       await this.loadDashboard();
+      this.openPostMealBrainModal(mealPayload);
       if (scope === 'quick') this.closeQuickModal();
       this.showToast(`Saved "${dishName}" locally (fail-safe) & deducted grocery!`);
     }
@@ -8053,6 +8080,7 @@ class FYNApp {
       carbs: r.c,
       fat: r.f,
       fiber: r.fib,
+      items: (r.ingredients || []).map(ing => ({ ingredient: ing.name || ing.key, quantity: `${ing.qty || ''}${ing.unit || 'g'}` })),
       notes: r.notes || '',
       ingredients_deduct: r.ingredients || [],
       logged_date: this.selectedDate
@@ -8064,12 +8092,14 @@ class FYNApp {
       this.loadFoodList();
       this.loadDashboard();
       this.loadAiAudit();
+      this.openPostMealBrainModal(payload);
     } catch (err) {
       this.saveFailsafeFoodLocally(payload);
       this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
       this.loadFoodList();
       this.loadDashboard();
       this.showToast(`Logged "${r.name}" locally (fail-safe) & deducted grocery!`);
+      this.openPostMealBrainModal(payload);
     }
   }
 
@@ -8554,6 +8584,7 @@ class FYNApp {
     this.toggleManualFailsafeFoodPanel(false);
     await this.loadDashboard();
     if (this.currentView === 'food') await this.loadFoodList();
+    this.openPostMealBrainModal(payload);
   }
 
   openEditFoodModal(foodId) {
@@ -8596,6 +8627,7 @@ class FYNApp {
       this.showToast(`Updated "${payload.dish_name}"!`);
       await this.loadFoodList();
       await this.loadDashboard();
+      this.openPostMealBrainModal(mealPayload);
       await this.loadAiAudit();
     } catch (err) {
       alert('Failed updating meal: ' + err.message);
@@ -10060,6 +10092,379 @@ class FYNApp {
     const item = (this._paletteFiltered || [])[idx];
     this.closeCommandPalette();
     if (item && typeof item.run === 'function') item.run();
+  }
+
+  analyzeLoggedMealIntelligence(meal) {
+    const cal = Math.max(1, Number(meal.calories || 0));
+    const p = Number(meal.protein || 0);
+    const c = Number(meal.carbs || 0);
+    const f = Number(meal.fat || 0);
+    const fib = Number(meal.fiber || 0);
+    const proteinPer100Cal = +( (p / cal) * 100 ).toFixed(1);
+
+    let rawItems = meal.items || meal.items_json || [];
+    if (typeof rawItems === 'string') {
+      try { rawItems = JSON.parse(rawItems); } catch (_) { rawItems = []; }
+    }
+    if (!Array.isArray(rawItems)) rawItems = [];
+
+    const normalizedItems = rawItems.map(it => ({
+      name: it.ingredient || it.name || it.key || 'Item',
+      qty: it.quantity || (it.weight_g ? `${it.weight_g}g` : (it.qty ? `${it.qty}${it.unit || 'g'}` : '1 serving')),
+      calories: Number(it.calories || 0),
+      protein: Number(it.protein || 0),
+      carbs: Number(it.carbs || 0),
+      fat: Number(it.fat || 0)
+    }));
+
+    const fullText = `${meal.dish_name || ''} ${meal.notes || ''} ${normalizedItems.map(x => `${x.qty} ${x.name}`).join(' ')}`.toLowerCase();
+    const swaps = [];
+    let optCalDelta = 0;
+    let optProtDelta = 0;
+
+    const findQtyNum = (itemObj, fallback = 0) => {
+      const m = String(itemObj?.qty || '').match(/(\d+(?:\.\d+)?)/);
+      return m ? parseFloat(m[1]) : fallback;
+    };
+
+    const riceItem = normalizedItems.find(i => /rice/i.test(i.name));
+    if (riceItem || /\brice\b/i.test(fullText)) {
+      const curG = findQtyNum(riceItem, 120);
+      if (curG >= 80) {
+        const newG = Math.round(curG * 0.6);
+        const savedKcal = Math.round((curG - newG) * 1.3);
+        const bulkG = curG - newG;
+        swaps.push({
+          item: riceItem ? riceItem.name : 'Cooked Rice',
+          usedQty: `${curG}g`,
+          insteadQty: `${newG}g Rice + ${bulkG}g grated cauliflower / sweet corn`,
+          impact: `-${savedKcal} kcal • Same plate volume & curry soak`
+        });
+        optCalDelta -= savedKcal;
+      }
+    }
+
+    const eggWhiteItem = normalizedItems.find(i => /egg white/i.test(i.name));
+    if (eggWhiteItem || /egg white/i.test(fullText)) {
+      const cnt = findQtyNum(eggWhiteItem, 2);
+      if (cnt <= 3) {
+        const newCnt = Math.max(4, Math.round(cnt + 2));
+        const addP = +((newCnt - cnt) * 3.6).toFixed(1);
+        const addCal = Math.round((newCnt - cnt) * 17);
+        swaps.push({
+          item: 'Egg Whites',
+          usedQty: `${cnt} egg whites`,
+          insteadQty: `${newCnt} Boiled Egg Whites`,
+          impact: `+${addP}g Protein for only +${addCal} kcal (same masala taste)`
+        });
+        optCalDelta += addCal;
+        optProtDelta += addP;
+      }
+    }
+
+    const wholeEggItem = normalizedItems.find(i => /whole egg/i.test(i.name));
+    if (wholeEggItem) {
+      const cnt = findQtyNum(wholeEggItem, 2);
+      if (cnt >= 2) {
+        const whites = Math.round(cnt + 1);
+        const diffCal = Math.round((1 * 74 + whites * 17) - (cnt * 74));
+        const diffP = +((1 * 6.3 + whites * 3.6) - (cnt * 6.3)).toFixed(1);
+        swaps.push({
+          item: 'Whole Eggs',
+          usedQty: `${cnt} whole eggs`,
+          insteadQty: `1 Whole Egg + ${whites} Egg Whites`,
+          impact: `${diffCal <= 0 ? diffCal : '+' + diffCal} kcal • ${diffP >= 0 ? '+' + diffP : diffP}g P (keeps creamy yolk richness)`
+        });
+        optCalDelta += diffCal;
+        optProtDelta += diffP;
+      }
+    }
+
+    const soyaItem = normalizedItems.find(i => /soya/i.test(i.name));
+    if (soyaItem || /\bsoya\b/i.test(fullText)) {
+      const curG = findQtyNum(soyaItem, 50);
+      if (curG <= 80) {
+        const newG = Math.round(curG + 35);
+        const addP = 6.1;
+        const addCal = 40;
+        swaps.push({
+          item: 'Soya Chunks (Boiled)',
+          usedQty: `${curG}g`,
+          insteadQty: `${newG}g boiled soya chunks simmered in same curry`,
+          impact: `+${addP}g Protein • +${addCal} kcal, near-zero fat`
+        });
+        optCalDelta += addCal;
+        optProtDelta += addP;
+      }
+    }
+
+    const paneerItem = normalizedItems.find(i => /paneer/i.test(i.name));
+    if ((paneerItem || /\bpaneer\b/i.test(fullText)) && !/low[-\s]?fat/i.test(fullText)) {
+      const curG = findQtyNum(paneerItem, 100);
+      const half = Math.round(curG * 0.5);
+      swaps.push({
+        item: 'Paneer',
+        usedQty: `${curG}g regular paneer`,
+        insteadQty: `${half}g Low-Fat Paneer + ${curG}g Skyr / Hung Curd`,
+        impact: `~-95 kcal & +9g Protein with identical creamy spice coat`
+      });
+      optCalDelta -= 95;
+      optProtDelta += 9;
+    }
+
+    const oilItem = normalizedItems.find(i => /\b(ghee|butter|oil|olive oil)\b/i.test(i.name));
+    if (oilItem || /\b\d*\s*(?:tbsp|tsp|spoon)?\s*(?:cooking\s*)?(?:oil|ghee|butter)\b/i.test(fullText)) {
+      swaps.push({
+        item: oilItem ? oilItem.name : 'Cooking Oil / Ghee',
+        usedQty: oilItem ? oilItem.qty : '1 tbsp',
+        insteadQty: '1 tsp oil/spray + 2 tbsp tomato-onion water roast',
+        impact: '-75 kcal • Identical roasted tadka flavor'
+      });
+      optCalDelta -= 75;
+    }
+
+    const breadItem = normalizedItems.find(i => /bread|toast/i.test(i.name) && !/protein bread/i.test(i.name));
+    if (breadItem) {
+      swaps.push({
+        item: breadItem.name,
+        usedQty: breadItem.qty,
+        insteadQty: 'High-Protein Bread (same slices)',
+        impact: '+15g Protein • Same toasted crunch'
+      });
+      optProtDelta += 15;
+    }
+
+    const seedItem = normalizedItems.find(i => /sesame|peanut/i.test(i.name));
+    if (seedItem) {
+      swaps.push({
+        item: seedItem.name,
+        usedQty: seedItem.qty,
+        insteadQty: 'Half portion toasted on top as finishing garnish',
+        impact: '-25 kcal • Keeps nutty aroma right on the palate'
+      });
+      optCalDelta -= 25;
+    }
+
+    if (swaps.length === 0) {
+      if (p < 25) {
+        swaps.push({
+          item: 'Protein Anchor Add-On',
+          usedQty: `${p}g total protein`,
+          insteadQty: 'Pair with 100g Skyr / Hung Curd or 2 Egg Whites or 1/2 scoop Whey',
+          impact: '+12–14g Protein for ~65 kcal without altering main dish taste'
+        });
+        optCalDelta += 65;
+        optProtDelta += 12;
+      } else {
+        swaps.push({
+          item: 'Portion Lock',
+          usedQty: `${cal} kcal / ${p}g P`,
+          insteadQty: 'Already well-calibrated — keep exact spices & lean protein ratio',
+          impact: 'Optimal calorie-to-protein structure'
+        });
+      }
+    }
+
+    let verdictLabel = 'Balanced Fuel';
+    if (proteinPer100Cal >= 8.5) verdictLabel = 'Elite Lean Protein';
+    else if (proteinPer100Cal >= 6.0) verdictLabel = 'High-Protein Balanced';
+    else if (p < 20) verdictLabel = 'Low Protein Density';
+    else if (f > 22 && c > 45) verdictLabel = 'Calorie-Dense Combo';
+
+    const insights = [];
+    if (p >= 25) {
+      insights.push(`Muscle Synthesis Triggered: ${p}g protein meets the ~25g+ leucine threshold for recovery (${proteinPer100Cal}g P per 100 kcal).`);
+    } else {
+      insights.push(`Protein Boost Opportunity: ${p}g protein (${proteinPer100Cal}g P per 100 kcal) is below the 25g muscle-synthesis threshold — add +${Math.max(5, Math.round(25 - p))}g lean protein next time.`);
+    }
+    if (fib >= 5) {
+      insights.push(`Strong Satiety & Gut Support: ${fib}g dietary fiber slows glucose absorption and keeps fullness high.`);
+    } else {
+      insights.push(`Low Fiber (${fib}g): Adding 60–80g crunchy cucumber, beans, or spinach next time curbs post-meal cravings.`);
+    }
+    if (f <= 10) {
+      insights.push(`Ultra-Clean Fat Load (${f}g): Leaves plenty of room for healthy fats (walnuts/eggs) later in the day.`);
+    } else if (f >= 25) {
+      insights.push(`Heavy Fat Share (${f}g = ${Math.round(f * 9)} kcal): Keep remaining meals today extra lean.`);
+    } else {
+      insights.push(`Moderate Fat (${f}g) with ${c}g carbs for steady afternoon training/work energy.`);
+    }
+
+    return {
+      calories: cal,
+      protein: p,
+      carbs: c,
+      fat: f,
+      fiber: fib,
+      proteinPer100Cal,
+      verdictLabel,
+      items: normalizedItems,
+      swaps,
+      optimizedCalories: Math.max(120, Math.round(cal + optCalDelta)),
+      optimizedProtein: +(Math.max(0, p + optProtDelta)).toFixed(1),
+      insights
+    };
+  }
+
+  openMealBrainForIndex(idx) {
+    const meal = (this.cachedFoodItems || [])[idx];
+    if (!meal) return;
+    this.openPostMealBrainModal(meal);
+  }
+
+  closeMealBrainModal() {
+    document.getElementById('mealBrainInsightModal')?.classList.remove('open');
+  }
+
+  async openPostMealBrainModal(meal) {
+    const modal = document.getElementById('mealBrainInsightModal');
+    const titleEl = document.getElementById('mealBrainModalTitle');
+    const bodyEl = document.getElementById('mealBrainModalBody');
+    if (!modal || !bodyEl) return;
+
+    const analysis = this.analyzeLoggedMealIntelligence(meal);
+    if (titleEl) titleEl.textContent = `FYN Brain: ${meal.dish_name || 'Logged Meal'}`;
+    modal.classList.add('open');
+
+    // Fetch live remaining daily targets + grocery stock
+    let dash = null;
+    try { dash = await this.apiFetch(`/api/dashboard?date=${this.selectedDate}`); } catch (_) {}
+    if (!this.groceryItems) {
+      try {
+        const gRes = await this.apiFetch('/api/grocery');
+        this.groceryItems = gRes?.items || [];
+      } catch (_) {}
+    }
+
+    const targets = dash?.targets || {};
+    const foodSum = dash?.food || {};
+    const tgtCal = Number(targets.calories || this.currentUser?.calorie_target || 2150);
+    const tgtP = Number(targets.protein || this.currentUser?.protein_target || 155);
+    const tgtC = Number(targets.carbs || this.currentUser?.carbs_target || 180);
+    const tgtF = Number(targets.fat || this.currentUser?.fat_target || 65);
+
+    const eatenCal = Number(foodSum.calories || meal.calories || 0);
+    const eatenP = Number(foodSum.protein || meal.protein || 0);
+    const eatenC = Number(foodSum.carbs || meal.carbs || 0);
+    const eatenF = Number(foodSum.fat || meal.fat || 0);
+
+    const remCal = Math.max(0, Math.round(tgtCal - eatenCal));
+    const remP = Math.max(0, Math.round(tgtP - eatenP));
+    const remC = Math.max(0, Math.round(tgtC - eatenC));
+    const remF = Math.max(0, Math.round(tgtF - eatenF));
+
+    const curType = String(meal.meal_type || 'Lunch').toLowerCase();
+    let nextSlot = 'Dinner';
+    if (curType === 'breakfast') nextSlot = 'Lunch';
+    else if (curType === 'lunch') nextSlot = remP > 45 ? 'Post-Workout Whey / Dinner' : 'Dinner';
+    else if (curType === 'snack') nextSlot = 'Dinner';
+    else if (curType === 'dinner') nextSlot = remP >= 15 ? 'Bedtime Protein Bridge' : "Tomorrow's Meal 1";
+
+    // Rank Go-To Recipes for remaining calorie & protein targets
+    const grocs = this.groceryItems || [];
+    const recipes = window.FYN_GO_TO_RECIPES || [];
+    const scoredNext = recipes.map(r => {
+      const fitCal = remCal > 250 ? Math.max(0, 10 - Math.abs((r.cal || 0) - Math.min(remCal, 600)) / 65) : 0;
+      const fitProt = remP > 10 ? Math.min(12, ((r.p || 0) / Math.max(1, remP)) * 10) : 2;
+      let pantryHits = 0;
+      for (const ing of (r.ingredients || [])) {
+        const kw = (ing.key || ing.name || '').toLowerCase();
+        if (grocs.some(g => Number(g.quantity || 0) > 0 && (g.item_name || '').toLowerCase().includes(kw))) pantryHits++;
+      }
+      const pantryBonus = (r.ingredients?.length ? (pantryHits / r.ingredients.length) * 6 : 2);
+      const overCapPenalty = (remCal > 100 && (r.cal || 0) > remCal + 80) ? -12 : 0;
+      return { recipe: r, pantryHits, totalIngs: r.ingredients?.length || 0, score: fitCal + fitProt + pantryBonus + overCapPenalty };
+    }).sort((a, b) => b.score - a.score).slice(0, 2);
+
+    const leanBridgeNeeded = remP >= 20 && remCal > 0 && remCal <= 360;
+
+    bodyEl.innerHTML = `
+      <!-- 1. Dish Summary -->
+      <div class="meal-brain-section">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+          <span class="dt-pill">${this.escapeHtmlSafe(analysis.verdictLabel)}</span>
+          <span style="font-size: 0.74rem; font-family: var(--font-mono); color: var(--text-muted);">${analysis.proteinPer100Cal}g Protein per 100 kcal</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.45rem; text-align: center;">
+          <div style="background:var(--bg-surface); padding:0.45rem; border-radius:6px; border:1px solid var(--border-light);"><strong style="font-size:0.95rem;">${analysis.calories}</strong><div style="font-size:0.64rem;color:var(--text-muted);">KCAL</div></div>
+          <div style="background:var(--bg-surface); padding:0.45rem; border-radius:6px; border:1px solid var(--border-light);"><strong style="font-size:0.95rem;color:#60a5fa;">${analysis.protein}g</strong><div style="font-size:0.64rem;color:var(--text-muted);">PROTEIN</div></div>
+          <div style="background:var(--bg-surface); padding:0.45rem; border-radius:6px; border:1px solid var(--border-light);"><strong style="font-size:0.95rem;color:#f59e0b;">${analysis.carbs}g</strong><div style="font-size:0.64rem;color:var(--text-muted);">CARBS</div></div>
+          <div style="background:var(--bg-surface); padding:0.45rem; border-radius:6px; border:1px solid var(--border-light);"><strong style="font-size:0.95rem;color:#ec4899;">${analysis.fat}g</strong><div style="font-size:0.64rem;color:var(--text-muted);">FAT</div></div>
+        </div>
+        ${analysis.items.length > 0 ? `
+          <div style="font-size: 0.74rem; color: var(--text-secondary); line-height: 1.45;">
+            <strong>Per-Item Quantities Detected:</strong> ${analysis.items.map(i => `${this.escapeHtmlSafe(i.name)} (${this.escapeHtmlSafe(i.qty)})`).join(' • ')}
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- 2. Same-Taste Low-Calorie & High-Protein Qty Swaps -->
+      <div class="meal-brain-section">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+          <strong style="font-size: 0.86rem; color: #10b981;">✨ What Quantities to Use Instead (Same Taste, Leaner &amp; Higher Protein)</strong>
+          <span class="alarm-meta-badge" style="color: #10b981;">${analysis.calories}→${analysis.optimizedCalories} kcal • ${analysis.protein}g→${analysis.optimizedProtein}g P</span>
+        </div>
+        ${analysis.swaps.map(sw => `
+          <div class="meal-brain-swap-row">
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-primary);">${this.escapeHtmlSafe(sw.item)} <span style="font-weight: 500; color: var(--text-muted);">(Used: ${this.escapeHtmlSafe(sw.usedQty)})</span></div>
+              <div style="font-size: 0.78rem; color: #10b981; font-weight: 600; margin-top: 2px;">Use instead: ${this.escapeHtmlSafe(sw.insteadQty)}</div>
+              <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px;">${this.escapeHtmlSafe(sw.impact)}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <!-- 3. Meal Insights -->
+      <div class="meal-brain-section">
+        <strong style="font-size: 0.86rem;">📊 Meal Telemetry Insights</strong>
+        <ul style="padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.77rem; color: var(--text-secondary); line-height: 1.4;">
+          ${analysis.insights.map(ins => `<li>${this.escapeHtmlSafe(ins)}</li>`).join('')}
+        </ul>
+      </div>
+
+      <!-- 4. FYN Brain Next Meal Recommendation -->
+      <div class="meal-brain-section" style="border-color: rgba(212, 163, 89, 0.45);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+          <strong style="font-size: 0.88rem; color: var(--gold-dark);">🧠 FYN Brain — Suggested Next Meal (${nextSlot})</strong>
+          <span class="alarm-meta-badge">Remaining Today: ${remCal} kcal • ${remP}g P • ${remC}g C • ${remF}g F</span>
+        </div>
+        ${leanBridgeNeeded ? `
+          <div style="padding: 0.6rem 0.75rem; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; font-size: 0.78rem;">
+            <strong>Ultra-Lean Target Lock:</strong> You have <strong>${remCal} kcal</strong> left and need <strong>${remP}g Protein</strong>. Pick <strong>1 Scoop Avvatar Whey in Water (~115 kcal, 29g P)</strong> or <strong>150g Skyr + 3 Boiled Egg Whites (~150 kcal, 28g P)</strong> to nail your goal without exceeding calories!
+          </div>
+        ` : ''}
+        <div class="meal-brain-next-grid">
+          ${scoredNext.map(item => {
+            const r = item.recipe;
+            const jsName = String(r.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            return `
+              <div style="background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 8px; padding: 0.7rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.45rem;">
+                <div>
+                  <div style="font-size: 0.82rem; font-weight: 700;">${this.escapeHtmlSafe(r.name)}</div>
+                  <div style="font-size: 0.72rem; color: var(--gold-dark); margin-top: 2px;">${r.cal} kcal • <strong>${r.p}g P</strong> • ${r.c}g C • ${r.f}g F</div>
+                  <div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 2px;">Pantry match: ${item.pantryHits}/${item.totalIngs} ingredients in stock</div>
+                </div>
+                <button type="button" class="grocery-mini-btn" onclick="app.pickBrainNextMeal('${jsName}')" style="width: 100%; border-color: var(--gold-dark); color: var(--gold-dark);">
+                  Fill &amp; Prep Next Meal
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <button type="button" class="btn-primary" onclick="app.closeMealBrainModal()" style="width: 100%;">
+        Got It — Back to Tracking
+      </button>
+    `;
+    this.refreshIcons();
+  }
+
+  pickBrainNextMeal(recipeName) {
+    this.closeMealBrainModal();
+    this.navigate('food');
+    setTimeout(() => this.loadGoToRecipeToForm(recipeName), 120);
   }
 
   showToast(message) {

@@ -4953,6 +4953,58 @@ body.light-theme .garmin-brand-pill {
   background: var(--bg-elevated);
 }
 
+/* ===================================================================
+   FYN BRAIN: PER-MEAL INSIGHTS & SAME-TASTE QTY SWAP OPTIMIZER
+   =================================================================== */
+.meal-brain-inline-strip {
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  background: rgba(212, 163, 89, 0.06);
+  border: 1px solid rgba(212, 163, 89, 0.28);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.meal-brain-section {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.meal-brain-swap-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-left: 3px solid #10b981;
+  border-radius: 6px;
+}
+
+.meal-brain-next-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+@media (max-width: 768px) {
+  .meal-brain-next-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .meal-brain-swap-row {
+    flex-direction: column;
+  }
+}
+
 
 
 
