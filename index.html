@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.8.9-date-time-auto">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.0-ios-water-alarms">
 </head>
 <body class="unauth-mode">
 
@@ -2898,6 +2898,9 @@
                 <i data-lucide="timer" style="width: 14px; height: 14px;"></i>
                 <span>Test in 5s</span>
               </button>
+              <button type="button" class="btn-primary" onclick="app.exportWaterAlarmsToIphone()" style="width: auto; font-size: 0.8rem; padding: 0.55rem 0.9rem; background: #0284c7; color: #fff;">
+                💧 Water Alerts (Safari Closed OK)
+              </button>
               <button type="button" class="btn-primary" onclick="app.exportRoutineCalendarAlarms()" style="width: auto; font-size: 0.8rem; padding: 0.55rem 0.9rem;">
                 <i data-lucide="calendar-plus" style="width: 14px; height: 14px;"></i>
                 <span>Export All Alarms (.ics)</span>
@@ -4261,10 +4264,13 @@
               📱 iPhone Home Screen App Notifications
             </div>
             <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px;" id="notifPermSub">
-              Enable system alerts for your Home Screen app, or export recurring iPhone Calendar alarms so notifications ring even when closed.
+              iOS pauses closed web pages, so tap <strong>💧 Add Water Alerts</strong> to install all hourly Water alarms into iPhone Calendar — they ring even when Safari is closed.
             </div>
           </div>
           <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+            <button type="button" class="btn-primary" id="btnInstallWaterAlarmsIphone" onclick="app.exportWaterAlarmsToIphone()" style="width: auto; font-size: 0.74rem; padding: 0.38rem 0.75rem; background: #0284c7; color: #fff;">
+              💧 Add Water Alerts (Safari Closed OK)
+            </button>
             <button type="button" class="btn-primary" id="btnEnablePwaNotifs" onclick="app.requestNotificationPermission()" style="width: auto; font-size: 0.74rem; padding: 0.38rem 0.75rem;">
               Enable Alerts
             </button>
@@ -4617,7 +4623,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.8.9-date-time-auto"></script>
-  <script src="js/app.js?v=5.8.9-date-time-auto"></script>
+  <script src="js/supabase-client.js?v=5.9.0-ios-water-alarms"></script>
+  <script src="js/app.js?v=5.9.0-ios-water-alarms"></script>
 </body>
 </html>

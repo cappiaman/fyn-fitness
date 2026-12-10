@@ -18,6 +18,31 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(fetch(event.request));
 });
 
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: '💧 Drink Water — FYN Health OS',
+    body: 'Drink 250ml water now toward your daily hydration goal.',
+    view: 'dashboard'
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    }
+  } catch (_) {}
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: './images/fyn-logo.png',
+      badge: './images/fyn-logo.png',
+      tag: payload.tag || 'fyn-water-push',
+      renotify: true,
+      requireInteraction: false,
+      data: { view: payload.view || 'dashboard' }
+    })
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetView = (event.notification.data && event.notification.data.view) ? event.notification.data.view : 'dashboard';

@@ -2591,10 +2591,212 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
         else:
             self.send_error(404, "Endpoint not found")
 
+    def send_ics(self, content: str, filename: str = "FYN_Water_Reminders.ics"):
+        body = content.encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/calendar; charset=utf-8')
+        self.send_header('Content-Disposition', f'inline; filename="{filename}"')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     # ---------------------------------------------------------
     # API GET Handler
     # ---------------------------------------------------------
     def handle_api_get(self, path, query):
+        # 0. iPhone Calendar (.ics) Endpoints for Lock-Screen Alarms Even When Safari Is Closed
+        if path in ('/api/alarms/water.ics', '/api/alarms/all.ics'):
+            token = (query.get('token', [''])[0] or '').strip()
+            user = None
+            if token and not token.startswith('rst_'):
+                conn = get_db()
+                c = conn.cursor()
+                c.execute('''
+                    SELECT u.id, u.water_target_ml FROM sessions s
+                    JOIN users u ON s.user_id = u.id
+                    WHERE s.token = ?
+                ''', (token,))
+                row = c.fetchone()
+                user = dict(row) if row else None
+                conn.close()
+            if not user:
+                user = self.get_auth_user()
+
+            step_min = max(15, min(240, int(query.get('step', ['60'])[0] or 60)))
+            win_start = (query.get('start', ['08:00'])[0] or '08:00').strip()
+            win_end = (query.get('end', ['22:00'])[0] or '22:00').strip()
+            water_target = int(query.get('target', ['3500'])[0] or 3500)
+            tz_name = (query.get('tz', ['Asia/Kolkata'])[0] or 'Asia/Kolkata').strip()
+            only_water = (path == '/api/alarms/water.ics')
+
+            rules = []
+            if user:
+                conn = get_db()
+                c = conn.cursor()
+                c.execute('SELECT custom_alarms_json, water_target_ml FROM user_settings WHERE user_id = ?', (user['id'],))
+                srow = c.fetchone()
+                conn.close()
+                if srow:
+                    if srow['water_target_ml']:
+                        water_target = int(srow['water_target_ml'])
+                    try:
+                        rules = json.loads(srow['custom_alarms_json'] or '[]')
+                    except Exception:
+                        rules = []
+
+            if not rules:
+                rules = [
+                    {
+                        'id': 'core_water',
+                        'title': 'Drink Water Hydration Check',
+                        'category': 'water',
+                        'frequency': f'interval_{step_min}',
+                        'time1': win_start,
+                        'time2': win_end,
+                        'message': f'Drink 250ml water toward your {water_target}ml daily goal.',
+                        'enabled': True,
+                        'includeIcs': True
+                    },
+                    {
+                        'id': 'core_habits',
+                        'title': 'Daily Habits Check-In',
+                        'category': 'habit',
+                        'frequency': 'daily',
+                        'time1': '09:00',
+                        'message': 'Check off your daily FYN habits.',
+                        'enabled': True,
+                        'includeIcs': True
+                    },
+                    {
+                        'id': 'core_supplements',
+                        'title': 'Supplement Stack',
+                        'category': 'supplement',
+                        'frequency': 'twice',
+                        'time1': '08:30',
+                        'time2': '21:30',
+                        'message': 'Take AM / PM supplements and log in FYN.',
+                        'enabled': True,
+                        'includeIcs': True
+                    },
+                    {
+                        'id': 'core_skincare',
+                        'title': 'Skincare Routine',
+                        'category': 'skincare',
+                        'frequency': 'twice',
+                        'time1': '08:00',
+                        'time2': '22:15',
+                        'message': 'Complete AM / PM skincare protocol.',
+                        'enabled': True,
+                        'includeIcs': True
+                    }
+                ]
+
+            today_compact = date.today().strftime('%Y%m%d')
+            day_codes = {0: 'SU', 1: 'MO', 2: 'TU', 3: 'WE', 4: 'TH', 5: 'FR', 6: 'SA'}
+
+            def add_mins_hhmmss(hhmm_str, plus_mins=5):
+                try:
+                    parts = hhmm_str.split(':')
+                    mins = int(parts[0]) * 60 + int(parts[1]) + plus_mins
+                except Exception:
+                    mins = 540 + plus_mins
+                mins = mins % 1440
+                return f"{mins // 60:02d}{mins % 60:02d}00"
+
+            def make_event(uid, summary, desc, hhmm_str, rrule='FREQ=DAILY'):
+                try:
+                    parts = hhmm_str.split(':')
+                    st = f"{int(parts[0]):02d}{int(parts[1]):02d}00"
+                except Exception:
+                    st = "090000"
+                et = add_mins_hhmmss(hhmm_str, 5)
+                tz_prop = f";TZID={tz_name}" if tz_name == 'Asia/Kolkata' else ""
+                return "\r\n".join([
+                    "BEGIN:VEVENT",
+                    f"UID:{uid}@fynindia.shop",
+                    f"DTSTAMP:{today_compact}T000000Z",
+                    f"DTSTART{tz_prop}:{today_compact}T{st}",
+                    f"DTEND{tz_prop}:{today_compact}T{et}",
+                    f"RRULE:{rrule}",
+                    f"SUMMARY:{summary}",
+                    f"DESCRIPTION:{desc}",
+                    "BEGIN:VALARM",
+                    "TRIGGER:-PT0M",
+                    "ACTION:DISPLAY",
+                    f"DESCRIPTION:{summary}",
+                    "END:VALARM",
+                    "END:VEVENT"
+                ])
+
+            events = []
+            for r in rules:
+                if r.get('enabled') is False or r.get('includeIcs') is False:
+                    continue
+                if only_water and r.get('category') != 'water':
+                    continue
+                title = str(r.get('title') or 'FYN Reminder').replace('\r', ' ').replace('\n', ' ')
+                desc = str(r.get('message') or 'FYN Routine Reminder').replace('\r', ' ').replace('\n', ' ')
+                freq = str(r.get('frequency') or 'daily')
+                rrule = 'FREQ=DAILY'
+                if freq == 'weekdays':
+                    rrule = 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'
+                elif freq == 'weekends':
+                    rrule = 'FREQ=WEEKLY;BYDAY=SA,SU'
+                elif freq == 'custom_days' and isinstance(r.get('days'), list) and r.get('days'):
+                    byday = ','.join(day_codes[d] for d in r['days'] if d in day_codes)
+                    if byday:
+                        rrule = f'FREQ=WEEKLY;BYDAY={byday}'
+
+                if freq == 'twice':
+                    events.append(make_event(f"fyn-{r.get('id','r')}-am", f"{title} (AM)", desc, r.get('time1') or '08:30', rrule))
+                    events.append(make_event(f"fyn-{r.get('id','r')}-pm", f"{title} (PM)", desc, r.get('time2') or '21:30', rrule))
+                elif freq.startswith('interval_'):
+                    s_min = max(15, int(freq.replace('interval_', '') or step_min))
+                    t1 = str(r.get('time1') or win_start)
+                    t2 = str(r.get('time2') or win_end)
+                    sh, sm = [int(x) for x in t1.split(':')[:2]]
+                    eh, em = [int(x) for x in t2.split(':')[:2]]
+                    cur_m = sh * 60 + sm
+                    end_m = max(cur_m, eh * 60 + em)
+                    idx = 0
+                    while cur_m <= end_m and idx < 32:
+                        hhmm_slot = f"{cur_m // 60:02d}:{cur_m % 60:02d}"
+                        events.append(make_event(f"fyn-{r.get('id','w')}-i{idx}", title, desc, hhmm_slot, rrule))
+                        cur_m += s_min
+                        idx += 1
+                else:
+                    events.append(make_event(f"fyn-{r.get('id','r')}", title, desc, r.get('time1') or '09:00', rrule))
+
+            vtz = []
+            if tz_name == 'Asia/Kolkata':
+                vtz = [
+                    "BEGIN:VTIMEZONE",
+                    "TZID:Asia/Kolkata",
+                    "BEGIN:STANDARD",
+                    "DTSTART:19700101T000000",
+                    "TZOFFSETFROM:+0530",
+                    "TZOFFSETTO:+0530",
+                    "TZNAME:IST",
+                    "END:STANDARD",
+                    "END:VTIMEZONE"
+                ]
+
+            ics_body = "\r\n".join([
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:-//FYN Health OS//iPhone Alarms//EN",
+                "CALSCALE:GREGORIAN",
+                "METHOD:PUBLISH",
+                f"X-WR-CALNAME:{'FYN Water Intake Reminders' if only_water else 'FYN Daily Health Alarms'}",
+                f"X-WR-TIMEZONE:{tz_name}",
+                *vtz,
+                *events,
+                "END:VCALENDAR"
+            ])
+            fname = "FYN_Water_Reminders.ics" if only_water else "FYN_iPhone_Routine_Alarms.ics"
+            return self.send_ics(ics_body, fname)
+
         user = self.get_auth_user()
         if not user:
             return self.send_json({"error": "Unauthorized. Please log in."}, status=401)

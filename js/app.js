@@ -10155,16 +10155,59 @@ class FYNApp {
     this.notifTimer = setInterval(checkTick, 30000);
   }
 
-  exportRoutineCalendarAlarms(singleRuleId = null) {
+  exportWaterAlarmsToIphone() {
+    return this.exportRoutineCalendarAlarms(null, 'water');
+  }
+
+  exportRoutineCalendarAlarms(singleRuleId = null, onlyCategory = null) {
+    const isWaterOnly = onlyCategory === 'water';
+    const isStandaloneIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') &&
+      (window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)')?.matches);
+    const isLocalOrServer = window.location.protocol.startsWith('http') &&
+      !window.location.hostname.includes('github.io') &&
+      !window.location.hostname.includes('fynindia.shop');
+
+    // When backed by server.py on iPhone Safari/PWA, open inline text/calendar HTTP URL directly
+    // (iOS standalone PWAs ignore blob:<a download>, whereas inline HTTP text/calendar opens Apple Calendar!).
+    if (!singleRuleId && isLocalOrServer && (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') || isStandaloneIos)) {
+      const rules = this.getCustomAlarmRules();
+      const waterRule = rules.find(r => r.category === 'water') || {};
+      const step = parseInt(String(waterRule.frequency || 'interval_60').replace('interval_', ''), 10) || 60;
+      const qs = new URLSearchParams({
+        token: this.token || '',
+        step: String(step),
+        start: waterRule.time1 || '08:00',
+        end: waterRule.time2 || '22:00',
+        target: String(this.getWaterTargetMl ? this.getWaterTargetMl() : 3500),
+        tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata')
+      });
+      const endpoint = isWaterOnly ? '/api/alarms/water.ics' : '/api/alarms/all.ics';
+      window.location.href = `${endpoint}?${qs.toString()}`;
+      this.showToast(`Opening iPhone Calendar to install ${isWaterOnly ? 'all Water' : 'all Routine'} lock-screen alerts!`);
+      return;
+    }
+
     const todayCompact = this.getTodayDateString().replace(/-/g, '');
+    const tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
+    const useIstVtz = tzName === 'Asia/Kolkata';
+    const tzProp = useIstVtz ? `;TZID=${tzName}` : '';
     const icsDayCodes = { 0: 'SU', 1: 'MO', 2: 'TU', 3: 'WE', 4: 'TH', 5: 'FR', 6: 'SA' };
+
+    const addFiveMinHHMMSS = (timeStr) => {
+      const [h, m] = (timeStr || '09:00').split(':').map(Number);
+      const total = ((h || 9) * 60 + (m || 0) + 5) % 1440;
+      return `${String(Math.floor(total / 60)).padStart(2, '0')}${String(total % 60).padStart(2, '0')}00`;
+    };
+
     const buildEvent = (uid, summary, desc, timeStr, rrule = 'FREQ=DAILY') => {
-      const hhmm = (timeStr || '09:00').replace(':', '') + '00';
+      const hhmm = (timeStr || '09:00').replace(':', '').padStart(4, '0') + '00';
+      const endHhmm = addFiveMinHHMMSS(timeStr);
       return [
         'BEGIN:VEVENT',
         `UID:${uid}@fynindia.shop`,
-        `DTSTAMP:${todayCompact}T060000Z`,
-        `DTSTART;TZID=Asia/Kolkata:${todayCompact}T${hhmm}`,
+        `DTSTAMP:${todayCompact}T000000Z`,
+        `DTSTART${tzProp}:${todayCompact}T${hhmm}`,
+        `DTEND${tzProp}:${todayCompact}T${endHhmm}`,
         `RRULE:${rrule}`,
         `SUMMARY:${summary}`,
         `DESCRIPTION:${desc}`,
@@ -10177,7 +10220,11 @@ class FYNApp {
       ].join('\r\n');
     };
 
-    const rules = this.getCustomAlarmRules().filter(r => (singleRuleId ? r.id === singleRuleId : (r.enabled !== false && r.includeIcs !== false)));
+    const rules = this.getCustomAlarmRules().filter(r => {
+      if (singleRuleId) return r.id === singleRuleId;
+      if (onlyCategory && r.category !== onlyCategory) return false;
+      return r.enabled !== false && r.includeIcs !== false;
+    });
     const events = [];
     for (const r of rules) {
       const cleanTitle = (r.title || 'FYN Reminder').replace(/\r?\n/g, ' ');
@@ -10195,13 +10242,13 @@ class FYNApp {
         events.push(buildEvent(`fyn-${r.id}-am`, `${cleanTitle} (AM)`, cleanDesc, r.time1 || '08:30', rrule));
         events.push(buildEvent(`fyn-${r.id}-pm`, `${cleanTitle} (PM)`, cleanDesc, r.time2 || '21:30', rrule));
       } else if (freq.startsWith('interval_')) {
-        const stepMin = Math.max(30, parseInt(freq.replace('interval_', ''), 10) || 60);
+        const stepMin = Math.max(15, parseInt(freq.replace('interval_', ''), 10) || 60);
         const [sh, sm] = (r.time1 || '08:00').split(':').map(Number);
         const [eh, em] = (r.time2 || '22:00').split(':').map(Number);
         const startMins = (sh || 8) * 60 + (sm || 0);
         const endMins = Math.max(startMins, (eh || 22) * 60 + (em || 0));
         let idx = 0;
-        for (let m = startMins; m <= endMins && idx < 12; m += stepMin, idx++) {
+        for (let m = startMins; m <= endMins && idx < 32; m += stepMin, idx++) {
           const hh = String(Math.floor(m / 60)).padStart(2, '0');
           const mm = String(m % 60).padStart(2, '0');
           events.push(buildEvent(`fyn-${r.id}-i${idx}`, cleanTitle, cleanDesc, `${hh}:${mm}`, rrule));
@@ -10216,25 +10263,46 @@ class FYNApp {
       return;
     }
 
+    const vtz = useIstVtz ? [
+      'BEGIN:VTIMEZONE',
+      'TZID:Asia/Kolkata',
+      'BEGIN:STANDARD',
+      'DTSTART:19700101T000000',
+      'TZOFFSETFROM:+0530',
+      'TZOFFSETTO:+0530',
+      'TZNAME:IST',
+      'END:STANDARD',
+      'END:VTIMEZONE'
+    ] : [];
+
     const icsContent = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
       'PRODID:-//FYN Health OS//Routine Alarms//EN',
       'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      `X-WR-CALNAME:${isWaterOnly ? 'FYN Water Intake Reminders' : 'FYN Daily Health Alarms'}`,
+      ...vtz,
       ...events,
       'END:VCALENDAR'
     ].join('\r\n');
+
+    if (isStandaloneIos) {
+      window.location.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(icsContent)}`;
+      this.showToast(`Installing ${events.length} Water/Routine alert${events.length === 1 ? '' : 's'} into iPhone Calendar!`);
+      return;
+    }
 
     const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = singleRuleId ? 'FYN_Alarm.ics' : 'FYN_iPhone_Routine_Alarms.ics';
+    a.download = singleRuleId ? 'FYN_Alarm.ics' : (isWaterOnly ? 'FYN_Water_Reminders.ics' : 'FYN_iPhone_Routine_Alarms.ics');
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    this.showToast(`Exported ${events.length} alarm${events.length === 1 ? '' : 's'} (.ics) — open on iPhone to add to Calendar!`);
+    this.showToast(`Exported ${events.length} alarm${events.length === 1 ? '' : 's'} (.ics) — open on iPhone to ring even with Safari closed!`);
   }
 
   openCommandPalette() {
