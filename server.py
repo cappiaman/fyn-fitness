@@ -664,15 +664,23 @@ def parse_garmin_sleep_ocr(lines: list) -> dict:
 
     a_m = stages['awake'] if stages['awake'] is not None else 0
 
-    # Sleep Score: ONLY extract explicitly labeled score (number before OR after 'Sleep Score'); never confuse status-bar battery %
+    # Sleep Score: extract explicitly labeled score OR Garmin rating number ('82 Good', '74 Fair', '61 Poor', '92 Excellent'),
+    # otherwise compute realistic physiological score from duration + Deep/REM stages (never confuse top status-bar battery %).
+    body_lines = cleaned_lines[2:] if len(cleaned_lines) > 3 else cleaned_lines
+    body_text = ' '.join(body_lines)
     score_m = (
-        re.search(r'(?:sleep\s*score|overall\s*score|\bscore\b)[:\s]*(\d{2,3})(?!\s*%)', all_text, re.IGNORECASE)
-        or re.search(r'\b(\d{2,3})\s+(?:sleep\s*score|overall\s*score|\bscore\b)', all_text, re.IGNORECASE)
+        re.search(r'(?:sleep\s*score|overall\s*score|\bscore\b)[:\s]*(\d{2,3})(?!\s*%)', body_text, re.IGNORECASE)
+        or re.search(r'\b(\d{2,3})\s+(?:sleep\s*score|overall\s*score|\bscore\b|excellent|good|fair|poor)\b', body_text, re.IGNORECASE)
+        or re.search(r'\b(\d{2,3})\s*/\s*100\b', body_text)
     )
     if score_m and 1 <= int(score_m.group(1)) <= 100:
         sleep_score = int(score_m.group(1))
     else:
-        sleep_score = 0 if t_m < 180 else min(98, max(40, round((t_m / 480.0) * 86)))
+        dur_pts = (t_m / 480.0) * 82.0
+        deep_pts = min(10.0, (d_m / 90.0) * 10.0)
+        rem_pts = min(8.0, (r_m / 110.0) * 8.0)
+        awake_pen = min(10.0, a_m / 6.0)
+        sleep_score = min(98, max(15, round(dur_pts + deep_pts + rem_pts - awake_pen)))
 
     def fmt_hm(mins):
         h, m = divmod(int(mins), 60)
@@ -2114,7 +2122,11 @@ def calculate_daily_audit(user_id: int, target_date: str, conn):
 
     # 3. Sleep Score (0 if not yet logged)
     if sleep:
-        sleep_score = int(sleep.get('sleep_score') or 75)
+        raw_ss = sleep.get('sleep_score')
+        if raw_ss is not None and int(raw_ss) > 0:
+            sleep_score = int(raw_ss)
+        else:
+            sleep_score = min(100, max(10, round((float(sleep.get('total_hours') or 0) / 8.0) * 100)))
     else:
         sleep_score = 0
 

@@ -2579,13 +2579,19 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
     }
     const awakeMinutes = stages.awake !== null ? stages.awake : 0;
 
-    const scoreM = text.match(/(?:sleep\s*score|overall\s*score|\bscore\b)[:\s]*(\d{2,3})(?!\s*%)/i)
-      || text.match(/\b(\d{2,3})\s+(?:sleep\s*score|overall\s*score|\bscore\b)/i);
-    let sleepScore = 0;
+    const bodyText = cleanedLines.length > 3 ? cleanedLines.slice(2).join(' ') : text;
+    const scoreM = bodyText.match(/(?:sleep\s*score|overall\s*score|\bscore\b)[:\s]*(\d{2,3})(?!\s*%)/i)
+      || bodyText.match(/\b(\d{2,3})\s+(?:sleep\s*score|overall\s*score|\bscore\b|excellent|good|fair|poor)\b/i)
+      || bodyText.match(/\b(\d{2,3})\s*\/\s*100\b/);
+    let sleepScore;
     if (scoreM && parseInt(scoreM[1], 10) >= 1 && parseInt(scoreM[1], 10) <= 100) {
       sleepScore = parseInt(scoreM[1], 10);
-    } else if (totalMins >= 180) {
-      sleepScore = Math.min(98, Math.max(40, Math.round((totalMins / 480) * 86)));
+    } else {
+      const durPts = (totalMins / 480) * 82;
+      const deepPts = Math.min(10, (deepMins / 90) * 10);
+      const remPts = Math.min(8, (remMins / 110) * 8);
+      const awakePen = Math.min(10, awakeMinutes / 6);
+      sleepScore = Math.min(98, Math.max(15, Math.round(durPts + deepPts + remPts - awakePen)));
     }
 
     const totalHours = +(totalMins / 60).toFixed(2);

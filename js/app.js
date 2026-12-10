@@ -3680,10 +3680,10 @@ class FYNApp {
         return { h, m };
       };
 
-      const tot = parseHM(d.total_hours || 8.8, d.total_h, d.total_m);
-      const dp = parseHM(d.deep_hours || 1.37, d.deep_h, d.deep_m);
-      const rm = parseHM(d.rem_hours || 2.35, d.rem_h, d.rem_m);
-      const lt = parseHM(d.light_hours || 5.08, d.light_h, d.light_m);
+      const tot = parseHM(d.total_hours ?? 0, d.total_h, d.total_m);
+      const dp = parseHM(d.deep_hours ?? 0, d.deep_h, d.deep_m);
+      const rm = parseHM(d.rem_hours ?? 0, d.rem_h, d.rem_m);
+      const lt = parseHM(d.light_hours ?? 0, d.light_h, d.light_m);
 
       html = `
         <div class="form-grid-2" style="margin-top: 0.5rem;">
@@ -3698,7 +3698,7 @@ class FYNApp {
           </div>
           <div class="form-group">
             <label class="form-label">Sleep Score (0-100)</label>
-            <input type="number" id="uSleepScore" value="${d.sleep_score || 88}">
+            <input type="number" id="uSleepScore" value="${d.sleep_score ?? 0}">
           </div>
         </div>
         <div class="form-grid-2">
@@ -3839,27 +3839,36 @@ class FYNApp {
 
     try {
       if (cat === 'sleep') {
-        const uH = parseInt(document.getElementById('uSleepHoursH')?.value || 0, 10);
-        const uM = parseInt(document.getElementById('uSleepHoursM')?.value || 0, 10);
-        const dpH = parseInt(document.getElementById('uSleepDeepH')?.value || 0, 10);
-        const dpM = parseInt(document.getElementById('uSleepDeepM')?.value || 0, 10);
-        const rmH = parseInt(document.getElementById('uSleepRemH')?.value || 0, 10);
-        const rmM = parseInt(document.getElementById('uSleepRemM')?.value || 0, 10);
-        const ltH = parseInt(document.getElementById('uSleepLightH')?.value || 0, 10);
-        const ltM = parseInt(document.getElementById('uSleepLightM')?.value || 0, 10);
+        const uHEl = document.getElementById('uSleepHoursH');
+        const uMEl = document.getElementById('uSleepHoursM');
+        const dpHEl = document.getElementById('uSleepDeepH');
+        const dpMEl = document.getElementById('uSleepDeepM');
+        const rmHEl = document.getElementById('uSleepRemH');
+        const rmMEl = document.getElementById('uSleepRemM');
+        const ltHEl = document.getElementById('uSleepLightH');
+        const ltMEl = document.getElementById('uSleepLightM');
+        const readHM = (hEl, mEl, hidId, fb) => {
+          if (hEl || mEl) {
+            return +(parseInt(hEl?.value || 0, 10) + parseInt(mEl?.value || 0, 10) / 60).toFixed(2);
+          }
+          const hv = document.getElementById(hidId)?.value;
+          return hv !== undefined && hv !== '' ? parseFloat(hv) : fb;
+        };
 
-        const totalHours = (uH || uM) ? +(uH + uM / 60).toFixed(2) : parseFloat(document.getElementById('uSleepHours')?.value || 8.8);
-        const deepHours = (dpH || dpM) ? +(dpH + dpM / 60).toFixed(2) : parseFloat(document.getElementById('uSleepDeep')?.value || 1.37);
-        const remHours = (rmH || rmM) ? +(rmH + rmM / 60).toFixed(2) : parseFloat(document.getElementById('uSleepRem')?.value || 2.35);
-        const lightHours = (ltH || ltM) ? +(ltH + ltM / 60).toFixed(2) : parseFloat(document.getElementById('uSleepLight')?.value || 5.08);
+        const totalHours = readHM(uHEl, uMEl, 'uSleepHours', 0);
+        const deepHours = readHM(dpHEl, dpMEl, 'uSleepDeep', 0);
+        const remHours = readHM(rmHEl, rmMEl, 'uSleepRem', 0);
+        const lightHours = readHM(ltHEl, ltMEl, 'uSleepLight', 0);
+        const uScoreVal = document.getElementById('uSleepScore')?.value;
+        const uAwakeVal = document.getElementById('uSleepAwake')?.value;
 
         const payload = {
           total_hours: totalHours,
-          sleep_score: parseInt(document.getElementById('uSleepScore')?.value || 88, 10),
+          sleep_score: uScoreVal !== undefined && uScoreVal !== '' ? parseInt(uScoreVal, 10) : 0,
           deep_hours: deepHours,
           rem_hours: remHours,
           light_hours: lightHours,
-          awake_min: parseInt(document.getElementById('uSleepAwake')?.value || 10, 10),
+          awake_min: uAwakeVal !== undefined && uAwakeVal !== '' ? parseInt(uAwakeVal, 10) : 0,
           resting_hr: 52,
           notes: document.getElementById('uSleepNotes')?.value || 'Garmin Sleep Telemetry',
           image_url: imgUrl,
@@ -4686,19 +4695,26 @@ class FYNApp {
     e.preventDefault();
     const qH = parseInt(document.getElementById('qSleepHoursH')?.value || 0, 10);
     const qM = parseInt(document.getElementById('qSleepHoursM')?.value || 0, 10);
-    const totalHours = (qH || qM) ? +(qH + qM / 60).toFixed(2) : parseFloat(document.getElementById('qSleepHours')?.value || 8.8);
+    const totalHours = (document.getElementById('qSleepHoursH') || document.getElementById('qSleepHoursM'))
+      ? +(qH + qM / 60).toFixed(2)
+      : parseFloat(document.getElementById('qSleepHours')?.value || 0);
 
     const qDeepH = parseInt(document.getElementById('qSleepDeepH')?.value || 0, 10);
     const qDeepM = parseInt(document.getElementById('qSleepDeepM')?.value || 0, 10);
-    const deepHours = (qDeepH || qDeepM) ? +(qDeepH + qDeepM / 60).toFixed(2) : parseFloat(document.getElementById('qSleepDeep')?.value || 1.37);
+    const deepHours = (document.getElementById('qSleepDeepH') || document.getElementById('qSleepDeepM'))
+      ? +(qDeepH + qDeepM / 60).toFixed(2)
+      : parseFloat(document.getElementById('qSleepDeep')?.value || 0);
+
+    const qScoreRaw = document.getElementById('qSleepScore')?.value;
+    const qHrRaw = document.getElementById('qSleepRestHr')?.value;
 
     const payload = {
       total_hours: totalHours,
-      sleep_score: parseInt(document.getElementById('qSleepScore')?.value || 88, 10),
+      sleep_score: qScoreRaw !== undefined && qScoreRaw !== '' ? parseInt(qScoreRaw, 10) : 0,
       deep_hours: deepHours,
       rem_hours: +(totalHours * 0.25).toFixed(2),
       light_hours: +(totalHours * 0.55).toFixed(2),
-      resting_hr: parseInt(document.getElementById('qSleepRestHr')?.value || 52, 10),
+      resting_hr: qHrRaw !== undefined && qHrRaw !== '' ? parseInt(qHrRaw, 10) : 52,
       notes: `Quick Sleep Log: ${this.formatSleepDuration(totalHours)}`,
       logged_date: this.selectedDate
     };
