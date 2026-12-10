@@ -3080,37 +3080,81 @@ class FYNApp {
       const isLocal = String(f.id || '').startsWith('local_');
       const analysis = this.analyzeLoggedMealIntelligence(f);
       const topSwap = analysis.swaps[0];
-      return `
-        <div class="timeline-item">
-          <div class="timeline-icon-badge"><i data-lucide="utensils" style="width: 18px; height: 18px;"></i></div>
-          <div class="timeline-content">
-            <div class="timeline-title-row">
-              <span class="timeline-title">${this.escapeHtmlSafe(f.dish_name)} ${isLocal ? '<span style="font-size:0.65rem;color:#f59e0b;">(Offline Saved)</span>' : ''}</span>
-              <span class="timeline-tag">${f.logged_date || this.selectedDate}${f.logged_time ? ' • ⏰ ' + f.logged_time : ''} • ${f.meal_type || 'Meal'}</span>
+      const slotRaw = String(f.meal_type || 'Lunch');
+      const slot = /break/i.test(slotRaw) ? 'Breakfast' : /lunch/i.test(slotRaw) ? 'Lunch' : /dinner/i.test(slotRaw) ? 'Dinner' : /snack/i.test(slotRaw) ? 'Snack' : slotRaw;
+      const dailyTargets = this.latestDashTargets || this.latestDashData?.targets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+      const slotBudget = this.getMealSlotTargets(dailyTargets, slot);
+
+      const timeFormatted = f.logged_time ? this.formatTime12h(f.logged_time) : (slot === 'Breakfast' ? '09:00 AM' : slot === 'Lunch' ? '01:30 PM' : slot === 'Dinner' ? '08:00 PM' : '05:00 PM');
+      const timeParts = timeFormatted.split(' ');
+      const miniRing = (label, icon, val, tgt, color) => {
+        const pct = Math.min(1, Math.max(0, Number(val || 0) / Math.max(1, tgt)));
+        const circ = 100.53;
+        const offset = (circ * (1 - pct)).toFixed(2);
+        return `
+          <div class="hm-mini-macro-cell">
+            <div class="hm-mini-ring-box">
+              <svg viewBox="0 0 40 40">
+                <circle cx="20" cy="20" r="16" fill="none" stroke="var(--bg-subtle)" stroke-width="3.2"></circle>
+                <circle cx="20" cy="20" r="16" fill="none" stroke="${color}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"></circle>
+              </svg>
+              <div class="hm-mini-ring-center">${icon}</div>
             </div>
-            ${f.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(f.notes)}</div>` : ''}
-            <div class="timeline-metrics-strip">
-              <span><strong>${f.calories}</strong> kcal</span>
-              <span>Protein: ${f.protein}g</span>
-              <span>Carbs: ${f.carbs}g</span>
-              <span>Fat: ${f.fat}g</span>
-            </div>
-            <div class="meal-brain-inline-strip">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
-                <span style="color: var(--gold-dark); font-weight: 700;">🧠 ${this.escapeHtmlSafe(analysis.verdictLabel)} • ${analysis.proteinPer100Cal}g P / 100 kcal</span>
-                <button type="button" class="grocery-mini-btn" onclick="app.openMealBrainForIndex(${idx})" style="border-color: var(--gold-dark); color: var(--gold-dark); padding: 0.18rem 0.5rem; font-size: 0.7rem;">
-                  Full Analysis &amp; Next Meal →
-                </button>
-              </div>
-              <div style="color: var(--text-secondary); line-height: 1.35;">
-                <strong>Same-Taste Swap:</strong> ${this.escapeHtmlSafe(topSwap ? `${topSwap.item}: ${topSwap.insteadQty} (${topSwap.impact})` : analysis.insights[0])}
-              </div>
-            </div>
-            ${f.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${f.image_url}" style="width: 100%; border-radius: 4px;" alt="Food"></div>` : ''}
+            <div class="hm-mini-macro-label">${label}</div>
+            <div class="hm-mini-macro-val">${Number(val || 0).toFixed(1)} g</div>
           </div>
-          <div style="display: flex; gap: 0.35rem; align-items: center;">
-            ${!isLocal ? `<button class="timeline-delete-btn" onclick="app.openEditFoodModal(${f.id})" title="Manually Edit Meal"><i data-lucide="edit-2" style="width: 14px; height: 14px;"></i></button>` : ''}
-            <button class="timeline-delete-btn" onclick="app.deleteFoodEntry('${f.id}')" title="Delete Meal"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+        `;
+      };
+
+      const pColor = Number(f.protein || 0) >= slotBudget.protein * 0.75 ? '#10b981' : '#f59e0b';
+      const fColor = Number(f.fat || 0) > slotBudget.fat * 1.15 ? '#ef4444' : '#f97316';
+      const cColor = Number(f.carbs || 0) > slotBudget.carbs * 1.15 ? '#ef4444' : '#3b82f6';
+      const fibColor = Number(f.fiber || 0) >= 6 ? '#10b981' : '#84cc16';
+
+      return `
+        <div class="hm-log-row">
+          <div class="hm-time-col">
+            <div>${this.escapeHtmlSafe(timeParts[0] || '')}</div>
+            <div style="font-size:0.65rem;opacity:0.8;">${this.escapeHtmlSafe(timeParts[1] || '')}</div>
+          </div>
+          <div class="hm-log-card">
+            <div class="hm-log-card-top">
+              <div class="hm-slot-pill">
+                <span class="hm-slot-dot-icon">🍴</span>
+                <span><strong>${this.escapeHtmlSafe(slot)}</strong> • ${f.image_url ? 'Snapped' : 'Logged'}${isLocal ? ' • Offline' : ''}</span>
+              </div>
+              <div style="display:flex;gap:0.35rem;align-items:center;">
+                ${!isLocal ? `<button class="timeline-delete-btn" onclick="app.openEditFoodModal(${f.id})" title="Manually Edit Meal"><i data-lucide="edit-2" style="width: 14px; height: 14px;"></i></button>` : ''}
+                <button class="timeline-delete-btn" onclick="app.deleteFoodEntry('${f.id}')" title="Delete Meal"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+              </div>
+            </div>
+
+            <div class="hm-cal-headline">${Math.round(Number(f.calories || 0))} <span>/ ${slotBudget.calories} Cal Eaten</span></div>
+
+            ${f.image_url ? `<img src="${f.image_url}" class="hm-photo-banner" alt="${this.escapeHtmlSafe(f.dish_name)}">` : ''}
+
+            <div style="font-size:0.9rem;font-weight:700;color:var(--text-primary);line-height:1.3;">${this.escapeHtmlSafe(f.dish_name)}</div>
+            ${f.notes ? `<div style="font-size:0.73rem;color:var(--text-muted);line-height:1.35;">${this.escapeHtmlSafe(f.notes)}</div>` : ''}
+
+            <div class="hm-mini-macros-grid">
+              ${miniRing('Protein', '🫘', f.protein, slotBudget.protein, pColor)}
+              ${miniRing('Fats', '💧', f.fat, slotBudget.fat, fColor)}
+              ${miniRing('Carbs', '🍞', f.carbs, slotBudget.carbs, cColor)}
+              ${miniRing('Fibre', '🌾', f.fiber || 0, slotBudget.fiber, fibColor)}
+            </div>
+
+            <div style="font-size:0.72rem;color:var(--text-secondary);background:var(--bg-elevated);padding:0.42rem 0.65rem;border-radius:8px;border:1px solid var(--border-light);">
+              <strong>🧠 Same-Taste Swap:</strong> ${this.escapeHtmlSafe(topSwap ? `${topSwap.item} → ${topSwap.insteadQty} (${topSwap.impact})` : analysis.insights[0])}
+            </div>
+
+            <div class="hm-log-actions-row">
+              <button type="button" class="hm-view-insight-btn" onclick="app.openMealBrainForIndex(${idx})">
+                ✨ View Insight
+              </button>
+              <button type="button" class="grocery-mini-btn" onclick="app.openDailyInsightsModal('${this.escapeJsSingleQuote(slot)}')" style="border-color:var(--border-medium);font-size:0.72rem;">
+                📊 ${this.escapeHtmlSafe(slot)} Insights →
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -10793,15 +10837,45 @@ class FYNApp {
     };
   }
 
-  async openDailyInsightsModal() {
+  formatTime12h(hhmm) {
+    if (!hhmm || !hhmm.includes(':')) return hhmm || '';
+    const [hStr, mStr] = hhmm.split(':');
+    let h = parseInt(hStr, 10);
+    if (Number.isNaN(h)) return hhmm;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${(mStr || '00').slice(0, 2)} ${ampm}`;
+  }
+
+  getMealSlotTargets(dailyTargets, slot = 'All Meals') {
+    const t = dailyTargets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+    const ratio = slot === 'Breakfast' ? 0.25 : slot === 'Lunch' ? 0.30 : slot === 'Dinner' ? 0.30 : slot === 'Snack' ? 0.15 : 1.0;
+    return {
+      calories: Math.max(120, Math.round(Number(t.calories || 2150) * ratio)),
+      protein: Math.max(10, Math.round(Number(t.protein || 165) * ratio)),
+      carbs: Math.max(12, Math.round(Number(t.carbs || 215) * ratio)),
+      fat: Math.max(6, Math.round(Number(t.fat || 65) * ratio)),
+      fiber: Math.max(4, Math.round(30 * ratio))
+    };
+  }
+
+  toggleTopMacroContributors() {
+    const el = document.getElementById('hmTopContributorsDrawer');
+    if (el) {
+      el.style.display = el.style.display === 'none' ? 'block' : 'none';
+    }
+  }
+
+  async openDailyInsightsModal(slotFilter = 'All Meals') {
     const modal = document.getElementById('dailyNutritionInsightsModal');
     const body = document.getElementById('dailyInsightsModalBody');
     const sub = document.getElementById('dailyInsightsSubtitle');
     if (!modal || !body) return;
 
+    this.insightsSlotFilter = slotFilter || 'All Meals';
     modal.classList.add('active');
     const dateStr = this.selectedDate || this.getTodayDateString();
-    if (sub) sub.textContent = `${dateStr} • Your Highlight • Food Log Analysis • Calorie Budget • Macros • All Nutrients • Weekly Trend`;
+    if (sub) sub.textContent = `${dateStr} • Today's Insights (${this.insightsSlotFilter})`;
     body.innerHTML = '<div style="padding:2rem;text-align:center;color:var(--text-muted);">Computing Daily Insights, Micronutrient RDAs &amp; 7-Day Trend...</div>';
 
     try {
@@ -10812,15 +10886,28 @@ class FYNApp {
 
       const allRemoteFoods = Array.isArray(allFoodRes?.items) ? allFoodRes.items : [];
       const localQueue = typeof this.getFailsafeFoodsForDate === 'function' ? this.getFailsafeFoodsForDate(dateStr) : [];
-      const foods = allRemoteFoods
+      const dayFoods = allRemoteFoods
         .filter(item => item.logged_date === dateStr)
         .concat(localQueue);
-      const targets = dashRes?.targets || this.latestDashTargets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
-      const calTarget = Math.max(100, Number(targets.calories || 2150));
-      const pTarget = Math.max(10, Number(targets.protein || 165));
-      const cTarget = Math.max(10, Number(targets.carbs || 215));
-      const fTarget = Math.max(10, Number(targets.fat || 65));
-      const burned = Math.round(Number(dashRes?.fitness?.total_active_burn ?? dashRes?.fitness?.calories_burned ?? 0));
+
+      const normalizeSlot = (item) => {
+        const raw = String(item.meal_type || 'Snack');
+        return /break/i.test(raw) ? 'Breakfast' : /lunch/i.test(raw) ? 'Lunch' : /dinner/i.test(raw) ? 'Dinner' : 'Snack';
+      };
+      const foods = this.insightsSlotFilter === 'All Meals'
+        ? dayFoods
+        : dayFoods.filter(item => normalizeSlot(item) === this.insightsSlotFilter);
+
+      const dailyTargets = dashRes?.targets || this.latestDashTargets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+      const slotTargets = this.getMealSlotTargets(dailyTargets, this.insightsSlotFilter);
+      const calTarget = slotTargets.calories;
+      const pTarget = slotTargets.protein;
+      const cTarget = slotTargets.carbs;
+      const fTarget = slotTargets.fat;
+      const fibTarget = slotTargets.fiber;
+      const burned = this.insightsSlotFilter === 'All Meals'
+        ? Math.round(Number(dashRes?.fitness?.total_active_burn ?? dashRes?.fitness?.calories_burned ?? 0))
+        : 0;
 
       const eatenCal = Math.round(foods.reduce((s, f) => s + Number(f.calories || 0), 0));
       const pVal = Number(foods.reduce((s, f) => s + Number(f.protein || 0), 0).toFixed(1));
@@ -10828,38 +10915,49 @@ class FYNApp {
       const fVal = Number(foods.reduce((s, f) => s + Number(f.fat || 0), 0).toFixed(1));
       const fibVal = Number(foods.reduce((s, f) => s + Number(f.fiber || 0), 0).toFixed(1));
       const netRemaining = calTarget + burned - eatenCal;
+      const calPct = Math.round((eatenCal / Math.max(1, calTarget)) * 100);
 
-      // Highlight insight
-      const pRatio = Math.round((pVal / pTarget) * 100);
-      let highlightTitle = 'On Track for Lean Body Composition';
-      let highlightMsg = `You have logged ${foods.length} meal${foods.length === 1 ? '' : 's'} totaling ${eatenCal} kcal and ${pVal}g protein (${pRatio}% of your ${pTarget}g goal).`;
-      if (foods.length === 0) {
-        highlightTitle = 'Ready for Your First Meal of the Day';
-        highlightMsg = `No meals logged for ${dateStr} yet. Log a high-protein breakfast or open AI Diet Plan to pre-build your day.`;
-      } else if (netRemaining < -150) {
-        highlightTitle = 'Over Daily Calorie Budget';
-        highlightMsg = `You are ${Math.abs(netRemaining)} kcal above your net calorie allowance. Use FYN Brain's same-taste quantity swaps on your next meal.`;
-      } else if (pRatio < 60 && eatenCal > calTarget * 0.55) {
-        highlightTitle = 'Protein Density Needs a Boost';
-        highlightMsg = `You've used ${Math.round((eatenCal / calTarget) * 100)}% of calories but hit ${pRatio}% of your protein target. Prioritize Skyr, Whey, Egg Whites, or Paneer next.`;
-      }
+      // Flagged high-carb / high-fat / low-protein items for the selected scope
+      const flaggedItems = foods.filter(item =>
+        Number(item.carbs || 0) > cTarget * 0.45 || Number(item.fat || 0) > fTarget * 0.55 || (Number(item.calories || 0) > 250 && Number(item.protein || 0) < 12)
+      );
+      const primaryFlag = flaggedItems[0] || foods[0] || null;
+      const isCarbFlag = primaryFlag && Number(primaryFlag.carbs || 0) >= cTarget * 0.45;
+      const flagHeading = isCarbFlag
+        ? `High Carb Foods in ${this.insightsSlotFilter}`
+        : primaryFlag && Number(primaryFlag.fat || 0) >= fTarget * 0.55
+          ? `Calorie-Dense Fats in ${this.insightsSlotFilter}`
+          : `Macro Watch in ${this.insightsSlotFilter}`;
 
-      // Food Log Analysis by Meal Type
+      // Balanced meal suggestion for active slot from FYN_GO_TO_RECIPES
+      const recipes = Array.isArray(window.FYN_GO_TO_RECIPES) ? window.FYN_GO_TO_RECIPES : [];
+      const suggestedRecipe = recipes.find(r =>
+        this.insightsSlotFilter === 'All Meals' || new RegExp(this.insightsSlotFilter, 'i').test(r.type || '')
+      ) || recipes[0] || null;
+
+      // Highlight & budget verdict
+      const pPct = Math.round((pVal / Math.max(1, pTarget)) * 100);
+      const budgetStatusColor = calPct > 112 ? '#ef4444' : calPct >= 70 ? '#84cc16' : '#f59e0b';
+      const budgetFace = calPct > 112 ? '😅' : calPct >= 50 ? '😊' : '🙂';
+      const budgetMsg = foods.length === 0
+        ? `No meals logged in ${this.insightsSlotFilter} yet for ${dateStr}.`
+        : calPct <= 105 && pPct >= 65
+          ? `You had a well-balanced ${this.insightsSlotFilter}! Great protein pace inside your calorie budget.`
+          : calPct > 105
+            ? `${this.insightsSlotFilter} exceeded target by ${eatenCal - calTarget} Cal — swap carbs/oils via FYN Brain.`
+            : `Tracked ${eatenCal} Cal so far (${pPct}% of protein goal). Prioritize lean protein to hit ${pTarget}g.`;
+
+      // Contributors per macro
+      const sortedByCal = [...foods].sort((a, b) => Number(b.calories || 0) - Number(a.calories || 0));
+
+      // Food Log Analysis across slots
       const mealBuckets = { Breakfast: 0, Lunch: 0, Dinner: 0, Snack: 0 };
       const mealCounts = { Breakfast: 0, Lunch: 0, Dinner: 0, Snack: 0 };
-      foods.forEach(item => {
-        const raw = String(item.meal_type || 'Snack');
-        const key = /break/i.test(raw) ? 'Breakfast' : /lunch/i.test(raw) ? 'Lunch' : /dinner/i.test(raw) ? 'Dinner' : 'Snack';
+      dayFoods.forEach(item => {
+        const key = normalizeSlot(item);
         mealBuckets[key] += Number(item.calories || 0);
         mealCounts[key] += 1;
       });
-      const topSlot = Object.entries(mealBuckets).sort((a, b) => b[1] - a[1])[0];
-
-      // Macronutrient breakup kcal share
-      const totalMacroKcal = Math.max(1, pVal * 4 + cVal * 4 + fVal * 9);
-      const pShare = Math.round((pVal * 4 / totalMacroKcal) * 100);
-      const cShare = Math.round((cVal * 4 / totalMacroKcal) * 100);
-      const fShare = Math.max(0, 100 - pShare - cShare);
 
       // Micronutrients + Custom RDAs
       const rda = this.getNutrientRdaTargets();
@@ -10875,7 +10973,8 @@ class FYNApp {
         { key: 'b12', name: 'Vitamin B12', val: micros.b12, req: rda.b12, unit: 'mcg', warnOver: false }
       ];
 
-      // 7-Day Weekly Trend
+      // 7-Day Weekly Trend (Daily totals)
+      const dailyCalTgt = Math.max(100, Number(dailyTargets.calories || 2150));
       const weekByDate = {};
       const dayLabels = [];
       const baseAnchor = new Date(dateStr + 'T12:00:00');
@@ -10886,94 +10985,157 @@ class FYNApp {
         weekByDate[iso] = 0;
         dayLabels.push({ iso, short: d.toLocaleDateString('en-US', { weekday: 'short' }) });
       }
-      (allRemoteFoods || []).forEach(item => {
+      allRemoteFoods.forEach(item => {
         if (item.logged_date && Object.prototype.hasOwnProperty.call(weekByDate, item.logged_date)) {
           weekByDate[item.logged_date] += Number(item.calories || 0);
         }
       });
+      const dayTotalCal = dayFoods.reduce((s, f) => s + Number(f.calories || 0), 0);
       if (Object.prototype.hasOwnProperty.call(weekByDate, dateStr)) {
-        weekByDate[dateStr] = Math.max(weekByDate[dateStr], eatenCal);
+        weekByDate[dateStr] = Math.max(weekByDate[dateStr], Math.round(dayTotalCal));
       }
-      const maxWeekCal = Math.max(calTarget, ...Object.values(weekByDate), 500);
+      const maxWeekCal = Math.max(dailyCalTgt, ...Object.values(weekByDate), 500);
+
+      const slots = ['All Meals', 'Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
       body.innerHTML = `
-        <!-- 1. Your Highlight -->
-        <div class="brain-card-block" style="border-left: 3px solid var(--gold-dark); background: linear-gradient(135deg, rgba(212,163,89,0.12), rgba(212,163,89,0.03));">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-            <span class="dt-pill">YOUR HIGHLIGHT</span>
-            <span style="font-size:0.74rem;color:var(--text-muted);">${foods.length} meals logged on ${dateStr}</span>
-          </div>
-          <div style="font-size:1rem;font-weight:800;margin-top:0.35rem;">${this.escapeHtmlSafe(highlightTitle)}</div>
-          <p style="font-size:0.82rem;color:var(--text-secondary);margin:0.3rem 0 0;line-height:1.45;">${this.escapeHtmlSafe(highlightMsg)}</p>
+        <!-- Clean Underline Meal Filter Tabs -->
+        <div class="hm-insights-tabs">
+          ${slots.map(s => `
+            <button type="button" class="hm-insight-tab ${this.insightsSlotFilter === s ? 'active' : ''}" onclick="app.openDailyInsightsModal('${s}')">
+              ${s}
+            </button>
+          `).join('')}
         </div>
 
-        <!-- 2. Calorie Budget -->
-        <div class="brain-card-block">
-          <h4 style="margin:0 0 0.6rem 0;font-size:0.88rem;">🔥 Calorie Budget</h4>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.6rem;">
-            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
-              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Daily Target</div>
-              <div style="font-size:1.05rem;font-weight:800;">${calTarget.toLocaleString()} kcal</div>
+        <!-- 1. Flagged Foods Warning + FYN Brain Suggestions -->
+        ${primaryFlag ? `
+          <div class="hm-clean-card">
+            <div class="hm-flag-banner">${this.escapeHtmlSafe(flagHeading)}</div>
+            <div class="hm-clean-card-body">
+              <div style="display:flex;align-items:flex-start;gap:0.65rem;">
+                <span style="width:12px;height:12px;border-radius:50%;background:${isCarbFlag ? '#b91c1c' : '#d97706'};flex-shrink:0;margin-top:4px;"></span>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-weight:700;font-size:0.86rem;">${this.escapeHtmlSafe(primaryFlag.dish_name)}</div>
+                  <div style="font-size:0.75rem;color:var(--text-secondary);margin-top:2px;">
+                    1.00 Serving • ${Math.round(Number(primaryFlag.calories || 0))} Cal • <span style="color:#e11d48;font-weight:700;">${Number(primaryFlag.carbs || 0)}g Carbs</span> • ${Number(primaryFlag.protein || 0)}g Protein
+                  </div>
+                  <p style="font-size:0.76rem;color:var(--text-muted);margin:0.45rem 0 0;line-height:1.45;">
+                    ${isCarbFlag ? 'Carbohydrate share is elevated for this slot. Trim grain portion slightly and add egg whites, soya chunks, or crunchy veg.' : 'Check protein density vs carbs/fat to stay comfortably inside your macro budget.'}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
-              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Food Consumed</div>
-              <div style="font-size:1.05rem;font-weight:800;">${eatenCal.toLocaleString()} kcal</div>
+            <button type="button" class="hm-clean-card-footer" onclick="app.closeDailyInsightsModal(); app.openAiDietPlanModal();">
+              <span>More Suggestions From FYN Brain</span>
+              <span>→</span>
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- 2. Your Calorie Budget & Macronutrients Breakup (HealthifyMe Clean Style) -->
+        <div class="hm-clean-card">
+          <div class="hm-clean-card-body" style="display:flex;flex-direction:column;gap:0.85rem;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-weight:800;font-size:0.9rem;">🔴 Your Calorie Budget (${this.escapeHtmlSafe(this.insightsSlotFilter)})</span>
+              <span style="font-size:0.72rem;color:var(--text-muted);">${foods.length} meal${foods.length === 1 ? '' : 's'}</span>
             </div>
-            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
-              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Exercise Burned</div>
-              <div style="font-size:1.05rem;font-weight:800;color:#10b981;">+${burned.toLocaleString()} kcal</div>
+
+            <div class="hm-budget-hero-row">
+              <div style="display:flex;align-items:center;gap:0.85rem;">
+                <div class="hm-smiley-meter">
+                  <div class="hm-smiley-fill" style="height:${Math.min(100, calPct)}%;background:${budgetStatusColor};opacity:0.82;"></div>
+                  <span class="hm-smiley-face">${budgetFace}</span>
+                </div>
+                <div>
+                  <div style="font-size:0.84rem;font-weight:700;">${eatenCal.toLocaleString()} / ${calTarget.toLocaleString()} Cal</div>
+                  <div style="font-size:0.73rem;color:var(--text-muted);margin-top:2px;">
+                    ${burned ? `+${burned} burned • ` : ''}${netRemaining >= 0 ? `${netRemaining} Cal remaining` : `${Math.abs(netRemaining)} Cal over`}
+                  </div>
+                </div>
+              </div>
+              <div style="font-size:1.7rem;font-weight:800;color:${budgetStatusColor};">${calPct}%</div>
             </div>
-            <div style="padding:0.55rem;border:1px solid var(--border-light);border-radius:var(--radius-sm);">
-              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;">Net Remaining</div>
-              <div style="font-size:1.05rem;font-weight:800;color:${netRemaining >= 0 ? '#10b981' : '#ef4444'};">${netRemaining.toLocaleString()} kcal</div>
+
+            <div style="font-size:0.78rem;color:var(--text-secondary);line-height:1.45;">
+              ${this.escapeHtmlSafe(budgetMsg)}
+            </div>
+
+            <div style="border-top:1px solid var(--border-light);padding-top:0.7rem;">
+              <div style="font-size:0.82rem;font-weight:700;color:var(--text-secondary);margin-bottom:0.4rem;">Macronutrients Breakup</div>
+              ${[
+                { icon: '🫘', name: 'Proteins', val: pVal, tgt: pTarget, color: pPct >= 75 ? '#84cc16' : '#f59e0b' },
+                { icon: '💧', name: 'Fats', val: fVal, tgt: fTarget, color: fVal > fTarget ? '#ef4444' : '#f59e0b' },
+                { icon: '🍞', name: 'Carbs', val: cVal, tgt: cTarget, color: cVal > cTarget ? '#ef4444' : '#3b82f6' },
+                { icon: '🌾', name: 'Fiber', val: fibVal, tgt: fibTarget, color: '#84cc16' }
+              ].map(m => {
+                const pct = Math.round((m.val / Math.max(0.1, m.tgt)) * 100);
+                return `
+                  <div class="hm-macro-break-row">
+                    <span style="font-weight:600;">${m.icon} ${m.name}</span>
+                    <span style="color:var(--text-secondary);font-weight:600;">${m.val}g / ${m.tgt}g</span>
+                    <div class="hm-macro-track"><div class="hm-macro-bar" style="width:${Math.min(100, pct)}%;background:${m.color};"></div></div>
+                    <strong style="text-align:right;color:${m.color};">${pct}%</strong>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div id="hmTopContributorsDrawer" style="display:none;background:var(--bg-elevated);padding:0.65rem;border-radius:10px;border:1px solid var(--border-light);">
+              <div style="font-size:0.75rem;font-weight:700;margin-bottom:0.35rem;">Top Calorie &amp; Macro Contributors</div>
+              ${sortedByCal.length ? sortedByCal.slice(0, 5).map(it => `
+                <div style="display:flex;justify-content:space-between;font-size:0.74rem;padding:0.2rem 0;border-bottom:1px dashed var(--border-light);">
+                  <span>${this.escapeHtmlSafe(it.dish_name)}</span>
+                  <strong>${Math.round(Number(it.calories || 0))} Cal (${it.protein}g P • ${it.carbs}g C)</strong>
+                </div>
+              `).join('') : '<div style="font-size:0.74rem;color:var(--text-muted);">No meals logged in this filter yet.</div>'}
             </div>
           </div>
+          <button type="button" class="hm-clean-card-footer" onclick="app.toggleTopMacroContributors()">
+            <span>View Top Contributors</span>
+            <span>→</span>
+          </button>
         </div>
 
-        <!-- 3. Food Log Analysis -->
+        <!-- 3. Meal Suggestion Card (Itemized Alternative / Balanced Plate) -->
+        ${suggestedRecipe ? `
+          <div class="hm-clean-card">
+            <div class="hm-clean-card-body">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+                <strong style="font-size:0.9rem;">${this.insightsSlotFilter === 'All Meals' ? 'Balanced Meal Suggestion' : `${this.insightsSlotFilter} Suggestion`}</strong>
+                <strong style="font-size:0.92rem;">${suggestedRecipe.cal} Cal</strong>
+              </div>
+              <p style="font-size:0.76rem;color:var(--text-muted);margin:0.3rem 0 0.65rem;">
+                Good high-protein swap (${suggestedRecipe.p}g Protein • ${suggestedRecipe.c}g Carbs • ${suggestedRecipe.f}g Fat): <strong>${this.escapeHtmlSafe(suggestedRecipe.name)}</strong>
+              </p>
+              <div style="display:flex;flex-direction:column;gap:0.4rem;">
+                ${(suggestedRecipe.ingredients || []).slice(0, 4).map(ing => `
+                  <div style="display:flex;justify-content:space-between;font-size:0.8rem;">
+                    <span>${this.escapeHtmlSafe(ing.name)} <span style="color:var(--text-muted);font-size:0.72rem;">(${ing.qty} ${ing.unit})</span></span>
+                    <span style="color:var(--text-secondary);font-weight:600;">Included</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <button type="button" class="hm-clean-card-footer" onclick="app.closeDailyInsightsModal(); app.navigate('food'); setTimeout(() => app.loadGoToRecipeToForm('${this.escapeJsSingleQuote(suggestedRecipe.name)}'), 140);">
+              <span>Get More Suggestions From FYN Brain</span>
+              <span>→</span>
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- 4. Food Log Analysis Slot Breakdown -->
         <div class="brain-card-block">
-          <h4 style="margin:0 0 0.6rem 0;font-size:0.88rem;">🍽️ Food Log Analysis</h4>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.55rem;margin-bottom:0.5rem;">
+          <h4 style="margin:0 0 0.55rem 0;font-size:0.86rem;">🍽️ Food Log Analysis (All Day Slots)</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.5rem;">
             ${Object.keys(mealBuckets).map(slot => {
               const cals = Math.round(mealBuckets[slot]);
-              const pct = eatenCal > 0 ? Math.round((cals / eatenCal) * 100) : 0;
+              const pct = dayTotalCal > 0 ? Math.round((cals / dayTotalCal) * 100) : 0;
               return `
-                <div style="padding:0.5rem 0.6rem;background:var(--bg-elevated);border-radius:var(--radius-sm);border:1px solid var(--border-light);">
-                  <div style="font-size:0.72rem;font-weight:700;">${slot} (${mealCounts[slot]})</div>
-                  <div style="font-size:0.92rem;font-weight:800;">${cals} kcal <span style="font-size:0.7rem;font-weight:500;color:var(--text-muted);">(${pct}%)</span></div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-          <div style="font-size:0.76rem;color:var(--text-secondary);">
-            Avg protein / meal: <strong>${foods.length ? (pVal / foods.length).toFixed(1) : '0.0'}g</strong> • Total Dietary Fiber: <strong>${fibVal}g</strong>${topSlot && topSlot[1] > 0 ? ` • Highest calorie slot: <strong>${topSlot[0]}</strong> (${Math.round(topSlot[1])} kcal)` : ''}
-          </div>
-        </div>
-
-        <!-- 4. Macronutrient Breakup -->
-        <div class="brain-card-block">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
-            <h4 style="margin:0;font-size:0.88rem;">⚖️ Macronutrient Breakup</h4>
-            <span style="font-size:0.72rem;color:var(--text-muted);">Energy split: ${pShare}% Protein • ${cShare}% Carbs • ${fShare}% Fat</span>
-          </div>
-          <div class="nutrients-rda-grid">
-            ${[
-              { label: 'Protein', val: pVal, tgt: pTarget, unit: 'g', color: '#3b82f6' },
-              { label: 'Carbs', val: cVal, tgt: cTarget, unit: 'g', color: '#f59e0b' },
-              { label: 'Fat', val: fVal, tgt: fTarget, unit: 'g', color: '#ec4899' },
-              { label: 'Fiber', val: fibVal, tgt: 30, unit: 'g', color: '#10b981' }
-            ].map(m => {
-              const pct = Math.min(100, Math.round((m.val / Math.max(1, m.tgt)) * 100));
-              return `
-                <div class="nutrient-rda-row">
-                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:0.25rem;">
-                    <strong>${m.label}</strong>
-                    <span><strong>${m.val}${m.unit}</strong> / ${m.tgt}${m.unit} (${pct}%)</span>
-                  </div>
-                  <div style="height:6px;background:var(--border-light);border-radius:999px;overflow:hidden;">
-                    <div style="height:100%;width:${pct}%;background:${m.color};border-radius:999px;"></div>
-                  </div>
-                </div>
+                <button type="button" onclick="app.openDailyInsightsModal('${slot}')" style="text-align:left;padding:0.5rem 0.6rem;background:var(--bg-elevated);border-radius:var(--radius-sm);border:1px solid ${this.insightsSlotFilter === slot ? '#e11d48' : 'var(--border-light)'};cursor:pointer;">
+                  <div style="font-size:0.72rem;font-weight:700;color:var(--text-primary);">${slot} (${mealCounts[slot]})</div>
+                  <div style="font-size:0.9rem;font-weight:800;color:var(--text-primary);">${cals} kcal <span style="font-size:0.7rem;font-weight:500;color:var(--text-muted);">(${pct}%)</span></div>
+                </button>
               `;
             }).join('')}
           </div>
@@ -10983,8 +11145,8 @@ class FYNApp {
         <div class="brain-card-block">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
             <div>
-              <h4 style="margin:0;font-size:0.88rem;">🧬 Detailed Micronutrient Analysis (All Nutrients)</h4>
-              <div style="font-size:0.72rem;color:var(--text-muted);">Hit vs Required daily intake across logged meals</div>
+              <h4 style="margin:0;font-size:0.86rem;">🧬 Detailed Micronutrient Analysis (All Nutrients)</h4>
+              <div style="font-size:0.72rem;color:var(--text-muted);">Hit vs Required intake (${this.escapeHtmlSafe(this.insightsSlotFilter)})</div>
             </div>
             <button type="button" class="grocery-mini-btn" onclick="app.toggleNutrientRdaEditor()">⚙️ Edit Required RDAs</button>
           </div>
@@ -11029,15 +11191,15 @@ class FYNApp {
         <!-- 6. Weekly Trend (Last 7 Days) -->
         <div class="brain-card-block">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
-            <h4 style="margin:0;font-size:0.88rem;">📈 7-Day Weekly Calorie Trend</h4>
-            <span style="font-size:0.72rem;color:var(--text-muted);">Goal: ${calTarget.toLocaleString()} kcal / day</span>
+            <h4 style="margin:0;font-size:0.86rem;">📈 7-Day Weekly Calorie Trend</h4>
+            <span style="font-size:0.72rem;color:var(--text-muted);">Goal: ${dailyCalTgt.toLocaleString()} kcal / day</span>
           </div>
           <div class="weekly-trend-bars">
             ${dayLabels.map(dl => {
               const cals = Math.round(weekByDate[dl.iso] || 0);
               const hPct = cals > 0 ? Math.max(8, Math.min(100, Math.round((cals / maxWeekCal) * 100))) : 4;
               const isSel = dl.iso === dateStr;
-              const fillColor = cals > calTarget ? '#ef4444' : isSel ? 'var(--gold-dark)' : '#10b981';
+              const fillColor = cals > dailyCalTgt ? '#ef4444' : isSel ? 'var(--gold-dark)' : '#10b981';
               return `
                 <div class="weekly-bar-col" title="${dl.iso}: ${cals} kcal">
                   <span style="font-size:0.65rem;color:var(--text-muted);">${cals || 0}</span>
