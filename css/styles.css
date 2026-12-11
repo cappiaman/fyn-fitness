@@ -6095,6 +6095,319 @@ body.light-theme .garmin-brand-pill {
   }
 }
 
+/* ===================================================================
+   VISUAL STUDIO PHOTOGRAPHY & HONEYDEW SPRING ANIMATIONS
+   =================================================================== */
+@keyframes fynCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fynMacroPop {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes pantryLaserSweep {
+  0% { top: 6%; opacity: 0.2; }
+  50% { top: 88%; opacity: 0.95; }
+  100% { top: 6%; opacity: 0.2; }
+}
+
+.whey-thumb-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1.5px solid rgba(212, 163, 89, 0.55);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  flex-shrink: 0;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.whey-quick-card:hover .whey-thumb-avatar {
+  transform: scale(1.06) rotate(-2deg);
+}
+
+.whey-scoop-btn {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
+}
+
+.whey-scoop-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(212, 163, 89, 0.16);
+}
+
+.whey-scoop-btn:active {
+  transform: scale(0.97);
+}
+
+/* Honeydew Animated Folder Photo Collage Stack */
+.recipe-folder-tile {
+  min-width: 132px;
+  max-width: 175px;
+  padding: 0.6rem 0.72rem;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.18s ease, box-shadow 0.22s ease, background 0.18s ease;
+}
+
+.recipe-folder-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.recipe-folder-tile.active {
+  box-shadow: 0 8px 22px rgba(212, 163, 89, 0.2);
+}
+
+.folder-photo-fan {
+  position: relative;
+  height: 44px;
+  width: 100%;
+  margin: 0.2rem 0 0.25rem 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.folder-fan-card {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 2px solid var(--bg-surface);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+  position: absolute;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.folder-fan-card.card-0 {
+  transform: translateX(-18px) rotate(-10deg) scale(0.92);
+  z-index: 1;
+}
+
+.folder-fan-card.card-1 {
+  transform: translateY(-2px) scale(1);
+  z-index: 3;
+}
+
+.folder-fan-card.card-2 {
+  transform: translateX(18px) rotate(10deg) scale(0.92);
+  z-index: 2;
+}
+
+.recipe-folder-tile:hover .folder-fan-card.card-0,
+.recipe-folder-tile.active .folder-fan-card.card-0 {
+  transform: translateX(-24px) translateY(-3px) rotate(-14deg) scale(0.96);
+}
+
+.recipe-folder-tile:hover .folder-fan-card.card-1,
+.recipe-folder-tile.active .folder-fan-card.card-1 {
+  transform: translateY(-5px) scale(1.06);
+}
+
+.recipe-folder-tile:hover .folder-fan-card.card-2,
+.recipe-folder-tile.active .folder-fan-card.card-2 {
+  transform: translateX(24px) translateY(-3px) rotate(14deg) scale(0.96);
+}
+
+/* Recipe Cards with Studio Photography Covers */
+.usual-meal-card.has-photo-card {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: fynCardRise 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 8) * 35ms);
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, box-shadow 0.24s ease;
+}
+
+.usual-meal-card.has-photo-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.12);
+}
+
+.recipe-card-cover {
+  position: relative;
+  width: 100%;
+  height: 138px;
+  overflow: hidden;
+  cursor: pointer;
+  background: #141414;
+}
+
+.recipe-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.usual-meal-card.has-photo-card:hover .recipe-card-cover img {
+  transform: scale(1.07);
+}
+
+.recipe-card-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0.04) 45%, rgba(0,0,0,0.72) 100%);
+  pointer-events: none;
+}
+
+.recipe-cover-top-badges {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  right: 0.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.recipe-glass-pill {
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: rgba(12, 12, 14, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.recipe-glass-pill.gold {
+  color: #f3c877;
+  border-color: rgba(243, 200, 119, 0.4);
+}
+
+.recipe-cover-bottom-bar {
+  position: absolute;
+  bottom: 0.45rem;
+  left: 0.55rem;
+  right: 0.55rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.recipe-card-body {
+  padding: 0.85rem 0.9rem 0.95rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: space-between;
+}
+
+/* Pantry Match Spotlight Photo Row */
+.kitchen-chef-card.has-photo {
+  animation: fynCardRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.18s ease;
+}
+
+.kitchen-chef-card.has-photo:hover {
+  transform: translateY(-2px);
+}
+
+.kitchen-chef-card-media {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.kitchen-chef-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--border-light);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+}
+
+/* Cook Mode Modal Hero Photo Banner */
+.cook-hero-banner {
+  position: relative;
+  width: 100%;
+  height: 165px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-light);
+}
+
+.cook-hero-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cook-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0.78) 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0.85rem 1rem;
+  color: #ffffff;
+}
+
+.cook-macro-animate {
+  animation: fynMacroPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Pantry Laser Scan Preview Stage */
+.pantry-scan-stage {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid var(--gold-dark);
+  flex-shrink: 0;
+}
+
+.pantry-scan-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pantry-scan-laser {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #f3c877, #ffffff, #f3c877, transparent);
+  box-shadow: 0 0 10px #f3c877;
+  animation: pantryLaserSweep 1.35s ease-in-out infinite;
+}
+
+@media (max-width: 768px) {
+  .recipe-card-cover {
+    height: 126px;
+  }
+  .cook-hero-banner {
+    height: 140px;
+  }
+  .recipe-folder-tile {
+    min-width: 120px;
+  }
+}
+
 
 
 

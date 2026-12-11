@@ -8191,43 +8191,55 @@ class FYNApp {
       return;
     }
 
-    grid.innerHTML = list.map(r => {
+    grid.innerHTML = list.map((r, idx) => {
       const key = r._uid || r.name;
       const safeKey = String(key).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const safeName = String(r.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const ings = r.ingredients || r.ingredients_breakdown || [];
       const ingText = ings.slice(0, 4).map(i => `${String(i.name || i.ingredient || '').split(' ')[0]} ${i.qty || i.quantity || ''}${i.unit || ''}`).join(', ');
       const matchStats = this.getRecipePantryMatch(r);
-      const customBadge = r._isCustomSaved ? `<span class="dt-pill" style="font-size:0.62rem;">Saved${r.source_type === 'url_import' ? ' 🔗' : ''}</span>` : '';
+      const photoUrl = this.getRecipePhotoUrl(r);
+      const customBadge = r._isCustomSaved ? `<span class="recipe-glass-pill gold">Saved${r.source_type === 'url_import' ? ' 🔗' : ''}</span>` : '';
       return `
-        <div class="usual-meal-card">
-          <div class="usual-meal-top">
-            <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
-              <span class="usual-meal-day">${this.escapeHtmlSafe(r.type || r.meal_type || 'Meal')}</span>
-              ${customBadge}
+        <div class="usual-meal-card has-photo-card" style="--stagger-i: ${idx};">
+          <div class="recipe-card-cover" onclick="app.openRecipeCookModal('${safeKey}')" title="Open Cook Mode: Scale, Swap &amp; Steps">
+            <img src="${this.escapeHtmlSafe(photoUrl)}" alt="${this.escapeHtmlSafe(r.name)}" loading="lazy">
+            <div class="recipe-card-scrim"></div>
+            <div class="recipe-cover-top-badges">
+              <div style="display:flex;gap:0.3rem;align-items:center;">
+                <span class="recipe-glass-pill">${this.escapeHtmlSafe(r.type || r.meal_type || 'Meal')}</span>
+                ${customBadge}
+              </div>
+              <span class="recipe-glass-pill gold">🔥 ${r.cal || r.calories || 0} kcal</span>
             </div>
-            <span class="usual-meal-cals">${r.cal || r.calories || 0} kcal</span>
+            <div class="recipe-cover-bottom-bar">
+              <span>${matchStats.total > 0 ? `🧺 ${matchStats.inStock}/${matchStats.total} in pantry` : `⏱️ ${this.escapeHtmlSafe(r.prep_time || '15 min')}`}</span>
+              <span>💪 ${r.p ?? r.protein ?? 0}g P</span>
+            </div>
           </div>
-          <div class="usual-meal-title" onclick="app.openRecipeCookModal('${safeKey}')" style="cursor:pointer;text-decoration:underline dotted rgba(212,163,89,0.5);" title="Open Recipe Studio: Scale, Swap Ingredients &amp; Cook Mode">${this.escapeHtmlSafe(r.name)}</div>
-          <div class="usual-meal-macros">
-            <span>P: ${r.p ?? r.protein ?? 0}g</span>
-            <span>C: ${r.c ?? r.carbs ?? 0}g</span>
-            <span>F: ${r.f ?? r.fat ?? 0}g</span>
-            <span>Fib: ${r.fib ?? r.fiber ?? 0}g</span>
-          </div>
-          ${matchStats.total > 0 ? `<div style="font-size:0.69rem;color:${matchStats.inStock === matchStats.total ? '#10b981' : 'var(--gold-dark)'};font-weight:700;margin-top:0.2rem;">🧺 ${matchStats.inStock}/${matchStats.total} ingredients in kitchen</div>` : ''}
-          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.22rem; line-height: 1.35;">
-            ${ingText ? `Uses: ${this.escapeHtmlSafe(ingText)}${ings.length > 4 ? '…' : ''}` : ''}
-          </div>
-          <div style="display: flex; gap: 0.35rem; margin-top: 0.65rem; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" onclick="app.openRecipeCookModal('${safeKey}')" style="flex: 1; font-size: 0.73rem; padding: 0.35rem 0.45rem; border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">
-              🍳 Cook &amp; Scale
-            </button>
-            <button type="button" class="btn-add-meal-direct" onclick="${r._isCustomSaved ? `app.quickLogSavedCookbookRecipe(${Number(r.id)})` : `app.quickLogGoToRecipe('${safeName}')`}" style="flex: 1.25; margin-top: 0;">
-              <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
-              <span>Log &amp; Deduct</span>
-            </button>
-            ${r._isCustomSaved ? `<button type="button" class="timeline-delete-btn" onclick="app.deleteSavedCookbookRecipe(${Number(r.id)})" title="Delete saved recipe"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>` : ''}
+          <div class="recipe-card-body">
+            <div>
+              <div class="usual-meal-title" onclick="app.openRecipeCookModal('${safeKey}')" style="cursor:pointer;" title="Open Recipe Studio">${this.escapeHtmlSafe(r.name)}</div>
+              <div class="usual-meal-macros" style="margin-top: 0.3rem;">
+                <span>P: ${r.p ?? r.protein ?? 0}g</span>
+                <span>C: ${r.c ?? r.carbs ?? 0}g</span>
+                <span>F: ${r.f ?? r.fat ?? 0}g</span>
+                <span>Fib: ${r.fib ?? r.fiber ?? 0}g</span>
+              </div>
+              <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.35;">
+                ${ingText ? `Uses: ${this.escapeHtmlSafe(ingText)}${ings.length > 4 ? '…' : ''}` : ''}
+              </div>
+            </div>
+            <div style="display: flex; gap: 0.35rem; margin-top: 0.65rem; flex-wrap: wrap;">
+              <button type="button" class="btn-secondary" onclick="app.openRecipeCookModal('${safeKey}')" style="flex: 1; font-size: 0.73rem; padding: 0.35rem 0.45rem; border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">
+                🍳 Cook &amp; Scale
+              </button>
+              <button type="button" class="btn-add-meal-direct" onclick="${r._isCustomSaved ? `app.quickLogSavedCookbookRecipe(${Number(r.id)})` : `app.quickLogGoToRecipe('${safeName}')`}" style="flex: 1.25; margin-top: 0;">
+                <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
+                <span>Log &amp; Deduct</span>
+              </button>
+              ${r._isCustomSaved ? `<button type="button" class="timeline-delete-btn" onclick="app.deleteSavedCookbookRecipe(${Number(r.id)})" title="Delete saved recipe"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>` : ''}
+            </div>
           </div>
         </div>
       `;
@@ -8282,20 +8294,24 @@ class FYNApp {
       return { recipe: r, inStockCount, totalIngs: ingList.length, expiringBonus, score };
     }).sort((a, b) => b.score - a.score).slice(0, 3);
 
-    listEl.innerHTML = scored.map(item => {
+    listEl.innerHTML = scored.map((item, idx) => {
       const r = item.recipe;
       const safeName = this.escapeHtmlSafe(r.name);
       const safeKey = String(r._uid || r.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const jsSafeName = String(r.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const photoUrl = this.getRecipePhotoUrl(r);
       const stockBadge = item.totalIngs > 0
         ? `${item.inStockCount}/${item.totalIngs} ingredients ready${item.expiringBonus > 0 ? ' • Rescue expiring' : ''}`
         : `${r.p}g protein match`;
       return `
-        <div class="kitchen-chef-card">
-          <div>
-            <div style="font-size: 0.84rem; font-weight: 700; color: var(--text-primary); cursor:pointer;" onclick="app.openRecipeCookModal('${safeKey}')">${safeName}</div>
-            <div style="font-size: 0.72rem; color: var(--gold-dark); font-weight: 600; margin-top: 2px;">${this.escapeHtmlSafe(stockBadge)}</div>
-            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">${r.cal || 0} kcal • <strong>${r.p || 0}g P</strong> • ${r.c || 0}g C • ${r.f || 0}g F</div>
+        <div class="kitchen-chef-card has-photo" style="--stagger-i: ${idx};">
+          <div class="kitchen-chef-card-media">
+            <img src="${this.escapeHtmlSafe(photoUrl)}" alt="${safeName}" class="kitchen-chef-thumb" loading="lazy" onclick="app.openRecipeCookModal('${safeKey}')" style="cursor:pointer;">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size: 0.84rem; font-weight: 700; color: var(--text-primary); cursor:pointer; line-height:1.25;" onclick="app.openRecipeCookModal('${safeKey}')">${safeName}</div>
+              <div style="font-size: 0.71rem; color: var(--gold-dark); font-weight: 700; margin-top: 2px;">${this.escapeHtmlSafe(stockBadge)}</div>
+              <div style="font-size: 0.71rem; color: var(--text-muted); margin-top: 2px;">${r.cal || 0} kcal • <strong>${r.p || 0}g P</strong> • ${r.c || 0}g C</div>
+            </div>
           </div>
           <div style="display:flex;gap:0.35rem;">
             <button type="button" class="grocery-mini-btn" onclick="app.openRecipeCookModal('${safeKey}')" style="flex:1;">🍳 Scale &amp; Swap</button>
@@ -12475,6 +12491,20 @@ class FYNApp {
     ).join('');
   }
 
+  getRecipePhotoUrl(r) {
+    if (r && r.image_url && String(r.image_url).trim()) return r.image_url;
+    const n = String(r?.name || '').toLowerCase();
+    if (/whey|shake|avvatar/.test(n)) return 'images/recipes/whey-shake.jpg';
+    if (/salad|jar/.test(n)) return 'images/recipes/green-salad.jpg';
+    if (/toast|skyr fruit|upma|cheese/.test(n)) return 'images/recipes/skyr-breakfast.jpg';
+    if (/chilla|wrap|kebab/.test(n)) return 'images/recipes/chilla-wrap.jpg';
+    if (/soya|chukani/.test(n)) return 'images/recipes/soya-curry.jpg';
+    if (/mushroom|quinoa/.test(n)) return 'images/recipes/mushroom-quinoa.jpg';
+    if (/rajma|chickpea|peri-peri|mix veg|roti/.test(n)) return 'images/recipes/rajma-bowl.jpg';
+    if (/paneer|rainbow/.test(n)) return 'images/recipes/paneer-platter.jpg';
+    return 'images/recipes/paneer-platter.jpg';
+  }
+
   renderRecipeFoldersStrip() {
     const strip = document.getElementById('recipeFoldersStrip');
     if (!strip) return;
@@ -12482,18 +12512,39 @@ class FYNApp {
     const allRecipes = this.getUnifiedCookbookRecipes();
     const activeId = String(this.activeRecipeFolderId || 'all');
 
+    const buildFanHtml = (subset) => {
+      const defaults = ['images/recipes/paneer-platter.jpg', 'images/recipes/skyr-breakfast.jpg', 'images/recipes/soya-curry.jpg'];
+      const photos = [];
+      for (const item of subset) {
+        const u = this.getRecipePhotoUrl(item);
+        if (!photos.includes(u)) photos.push(u);
+        if (photos.length >= 3) break;
+      }
+      while (photos.length < 3) {
+        const d = defaults[photos.length % defaults.length];
+        photos.push(d);
+      }
+      return `
+        <div class="folder-photo-fan">
+          ${photos.slice(0, 3).map((src, i) => `<img src="${this.escapeHtmlSafe(src)}" alt="" class="folder-fan-card card-${i}" loading="lazy">`).join('')}
+        </div>
+      `;
+    };
+
     const allTile = `
       <div class="recipe-folder-tile ${activeId === 'all' ? 'active' : ''}" style="--folder-accent: var(--gold-dark);" onclick="app.selectRecipeFolder('all')">
         <div class="recipe-folder-tile-top">
           <span class="recipe-folder-icon">📚</span>
         </div>
+        ${buildFanHtml(allRecipes)}
         <div class="recipe-folder-name">All Recipes</div>
         <div class="recipe-folder-count">${allRecipes.length} recipes</div>
       </div>
     `;
 
     const folderTiles = folders.map(f => {
-      const count = allRecipes.filter(r => this.doesRecipeBelongToFolder(r, f)).length;
+      const matchedRecipes = allRecipes.filter(r => this.doesRecipeBelongToFolder(r, f));
+      const count = matchedRecipes.length;
       const isAct = activeId === String(f.id);
       return `
         <div class="recipe-folder-tile ${isAct ? 'active' : ''}" style="--folder-accent: ${this.escapeHtmlSafe(f.color || '#c48b28')};" onclick="app.selectRecipeFolder(${Number(f.id)})">
@@ -12501,6 +12552,7 @@ class FYNApp {
             <span class="recipe-folder-icon">${this.escapeHtmlSafe(f.icon || '📁')}</span>
             <button type="button" class="recipe-folder-edit-btn" onclick="event.stopPropagation(); app.openRecipeFolderModal(${Number(f.id)})" title="Edit / Delete Folder">✎</button>
           </div>
+          ${buildFanHtml(matchedRecipes)}
           <div class="recipe-folder-name">${this.escapeHtmlSafe(f.name)}</div>
           <div class="recipe-folder-count">${count} recipe${count === 1 ? '' : 's'}</div>
         </div>
@@ -12509,8 +12561,9 @@ class FYNApp {
 
     const addTile = `
       <div class="recipe-folder-tile" style="--folder-accent: var(--border-medium); border-style: dashed; justify-content: center; align-items: center; text-align: center;" onclick="app.openRecipeFolderModal()">
-        <div style="font-size: 1rem; font-weight: 800; color: var(--gold-dark);">+ New Folder</div>
-        <div class="recipe-folder-count">Custom group</div>
+        <div style="font-size: 1.25rem; line-height: 1; color: var(--gold-dark); margin-bottom: 0.25rem;">＋</div>
+        <div style="font-size: 0.8rem; font-weight: 800; color: var(--gold-dark);">New Folder</div>
+        <div class="recipe-folder-count">Custom collection</div>
       </div>
     `;
 
@@ -12766,12 +12819,24 @@ class FYNApp {
     const file = e?.target?.files?.[0];
     if (!file) return;
     const banner = document.getElementById('pantryMatchedBanner');
-    if (banner) {
-      banner.style.display = 'block';
-      banner.innerHTML = `<div style="font-size:0.8rem;font-weight:600;color:var(--gold-dark);">📸 Scanning fridge/pantry items &amp; matching your Cookbook...</div>`;
-    }
+    let b64 = '';
     try {
-      const b64 = await this.readFileAsDataURL(file);
+      b64 = await this.readFileAsDataURL(file);
+      if (banner) {
+        banner.style.display = 'block';
+        banner.innerHTML = `
+          <div style="display:flex;gap:0.85rem;align-items:center;">
+            <div class="pantry-scan-stage">
+              <img src="${b64}" alt="Scanning Pantry">
+              <div class="pantry-scan-laser"></div>
+            </div>
+            <div>
+              <div style="font-size:0.84rem;font-weight:800;color:var(--gold-dark);">✨ Scanning Your Pantry &amp; Fridge...</div>
+              <div style="font-size:0.74rem;color:var(--text-muted);margin-top:3px;">Identifying ingredients &amp; ranking Cookbook matches by stock</div>
+            </div>
+          </div>
+        `;
+      }
       const activeUser = this.currentUser || {};
       const geminiKey = ((typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') || activeUser.gemini_api_key || '').trim();
       const res = await this.apiFetch('/api/grocery/scan-pantry', {
@@ -12785,12 +12850,17 @@ class FYNApp {
           banner.innerHTML = `<div style="font-size:0.78rem;color:var(--text-muted);">No packaged labels matched clearly — add items in Grocery Check for exact recipe matching!</div>`;
         } else {
           banner.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
-              <strong style="font-size:0.8rem;">✨ Detected ${items.length} Pantry Item${items.length === 1 ? '' : 's'} — Recipes Ranked Below!</strong>
-              <button type="button" class="grocery-mini-btn" onclick="app.addAllDetectedPantryToGrocery()" style="border-color:var(--gold-dark);color:var(--gold-dark);">➕ Add All to Grocery Stock</button>
-            </div>
-            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-              ${items.map(it => `<span class="pantry-chip-pill">✅ ${this.escapeHtmlSafe(it.item_name)} (${it.quantity}${it.unit})</span>`).join('')}
+            <div style="display:flex;gap:0.85rem;align-items:center;flex-wrap:wrap;">
+              <img src="${b64}" alt="Scanned Pantry" style="width:62px;height:62px;object-fit:cover;border-radius:10px;border:1px solid var(--border-medium);flex-shrink:0;">
+              <div style="flex:1;min-width:200px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+                  <strong style="font-size:0.8rem;">✨ Detected ${items.length} Pantry Item${items.length === 1 ? '' : 's'} — Cookbook Ranked!</strong>
+                  <button type="button" class="grocery-mini-btn" onclick="app.addAllDetectedPantryToGrocery()" style="border-color:var(--gold-dark);color:var(--gold-dark);">➕ Add All to Grocery</button>
+                </div>
+                <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                  ${items.map(it => `<span class="pantry-chip-pill">✅ ${this.escapeHtmlSafe(it.item_name)} (${it.quantity}${it.unit})</span>`).join('')}
+                </div>
+              </div>
             </div>
           `;
         }
@@ -13045,9 +13115,24 @@ class FYNApp {
       `;
     }).join('');
 
+    const heroPhoto = this.getRecipePhotoUrl(r);
+
     body.innerHTML = `
+      <!-- Dish Photo Hero Banner -->
+      <div class="cook-hero-banner">
+        <img src="${this.escapeHtmlSafe(heroPhoto)}" alt="${this.escapeHtmlSafe(r.name || 'Dish')}">
+        <div class="cook-hero-overlay">
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.35rem;">
+            <span class="recipe-glass-pill gold">🔥 ${cal} kcal</span>
+            <span class="recipe-glass-pill">💪 ${p}g Protein</span>
+            <span class="recipe-glass-pill">⚖️ ${sc}× Serving</span>
+          </div>
+          <div style="font-size:0.95rem;font-weight:800;line-height:1.25;">${this.escapeHtmlSafe(r.name || 'Recipe Studio')}</div>
+        </div>
+      </div>
+
       <!-- Live Scaled Macros Strip -->
-      <div class="timeline-metrics-strip" style="padding:0.65rem 0.85rem;background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:10px;justify-content:space-around;">
+      <div class="timeline-metrics-strip cook-macro-animate" style="padding:0.65rem 0.85rem;background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:10px;justify-content:space-around;">
         <span><strong>${cal}</strong> kcal</span>
         <span><strong>${p}g</strong> Protein</span>
         <span><strong>${c}g</strong> Carbs</span>
