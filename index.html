@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.4-whey-food-order">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.6-honeydew-cookbook">
 </head>
 <body class="unauth-mode">
 
@@ -1359,7 +1359,11 @@
                   Upload ingredient packaging labels and speak what you cooked with them. Gemini AI extracts nutrition facts from packaging, listens to your cooking narration, identifies the dish, and calculates total calories, macros, and micronutrients.
                 </p>
               </div>
-              <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+                <div class="recipe-studio-tabs" role="tablist">
+                  <button type="button" id="tabStudioVoiceBtn" class="recipe-studio-tab active" onclick="app.switchRecipeStudioTab('voice')">🎙️ Voice &amp; Labels</button>
+                  <button type="button" id="tabStudioImportBtn" class="recipe-studio-tab" onclick="app.switchRecipeStudioTab('import')">🔗 Import URL / Paste Recipe</button>
+                </div>
                 <button type="button" class="btn-secondary" onclick="app.resetRecipeLab('main')" style="font-size: 0.78rem; padding: 0.4rem 0.8rem; display: inline-flex; align-items: center; gap: 0.35rem;">
                   <i data-lucide="rotate-ccw" style="width: 13px; height: 13px;"></i>
                   <span>Reset Studio</span>
@@ -1367,7 +1371,7 @@
               </div>
             </div>
 
-            <div class="recipe-lab-grid">
+            <div id="recipeVoiceLabelsPanel" class="recipe-lab-grid">
               <!-- Left Column: Packaging Labels Uploader -->
               <div class="recipe-lab-section">
                 <div class="recipe-lab-sec-header">
@@ -1434,8 +1438,43 @@
               </div>
             </div>
 
+            <!-- URL / Social / Text Importer Panel (Honeydew "Import Anything") -->
+            <div id="recipeImportModePanel" class="recipe-import-panel" style="display: none;">
+              <div class="form-grid-2" style="gap: 0.75rem;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label">Recipe URL (Instagram, YouTube, Blog, AllRecipes)</label>
+                  <input type="url" id="recipeImportUrl" placeholder="https://www.instagram.com/reel/... or any recipe webpage URL">
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Save into Folder</label>
+                    <select id="recipeImportFolderSelect"></select>
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label">Meal Category</label>
+                    <select id="recipeImportMealType">
+                      <option value="Breakfast">Breakfast</option>
+                      <option value="Lunch" selected>Lunch</option>
+                      <option value="Dinner">Dinner</option>
+                      <option value="Snack">Snack</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="form-group" style="margin-top: 0.75rem; margin-bottom: 0;">
+                <label class="form-label">Or Paste Ingredients / Reel Caption / Handwritten Notes</label>
+                <textarea id="recipeImportText" class="recipe-transcript-textarea" style="min-height: 90px;" placeholder="Paste full recipe ingredients & steps... e.g. '150g low-fat paneer, 80g broccoli, 60g bell peppers, 10g walnuts. Toss in pan with spices for 10 mins.'"></textarea>
+              </div>
+              <div style="margin-top: 0.85rem; display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                <button type="button" class="btn-primary" id="btnRunRecipeImport" onclick="app.importRecipeFromUrlOrText()" style="flex: 1; min-width: 240px;">
+                  <i data-lucide="download" style="width: 17px; height: 17px;"></i>
+                  <span>Import Recipe, Auto-Calc Macros &amp; Save</span>
+                </button>
+              </div>
+            </div>
+
             <!-- Analysis Action Row -->
-            <div style="margin-top: 1.25rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+            <div id="recipeVoiceActionRow" style="margin-top: 1.25rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
               <button type="button" class="btn-primary" id="btnRunRecipeAnalysis" onclick="app.analyzeRecipeWithVoiceAndLabels('main')" style="flex: 1; min-width: 260px; padding: 0.75rem 1.25rem;">
                 <i data-lucide="sparkles" style="width: 18px; height: 18px;"></i>
                 <span id="btnRunRecipeAnalysisText">✨ Identify Dish & Calculate Micro/Macros with AI</span>
@@ -1704,37 +1743,53 @@
             </div>
           </div>
 
-          <!-- Section A0 (Collapsible): Go-To Recipes Library -->
+          <!-- Section A0 (Honeydew Cookbook Folders + Go-To Recipes Library) -->
           <div class="panel-box collapsible-food-panel" id="goToRecipesBox" style="margin-bottom: 1.5rem;">
             <div class="panel-header collapsible-food-header" onclick="app.toggleGoToRecipes()" role="button" tabindex="0" aria-expanded="false" aria-controls="goToRecipesBody">
               <div class="panel-title">
-                <i data-lucide="book-open" style="width: 18px; height: 18px; color: var(--gold-dark);"></i>
-                <span>Your Go-To Recipes &amp; Pantry Picks</span>
+                <i data-lucide="folder-heart" style="width: 18px; height: 18px; color: var(--gold-dark);"></i>
+                <span>Cookbook Folders &amp; Go-To Recipes</span>
                 <span class="dt-pill" id="goToRecipesCountBadge">21 Recipes</span>
               </div>
-              <div style="display: flex; gap: 0.45rem; align-items: center;" onclick="event.stopPropagation()">
+              <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;" onclick="event.stopPropagation()">
+                <button type="button" class="btn-secondary" onclick="app.openRecipeFolderModal()" style="font-size: 0.76rem; padding: 0.32rem 0.65rem; border-color: var(--gold-dark); color: var(--gold-dark);">
+                  <i data-lucide="folder-plus" style="width: 13px; height: 13px;"></i>
+                  <span>+ New Folder</span>
+                </button>
                 <button type="button" id="goToRecipesToggleBtn" class="btn-secondary collapse-toggle-pill" onclick="app.toggleGoToRecipes()" aria-expanded="false">
                   <span id="goToRecipesToggleLabel">▼ Show Recipes</span>
                 </button>
               </div>
             </div>
 
-            <div id="goToRecipesBody" style="display: none; margin-top: 1rem;">
-              <div style="margin-bottom: 0.85rem;">
-                <input type="text" id="goToRecipeFilterInput" placeholder="Filter recipes (e.g. Paneer, Skyr, Whey, Soya, Mushroom)..." oninput="app.renderGoToRecipesGrid(this.value)" style="width: 100%; max-width: 340px; font-size: 0.8rem; padding: 0.42rem 0.7rem;">
+            <!-- Compact Horizontal Customizable Folders Strip (Always 1-Tap Accessible) -->
+            <div id="recipeFoldersStrip" class="recipe-folders-strip"></div>
+
+            <div id="goToRecipesBody" style="display: none; margin-top: 0.9rem;">
+              <div style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 0.85rem;">
+                <input type="text" id="goToRecipeFilterInput" placeholder="Filter recipes (e.g. Paneer, Skyr, Whey, Soya, Mushroom)..." oninput="app.renderGoToRecipesGrid(this.value)" style="flex: 1; min-width: 210px; max-width: 380px; font-size: 0.8rem; padding: 0.42rem 0.7rem;">
+                <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                  <button type="button" class="grocery-mini-btn" onclick="app.openSavedRecipesImportShortcut()">🔗 Import Recipe</button>
+                  <button type="button" class="grocery-mini-btn" onclick="document.getElementById('pantryMatcherPhotoInput').click()" style="border-color: var(--gold-dark); color: var(--gold-dark);">📸 Scan Fridge / Pantry</button>
+                  <input type="file" id="pantryMatcherPhotoInput" class="file-input-hidden" accept="image/*" capture="environment" onchange="app.handlePantryMatcherPhoto(event)">
+                </div>
               </div>
+
+              <!-- Detected Pantry Ingredients Banner (Shown after Pantry Scan) -->
+              <div id="pantryMatchedBanner" style="display: none; margin-bottom: 0.85rem; padding: 0.75rem 0.9rem; background: var(--bg-elevated); border: 1px solid rgba(212, 163, 89, 0.45); border-radius: var(--radius-md);"></div>
+
               <!-- Closed-Loop Kitchen-to-Coach Suggestions -->
               <div class="kitchen-chef-strip" id="kitchenChefStrip">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
                   <div>
-                    <span class="dt-pill" style="margin-right: 0.4rem;">KITCHEN-TO-COACH AI</span>
-                    <strong style="font-size: 0.86rem;">🍳 Smart Meal Picks from Your Fridge &amp; Protein Target</strong>
+                    <span class="dt-pill" style="margin-right: 0.4rem;">COOK WITH WHAT YOU HAVE</span>
+                    <strong style="font-size: 0.86rem;">🍳 Smart Meal Picks Ranked by Pantry Match &amp; Protein Goal</strong>
                   </div>
                   <button type="button" class="grocery-mini-btn" onclick="app.renderKitchenChefSuggestions(true)">Refresh Picks</button>
                 </div>
                 <div id="kitchenChefSuggestionsList" class="kitchen-chef-grid"></div>
               </div>
-              <div id="goToRecipesGrid" class="usual-meals-grid" style="max-height: 380px; overflow-y: auto; padding-right: 0.25rem;"></div>
+              <div id="goToRecipesGrid" class="usual-meals-grid" style="max-height: 430px; overflow-y: auto; padding-right: 0.25rem;"></div>
             </div>
           </div>
         </section>
@@ -1868,9 +1923,13 @@
                 <input type="text" id="grocerySearchInput" placeholder="Search grocery..." oninput="app.renderGroceryList()" style="font-size: 0.8rem; padding: 0.35rem 0.65rem; min-width: 170px;">
                 <select id="groceryFilterSelect" onchange="app.renderGroceryList()" style="font-size: 0.8rem; padding: 0.35rem 0.6rem;">
                   <option value="all">All Stock</option>
+                  <option value="need">🛒 Need to Buy (0 / Low)</option>
                   <option value="expiring">Expiring Soon / Expired</option>
-                  <option value="low">Low / 0 Qty Left</option>
+                  <option value="low">Low Stock (&le;50g)</option>
                 </select>
+                <button type="button" id="groceryViewToggleBtn" class="grocery-mini-btn" onclick="app.toggleGroceryAisleView()" style="border-color: var(--gold-dark); color: var(--gold-dark);">
+                  🛒 View by Aisle
+                </button>
               </div>
             </div>
             <div id="groceryInventoryList" class="grocery-inventory-grid"></div>
@@ -4683,13 +4742,99 @@
     </div>
   </div>
 
+  <!-- Custom Recipe Folder Creator / Editor Modal -->
+  <div id="recipeFolderModal" class="modal-overlay" onclick="if(event.target === this) app.closeRecipeFolderModal()">
+    <div class="modal-dialog" style="max-width: 460px;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="recipeFolderModalTitle" style="margin: 0;">📁 New Cookbook Folder</h3>
+          <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">Organize recipes manually or with smart auto-match keywords</div>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="app.closeRecipeFolderModal()" title="Close">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <form id="recipeFolderForm" onsubmit="app.submitRecipeFolder(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <input type="hidden" id="rfEditId" value="">
+          <div class="form-group" style="margin: 0;">
+            <label class="form-label">Folder Name</label>
+            <input type="text" id="rfNameInput" placeholder="e.g. Sunday Meal Prep, Air-Fryer Bowls, Travel High-Protein" required>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Folder Icon</label>
+              <select id="rfIconSelect">
+                <option value="📁">📁 Folder</option>
+                <option value="💪">💪 High Protein</option>
+                <option value="🍳">🍳 Breakfast</option>
+                <option value="🥗">🥗 Salads</option>
+                <option value="🥤">🥤 Shakes &amp; Whey</option>
+                <option value="🔥">🔥 Post-Workout</option>
+                <option value="⚡">⚡ 15-Min Quick</option>
+                <option value="🥘">🥘 Curries &amp; Bowls</option>
+                <option value="🍰">🍰 Healthy Desserts</option>
+                <option value="🍱">🍱 Meal Prep</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label class="form-label">Accent Color</label>
+              <select id="rfColorSelect">
+                <option value="#c48b28">Gold</option>
+                <option value="#10b981">Emerald</option>
+                <option value="#3b82f6">Cobalt Blue</option>
+                <option value="#a855f7">Violet</option>
+                <option value="#f97316">Amber Orange</option>
+                <option value="#ec4899">Rose</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" style="margin: 0;">
+            <label class="form-label">Smart Auto-Match Keywords (Optional, comma-separated)</label>
+            <input type="text" id="rfKeywordsInput" placeholder="e.g. paneer, air-fried, skyr, oats">
+            <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 3px;">Matching recipes appear automatically inside this folder, just like Honeydew Smart Collections.</div>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.25rem;">
+            <button type="button" id="rfDeleteBtn" class="btn-secondary" onclick="app.deleteCurrentRecipeFolder()" style="display: none; color: #ef4444; border-color: rgba(239,68,68,0.4);">Delete Folder</button>
+            <div style="display: flex; gap: 0.5rem; margin-left: auto;">
+              <button type="button" class="btn-secondary" onclick="app.closeRecipeFolderModal()">Cancel</button>
+              <button type="submit" class="btn-primary" style="width: auto; padding: 0.5rem 1.25rem;">Save Folder</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Honeydew-Inspired Recipe Detail, Scaling, Substitutions & Hands-Free Cook Mode Modal -->
+  <div id="recipeCookModal" class="modal-overlay" onclick="if(event.target === this) app.closeRecipeCookModal()">
+    <div class="modal-dialog" style="max-width: 720px; max-height: 92vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+            <span class="dt-pill" id="cookModalMealTypePill">RECIPE STUDIO</span>
+            <span class="dt-pill" id="cookModalPrepPill" style="background: rgba(16,185,129,0.12); color: #10b981;">15 min</span>
+          </div>
+          <h3 class="modal-title" id="cookModalTitle" style="margin: 0.2rem 0 0 0;">Recipe Name</h3>
+        </div>
+        <div style="display: flex; gap: 0.45rem; align-items: center;">
+          <button type="button" id="cookWakeLockBtn" class="grocery-mini-btn" onclick="app.toggleCookWakeLock()" title="Keep screen awake while cooking">📱 Awake: OFF</button>
+          <button type="button" class="modal-close-btn" onclick="app.closeRecipeCookModal()" title="Close">
+            <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body" id="recipeCookModalBody" style="overflow-y: auto; display: flex; flex-direction: column; gap: 1rem;"></div>
+    </div>
+  </div>
+
   <!-- Supabase Cloud JS SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Client-Side OCR Engine for Garmin/Apple Health Telemetry -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.9.3-whey-food-order"></script>
-  <script src="js/app.js?v=5.9.3-whey-food-order"></script>
+  <script src="js/supabase-client.js?v=5.9.6-honeydew-cookbook"></script>
+  <script src="js/app.js?v=5.9.6-honeydew-cookbook"></script>
 </body>
 </html>

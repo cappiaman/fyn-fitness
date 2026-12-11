@@ -2118,6 +2118,113 @@ window.FYN_SUPABASE = {
       return { message: 'Grocery item removed.' };
     }
 
+    // 40. Cookbook Recipe Folders & Saved Recipes (/api/recipes/folders, /api/recipes/saved, /api/recipes/import)
+    const fKey = `fyn_cookbook_folders_${activeUserId}`;
+    const rKey = `fyn_cookbook_recipes_${activeUserId}`;
+    const readLocalArr = (k, defVal) => {
+      try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : defVal; } catch (_) { return defVal; }
+    };
+    const defaultFolders = [
+      { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,chicken,high-protein' },
+      { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: 'breakfast,chilla,upma,oats,toast,egg' },
+      { id: 103, name: '15-Min Quick', icon: '⚡', color: '#3b82f6', auto_keywords: '15-minute,jar,wrap,salad,whey,platter,toastie' },
+      { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' }
+    ];
+
+    if (path === '/api/recipes/folders') {
+      let folders = readLocalArr(fKey, null);
+      if (!folders || folders.length === 0) {
+        folders = defaultFolders;
+        localStorage.setItem(fKey, JSON.stringify(folders));
+      }
+      if (method === 'POST') {
+        const fid = body.id ? Number(body.id) : null;
+        if (fid) {
+          folders = folders.map(f => f.id === fid ? { ...f, name: body.name || f.name, icon: body.icon || f.icon, color: body.color || f.color, auto_keywords: body.auto_keywords ?? f.auto_keywords } : f);
+          localStorage.setItem(fKey, JSON.stringify(folders));
+          return { message: `Updated folder '${body.name}'`, folder: folders.find(f => f.id === fid) };
+        }
+        const nf = { id: Date.now(), name: body.name || 'Custom Folder', icon: body.icon || '📁', color: body.color || '#c48b28', auto_keywords: body.auto_keywords || '' };
+        folders.push(nf);
+        localStorage.setItem(fKey, JSON.stringify(folders));
+        return { message: `Created folder '${nf.name}'!`, folder: nf };
+      }
+      const recipes = readLocalArr(rKey, []);
+      return { folders, recipes };
+    }
+
+    if (path === '/api/recipes/saved' && method === 'POST') {
+      let recipes = readLocalArr(rKey, []);
+      const rid = body.id ? Number(body.id) : null;
+      const folderIds = Array.isArray(body.folder_ids) ? body.folder_ids : (body.folder_id ? [Number(body.folder_id)] : []);
+      if (rid) {
+        recipes = recipes.map(r => r.id === rid ? { ...r, ...body, folder_ids: folderIds, folder_ids_json: JSON.stringify(folderIds) } : r);
+        localStorage.setItem(rKey, JSON.stringify(recipes));
+        return { message: `Updated recipe '${body.name || 'Recipe'}'`, recipe: recipes.find(r => r.id === rid) };
+      }
+      const nr = {
+        id: Date.now(),
+        folder_id: body.folder_id || (folderIds[0] || null),
+        folder_ids: folderIds,
+        name: body.name || body.dish_name || 'Custom Recipe',
+        meal_type: body.meal_type || 'Lunch',
+        calories: Math.round(Number(body.calories || 0)),
+        protein: Number(body.protein || 0),
+        carbs: Number(body.carbs || 0),
+        fat: Number(body.fat || 0),
+        fiber: Number(body.fiber || 0),
+        servings: Number(body.servings || 1),
+        prep_time: body.prep_time || '15 min',
+        source_type: body.source_type || 'manual',
+        source_url: body.source_url || '',
+        image_url: body.image_url || '',
+        ingredients: body.ingredients || body.ingredients_breakdown || [],
+        steps: body.steps || [],
+        micros: body.micros || {},
+        notes: body.notes || ''
+      };
+      recipes.unshift(nr);
+      localStorage.setItem(rKey, JSON.stringify(recipes));
+      return { message: `Saved '${nr.name}' to Cookbook!`, recipe: nr };
+    }
+
+    if (path.startsWith('/api/recipe-folder/') && method === 'DELETE') {
+      const fid = Number(path.split('/').pop());
+      let folders = readLocalArr(fKey, []).filter(f => Number(f.id) !== fid);
+      localStorage.setItem(fKey, JSON.stringify(folders));
+      return { message: 'Folder removed.' };
+    }
+
+    if (path.startsWith('/api/saved-recipe/') && method === 'DELETE') {
+      const rid = Number(path.split('/').pop());
+      let recipes = readLocalArr(rKey, []).filter(r => Number(r.id) !== rid);
+      localStorage.setItem(rKey, JSON.stringify(recipes));
+      return { message: 'Recipe deleted.' };
+    }
+
+    if (path === '/api/recipes/import' && method === 'POST') {
+      const sourceUrl = (body.source_url || '').trim();
+      const rawText = (body.raw_text || '').trim();
+      const text = `${sourceUrl}\n${rawText}`.trim();
+      const mealType = body.meal_type || 'Lunch';
+      const geminiKey = (body.gemini_api_key || (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') || activeUser?.gemini_api_key || '').trim();
+      const synth = await runClientRecipeVoiceAnalysis([], text, mealType, geminiKey);
+      const rawLines = text.split(/[\r\n]+|(?<=\.)\s+/).map(s => s.replace(/^[•\-*\d.\s]+/, '').trim()).filter(s => s.length > 10);
+      const extractedSteps = rawLines.filter(s => /\b(heat|boil|mix|cook|bake|air[\s-]?fry|saut|chop|blend|whisk|simmer|stir|serve|marinate|grill|roast|toss)\b/i.test(s)).slice(0, 8);
+      const steps = extractedSteps.length ? extractedSteps : ['Prep & weigh ingredients.', 'Cook proteins & aromatics with minimal oil or air-fryer.', 'Combine & serve hot.'];
+      return { success: true, result: { ...synth, source_url: sourceUrl, steps, servings: 1, prep_time: '15 min' } };
+    }
+
+    if (path === '/api/grocery/scan-pantry' && method === 'POST') {
+      const rawImg = body.image || '';
+      const geminiKey = (body.gemini_api_key || (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') || activeUser?.gemini_api_key || '').trim();
+      const single = await scanGroceryPhotoClient(rawImg, geminiKey);
+      const items = single && single.item_name
+        ? [{ item_name: single.item_name, category: single.category || 'Pantry & Protein', quantity: parseFloat(single.quantity || 200), unit: single.unit || 'g' }]
+        : [];
+      return { success: true, detected_items: items, source: single?.source || 'Client Vision Scan' };
+    }
+
     // Fallback for unhandled endpoints
     return { success: true };
   }

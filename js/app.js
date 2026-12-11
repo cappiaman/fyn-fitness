@@ -374,6 +374,7 @@ class FYNApp {
     } else if (viewName === 'protocol') {
       this.loadProtocol();
     } else if (viewName === 'food') {
+      this.loadRecipeFoldersAndSaved();
       this.renderGoToRecipesGrid();
       this.renderKitchenChefSuggestions();
       this.loadMealTemplates();
@@ -8005,11 +8006,19 @@ class FYNApp {
           </div>
         ` : ''}
 
-        <!-- 1-Click Save Button -->
-        <button type="button" class="btn-primary" onclick="app.logAnalyzedRecipeToFood('${scope}')" style="margin-top: 1.25rem; width: 100%; padding: 0.75rem 1rem;">
-          <i data-lucide="check" style="width: 17px; height: 17px;"></i>
-          <span>Save ${dishName} to Today's Food Telemetry</span>
-        </button>
+        <!-- 1-Click Save, Cookbook Folder & Cook Mode Buttons -->
+        <div style="margin-top: 1.25rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
+          <button type="button" class="btn-primary" onclick="app.logAnalyzedRecipeToFood('${scope}')" style="flex: 2; min-width: 210px; padding: 0.72rem 1rem;">
+            <i data-lucide="check" style="width: 17px; height: 17px;"></i>
+            <span>Save ${this.escapeHtmlSafe(dishName)} to Today's Log</span>
+          </button>
+          <button type="button" class="btn-secondary" onclick="app.saveAnalyzedRecipeToFolder('${scope}')" style="flex: 1; min-width: 155px; padding: 0.7rem 0.9rem; border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">
+            📁 Save to Folder
+          </button>
+          <button type="button" class="btn-secondary" onclick="app.openCookModalFromAnalyzed('${scope}')" style="flex: 1; min-width: 150px; padding: 0.7rem 0.9rem; font-weight: 700;">
+            🍳 Scale &amp; Cook
+          </button>
+        </div>
       </div>
     `;
 
@@ -8156,46 +8165,69 @@ class FYNApp {
   renderGoToRecipesGrid(filterText = '') {
     const grid = document.getElementById('goToRecipesGrid');
     const countBadge = document.getElementById('goToRecipesCountBadge');
-    const recipes = window.FYN_GO_TO_RECIPES || [];
-    if (countBadge) countBadge.textContent = `${recipes.length} Recipes`;
+    const allRecipes = this.getUnifiedCookbookRecipes();
+    if (countBadge) countBadge.textContent = `${allRecipes.length} Recipes`;
     if (!grid) return;
-    const q = (filterText || '').trim().toLowerCase();
-    const list = q
-      ? recipes.filter(r => r.name.toLowerCase().includes(q) || (r.alias || []).some(a => a.includes(q)) || (r.notes || '').toLowerCase().includes(q))
-      : recipes;
+
+    const q = (filterText || document.getElementById('goToRecipeFilterInput')?.value || '').trim().toLowerCase();
+    const activeFolderId = this.activeRecipeFolderId || 'all';
+    let list = allRecipes;
+    if (activeFolderId !== 'all') {
+      const folder = (this.recipeFolders || []).find(f => String(f.id) === String(activeFolderId));
+      list = list.filter(r => this.doesRecipeBelongToFolder(r, folder));
+    }
+    if (q) {
+      list = list.filter(r =>
+        (r.name || '').toLowerCase().includes(q) ||
+        (r.alias || []).some(a => a.includes(q)) ||
+        (r.notes || '').toLowerCase().includes(q) ||
+        (r.ingredients || []).some(i => String(i.name || i.ingredient || '').toLowerCase().includes(q))
+      );
+    }
 
     if (list.length === 0) {
-      grid.innerHTML = `<div class="empty-state-box"><p>No Go-To Recipes matched "${filterText}".</p></div>`;
+      grid.innerHTML = `<div class="empty-state-box" style="grid-column: 1 / -1;"><p>No recipes in this folder yet. Tap <strong>🔗 Import Recipe</strong> or <strong>🍳 Scale &amp; Cook</strong> on any recipe to add it here.</p></div>`;
+      this.refreshIcons();
       return;
     }
 
     grid.innerHTML = list.map(r => {
-      const safeName = r.name.replace(/'/g, "\\'");
-      const ingText = (r.ingredients || []).slice(0, 4).map(i => `${i.name.split(' ')[0]} ${i.qty}${i.unit}`).join(', ');
+      const key = r._uid || r.name;
+      const safeKey = String(key).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const safeName = String(r.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const ings = r.ingredients || r.ingredients_breakdown || [];
+      const ingText = ings.slice(0, 4).map(i => `${String(i.name || i.ingredient || '').split(' ')[0]} ${i.qty || i.quantity || ''}${i.unit || ''}`).join(', ');
+      const matchStats = this.getRecipePantryMatch(r);
+      const customBadge = r._isCustomSaved ? `<span class="dt-pill" style="font-size:0.62rem;">Saved${r.source_type === 'url_import' ? ' 🔗' : ''}</span>` : '';
       return `
         <div class="usual-meal-card">
           <div class="usual-meal-top">
-            <span class="usual-meal-day">${r.type}</span>
-            <span class="usual-meal-cals">${r.cal} kcal</span>
+            <div style="display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
+              <span class="usual-meal-day">${this.escapeHtmlSafe(r.type || r.meal_type || 'Meal')}</span>
+              ${customBadge}
+            </div>
+            <span class="usual-meal-cals">${r.cal || r.calories || 0} kcal</span>
           </div>
-          <div class="usual-meal-title">${r.name}</div>
+          <div class="usual-meal-title" onclick="app.openRecipeCookModal('${safeKey}')" style="cursor:pointer;text-decoration:underline dotted rgba(212,163,89,0.5);" title="Open Recipe Studio: Scale, Swap Ingredients &amp; Cook Mode">${this.escapeHtmlSafe(r.name)}</div>
           <div class="usual-meal-macros">
-            <span>P: ${r.p}g</span>
-            <span>C: ${r.c}g</span>
-            <span>F: ${r.f}g</span>
-            <span>Fib: ${r.fib}g</span>
+            <span>P: ${r.p ?? r.protein ?? 0}g</span>
+            <span>C: ${r.c ?? r.carbs ?? 0}g</span>
+            <span>F: ${r.f ?? r.fat ?? 0}g</span>
+            <span>Fib: ${r.fib ?? r.fiber ?? 0}g</span>
           </div>
-          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.35;">
-            Deducts: ${ingText}${(r.ingredients || []).length > 4 ? '…' : ''}
+          ${matchStats.total > 0 ? `<div style="font-size:0.69rem;color:${matchStats.inStock === matchStats.total ? '#10b981' : 'var(--gold-dark)'};font-weight:700;margin-top:0.2rem;">🧺 ${matchStats.inStock}/${matchStats.total} ingredients in kitchen</div>` : ''}
+          <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.22rem; line-height: 1.35;">
+            ${ingText ? `Uses: ${this.escapeHtmlSafe(ingText)}${ings.length > 4 ? '…' : ''}` : ''}
           </div>
-          <div style="display: flex; gap: 0.4rem; margin-top: 0.65rem;">
-            <button type="button" class="btn-secondary" onclick="app.loadGoToRecipeToForm('${safeName}')" style="flex: 1; font-size: 0.74rem; padding: 0.35rem 0.5rem;">
-              Fill Form
+          <div style="display: flex; gap: 0.35rem; margin-top: 0.65rem; flex-wrap: wrap;">
+            <button type="button" class="btn-secondary" onclick="app.openRecipeCookModal('${safeKey}')" style="flex: 1; font-size: 0.73rem; padding: 0.35rem 0.45rem; border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">
+              🍳 Cook &amp; Scale
             </button>
-            <button type="button" class="btn-add-meal-direct" onclick="app.quickLogGoToRecipe('${safeName}')" style="flex: 1.4; margin-top: 0;">
+            <button type="button" class="btn-add-meal-direct" onclick="${r._isCustomSaved ? `app.quickLogSavedCookbookRecipe(${Number(r.id)})` : `app.quickLogGoToRecipe('${safeName}')`}" style="flex: 1.25; margin-top: 0;">
               <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
               <span>Log &amp; Deduct</span>
             </button>
+            ${r._isCustomSaved ? `<button type="button" class="timeline-delete-btn" onclick="app.deleteSavedCookbookRecipe(${Number(r.id)})" title="Delete saved recipe"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>` : ''}
           </div>
         </div>
       `;
@@ -8221,23 +8253,25 @@ class FYNApp {
     const curProtein = Number(dashRes?.food?.protein || 0);
     const protRem = Math.max(0, Math.round(targetProtein - curProtein));
     const grocs = this.groceryItems || [];
+    const scannedPantry = (this.detectedPantryScanItems || []).map(x => String(x.item_name || '').toLowerCase());
     const todayStr = this.getTodayDateString();
     const soonStr = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
 
-    const recipes = window.FYN_GO_TO_RECIPES || [];
+    const recipes = this.getUnifiedCookbookRecipes();
     const scored = recipes.map(r => {
       const ingList = r.ingredients || [];
       let inStockCount = 0;
       let expiringBonus = 0;
       for (const ing of ingList) {
-        const kw = (ing.key || ing.name || '').toLowerCase();
+        const kw = (ing.key || ing.name || ing.ingredient || '').toLowerCase();
         const found = grocs.find(g => {
           const gn = (g.item_name || '').toLowerCase();
           return Number(g.quantity || 0) > 0 && (gn.includes(kw) || kw.includes(gn));
         });
-        if (found) {
+        const inScanned = scannedPantry.some(sp => sp && (sp.includes(kw) || kw.includes(sp)));
+        if (found || inScanned) {
           inStockCount++;
-          if (found.valid_upto && found.valid_upto >= todayStr && found.valid_upto <= soonStr) {
+          if (found && found.valid_upto && found.valid_upto >= todayStr && found.valid_upto <= soonStr) {
             expiringBonus += 3;
           }
         }
@@ -8251,20 +8285,24 @@ class FYNApp {
     listEl.innerHTML = scored.map(item => {
       const r = item.recipe;
       const safeName = this.escapeHtmlSafe(r.name);
+      const safeKey = String(r._uid || r.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const jsSafeName = String(r.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const stockBadge = item.totalIngs > 0
-        ? `${item.inStockCount}/${item.totalIngs} pantry items ready${item.expiringBonus > 0 ? ' • Rescue expiring' : ''}`
+        ? `${item.inStockCount}/${item.totalIngs} ingredients ready${item.expiringBonus > 0 ? ' • Rescue expiring' : ''}`
         : `${r.p}g protein match`;
       return `
         <div class="kitchen-chef-card">
           <div>
-            <div style="font-size: 0.84rem; font-weight: 700; color: var(--text-primary);">${safeName}</div>
+            <div style="font-size: 0.84rem; font-weight: 700; color: var(--text-primary); cursor:pointer;" onclick="app.openRecipeCookModal('${safeKey}')">${safeName}</div>
             <div style="font-size: 0.72rem; color: var(--gold-dark); font-weight: 600; margin-top: 2px;">${this.escapeHtmlSafe(stockBadge)}</div>
             <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;">${r.cal || 0} kcal • <strong>${r.p || 0}g P</strong> • ${r.c || 0}g C • ${r.f || 0}g F</div>
           </div>
-          <button type="button" class="grocery-mini-btn" onclick="app.quickLogGoToRecipe('${jsSafeName}')" style="width: 100%; border-color: var(--gold-dark); color: var(--gold-dark);">
-            Cook &amp; Log (${protRem}g P left)
-          </button>
+          <div style="display:flex;gap:0.35rem;">
+            <button type="button" class="grocery-mini-btn" onclick="app.openRecipeCookModal('${safeKey}')" style="flex:1;">🍳 Scale &amp; Swap</button>
+            <button type="button" class="grocery-mini-btn" onclick="${r._isCustomSaved ? `app.quickLogSavedCookbookRecipe(${Number(r.id)})` : `app.quickLogGoToRecipe('${jsSafeName}')`}" style="flex:1.2; border-color: var(--gold-dark); color: var(--gold-dark);">
+              Cook &amp; Log
+            </button>
+          </div>
         </div>
       `;
     }).join('');
@@ -8545,6 +8583,13 @@ class FYNApp {
     this.renderGroceryList();
   }
 
+  toggleGroceryAisleView() {
+    this.groceryAisleView = !this.groceryAisleView;
+    const btn = document.getElementById('groceryViewToggleBtn');
+    if (btn) btn.textContent = this.groceryAisleView ? '🗂️ Card View' : '🛒 View by Aisle';
+    this.renderGroceryList();
+  }
+
   renderGroceryList() {
     const container = document.getElementById('groceryInventoryList');
     const countBadge = document.getElementById('groceryCountBadge');
@@ -8562,7 +8607,7 @@ class FYNApp {
       if (filterMode === 'expiring') {
         return item.valid_upto && item.valid_upto <= soonCutoff;
       }
-      if (filterMode === 'low') {
+      if (filterMode === 'low' || filterMode === 'need') {
         return Number(item.quantity || 0) <= 50;
       }
       return true;
@@ -8576,14 +8621,14 @@ class FYNApp {
       container.innerHTML = `
         <div class="empty-state-box" style="grid-column: 1 / -1;">
           <i data-lucide="shopping-basket" style="width: 32px; height: 32px;"></i>
-          <p>No grocery items tracked yet. Click a photo of a grocery item above or tap "Load Weekly Grocery List".</p>
+          <p>No grocery items matched this filter. Click a photo of a grocery item above or tap "Load Weekly Grocery List".</p>
         </div>
       `;
       this.refreshIcons();
       return;
     }
 
-    container.innerHTML = list.map(item => {
+    const renderCard = (item) => {
       const qty = Number(item.quantity || 0);
       const prev = Number(item.previous_qty || 0);
       const unit = item.unit || 'g';
@@ -8607,8 +8652,8 @@ class FYNApp {
         <div class="grocery-card">
           <div class="grocery-card-top">
             <div>
-              <div class="grocery-item-title">${item.item_name}</div>
-              <span class="grocery-cat-pill">${item.category || 'Pantry'}</span>
+              <div class="grocery-item-title">${this.escapeHtmlSafe(item.item_name)}</div>
+              <span class="grocery-cat-pill">${this.escapeHtmlSafe(item.category || 'Pantry')}</span>
             </div>
             <span class="grocery-expiry-badge ${expClass}">${expLabel}</span>
           </div>
@@ -8624,7 +8669,7 @@ class FYNApp {
             </div>
           </div>
 
-          ${item.last_change_note ? `<div style="font-size: 0.72rem; color: var(--text-secondary);">${item.last_change_note}</div>` : ''}
+          ${item.last_change_note ? `<div style="font-size: 0.72rem; color: var(--text-secondary);">${this.escapeHtmlSafe(item.last_change_note)}</div>` : ''}
 
           <div class="grocery-card-actions">
             <div style="display: flex; gap: 0.3rem;">
@@ -8638,7 +8683,38 @@ class FYNApp {
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    if (this.groceryAisleView) {
+      const aisleIcons = {
+        'Protein & Dairy': '🥛 Protein & Dairy',
+        'Produce': '🥦 Produce & Veggies',
+        'Fruits': '🍎 Fresh Fruits',
+        'Grains & Bread': '🌾 Grains & Bread',
+        'Pantry & Protein': '🥫 Pantry & Soya/Dals',
+        'Nuts & Seeds': '🌰 Nuts & Seeds',
+        'Supplements': '💊 Supplements & Whey',
+        'Pantry & Flours': '🧂 Flours & Essentials',
+        'Pantry & Condiments': '🫒 Condiments & Pesto'
+      };
+      const grouped = {};
+      list.forEach(it => {
+        const cat = it.category || 'Pantry & Protein';
+        if (!grouped[cat]) grouped[cat] = [];
+        grouped[cat].push(it);
+      });
+      container.innerHTML = Object.keys(grouped).map(cat => `
+        <div class="grocery-aisle-group">
+          <div class="grocery-aisle-header">
+            <span>${aisleIcons[cat] || `🛒 ${this.escapeHtmlSafe(cat)}`}</span>
+            <span class="dt-pill">${grouped[cat].length}</span>
+          </div>
+          <div class="grocery-aisle-grid">${grouped[cat].map(renderCard).join('')}</div>
+        </div>
+      `).join('');
+    } else {
+      container.innerHTML = list.map(renderCard).join('');
+    }
     this.refreshIcons();
   }
 
@@ -12286,6 +12362,978 @@ class FYNApp {
 
   closeSnapGalleryModal() {
     document.getElementById('snapGalleryModal')?.classList.remove('active');
+  }
+
+  // ===================================================================
+  // HONEYDEW-INSPIRED COOKBOOK FOLDERS, IMPORTER, PANTRY MATCH & COOK MODE
+  // ===================================================================
+  getBuiltinFolderPinsKey() {
+    return `fyn_builtin_folder_pins_${this.currentUser?.id || 'guest'}`;
+  }
+
+  getBuiltinFolderPins() {
+    try { return JSON.parse(localStorage.getItem(this.getBuiltinFolderPinsKey()) || '{}') || {}; } catch (_) { return {}; }
+  }
+
+  saveBuiltinFolderPins(pins) {
+    try { localStorage.setItem(this.getBuiltinFolderPinsKey(), JSON.stringify(pins || {})); } catch (_) {}
+  }
+
+  getUnifiedCookbookRecipes() {
+    const saved = (this.savedCookbookRecipes || []).map(r => ({
+      ...r,
+      _isCustomSaved: true,
+      _uid: `saved_${r.id}`,
+      cal: Number(r.calories || r.cal || 0),
+      p: Number(r.protein ?? r.p ?? 0),
+      c: Number(r.carbs ?? r.c ?? 0),
+      f: Number(r.fat ?? r.f ?? 0),
+      fib: Number(r.fiber ?? r.fib ?? 0),
+      type: r.meal_type || r.type || 'Meal',
+      ingredients: Array.isArray(r.ingredients) ? r.ingredients : []
+    }));
+    const builtins = (window.FYN_GO_TO_RECIPES || []).map((r, idx) => ({
+      ...r,
+      _isCustomSaved: false,
+      _uid: `builtin_${idx}`,
+      type: r.type || 'Meal'
+    }));
+    return [...saved, ...builtins];
+  }
+
+  getFolderIdsForRecipe(r) {
+    if (r._isCustomSaved) {
+      const ids = Array.isArray(r.folder_ids) ? r.folder_ids.map(String) : [];
+      if (r.folder_id && !ids.includes(String(r.folder_id))) ids.push(String(r.folder_id));
+      return ids;
+    }
+    const pins = this.getBuiltinFolderPins();
+    return Array.isArray(pins[r.name]) ? pins[r.name].map(String) : [];
+  }
+
+  doesRecipeBelongToFolder(r, folder) {
+    if (!folder) return true;
+    const explicitIds = this.getFolderIdsForRecipe(r);
+    if (explicitIds.includes(String(folder.id))) return true;
+    const kwList = String(folder.auto_keywords || '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
+    if (!kwList.length) return false;
+    const hay = [
+      r.name || '',
+      r.type || r.meal_type || '',
+      r.notes || '',
+      ...(r.ingredients || []).map(i => i.name || i.ingredient || '')
+    ].join(' ').toLowerCase();
+    return kwList.some(kw => hay.includes(kw));
+  }
+
+  getRecipePantryMatch(r) {
+    const ings = r.ingredients || [];
+    const grocs = this.groceryItems || [];
+    const scanned = (this.detectedPantryScanItems || []).map(x => String(x.item_name || '').toLowerCase());
+    let inStock = 0;
+    const missing = [];
+    for (const ing of ings) {
+      const name = String(ing.name || ing.ingredient || ing.key || '').trim();
+      const kw = name.toLowerCase();
+      if (!kw) continue;
+      const found = grocs.find(g => {
+        const gn = String(g.item_name || '').toLowerCase();
+        return Number(g.quantity || 0) > 0 && (gn.includes(kw) || kw.includes(gn));
+      });
+      const inScanned = scanned.some(sp => sp && (sp.includes(kw) || kw.includes(sp)));
+      if (found || inScanned) inStock++;
+      else missing.push(ing);
+    }
+    return { inStock, total: ings.length, missing };
+  }
+
+  async loadRecipeFoldersAndSaved() {
+    try {
+      const res = await this.apiFetch('/api/recipes/folders');
+      this.recipeFolders = res?.folders || [];
+      this.savedCookbookRecipes = res?.recipes || [];
+    } catch (_) {
+      this.recipeFolders = [
+        { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,high-protein' },
+        { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: 'breakfast,chilla,upma,oats,toast,egg' },
+        { id: 103, name: '15-Min Quick', icon: '⚡', color: '#3b82f6', auto_keywords: '15-minute,jar,wrap,salad,whey,platter,toastie' },
+        { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' }
+      ];
+      this.savedCookbookRecipes = this.savedCookbookRecipes || [];
+    }
+    this.populateImportFolderDropdown();
+    this.renderRecipeFoldersStrip();
+    this.renderGoToRecipesGrid();
+  }
+
+  populateImportFolderDropdown() {
+    const sel = document.getElementById('recipeImportFolderSelect');
+    if (!sel) return;
+    const folders = this.recipeFolders || [];
+    sel.innerHTML = `<option value="">Auto-Sort Folder</option>` + folders.map(f =>
+      `<option value="${f.id}">${this.escapeHtmlSafe(f.icon || '📁')} ${this.escapeHtmlSafe(f.name)}</option>`
+    ).join('');
+  }
+
+  renderRecipeFoldersStrip() {
+    const strip = document.getElementById('recipeFoldersStrip');
+    if (!strip) return;
+    const folders = this.recipeFolders || [];
+    const allRecipes = this.getUnifiedCookbookRecipes();
+    const activeId = String(this.activeRecipeFolderId || 'all');
+
+    const allTile = `
+      <div class="recipe-folder-tile ${activeId === 'all' ? 'active' : ''}" style="--folder-accent: var(--gold-dark);" onclick="app.selectRecipeFolder('all')">
+        <div class="recipe-folder-tile-top">
+          <span class="recipe-folder-icon">📚</span>
+        </div>
+        <div class="recipe-folder-name">All Recipes</div>
+        <div class="recipe-folder-count">${allRecipes.length} recipes</div>
+      </div>
+    `;
+
+    const folderTiles = folders.map(f => {
+      const count = allRecipes.filter(r => this.doesRecipeBelongToFolder(r, f)).length;
+      const isAct = activeId === String(f.id);
+      return `
+        <div class="recipe-folder-tile ${isAct ? 'active' : ''}" style="--folder-accent: ${this.escapeHtmlSafe(f.color || '#c48b28')};" onclick="app.selectRecipeFolder(${Number(f.id)})">
+          <div class="recipe-folder-tile-top">
+            <span class="recipe-folder-icon">${this.escapeHtmlSafe(f.icon || '📁')}</span>
+            <button type="button" class="recipe-folder-edit-btn" onclick="event.stopPropagation(); app.openRecipeFolderModal(${Number(f.id)})" title="Edit / Delete Folder">✎</button>
+          </div>
+          <div class="recipe-folder-name">${this.escapeHtmlSafe(f.name)}</div>
+          <div class="recipe-folder-count">${count} recipe${count === 1 ? '' : 's'}</div>
+        </div>
+      `;
+    }).join('');
+
+    const addTile = `
+      <div class="recipe-folder-tile" style="--folder-accent: var(--border-medium); border-style: dashed; justify-content: center; align-items: center; text-align: center;" onclick="app.openRecipeFolderModal()">
+        <div style="font-size: 1rem; font-weight: 800; color: var(--gold-dark);">+ New Folder</div>
+        <div class="recipe-folder-count">Custom group</div>
+      </div>
+    `;
+
+    strip.innerHTML = allTile + folderTiles + addTile;
+  }
+
+  selectRecipeFolder(folderId) {
+    this.activeRecipeFolderId = folderId === 'all' ? 'all' : Number(folderId);
+    this.renderRecipeFoldersStrip();
+    this.toggleGoToRecipes(true);
+    this.renderGoToRecipesGrid();
+  }
+
+  openRecipeFolderModal(folderId = null) {
+    const modal = document.getElementById('recipeFolderModal');
+    if (!modal) return;
+    const f = folderId ? (this.recipeFolders || []).find(x => Number(x.id) === Number(folderId)) : null;
+    document.getElementById('recipeFolderModalTitle').textContent = f ? `✎ Edit Folder: ${f.name}` : '📁 New Cookbook Folder';
+    document.getElementById('rfEditId').value = f ? String(f.id) : '';
+    document.getElementById('rfNameInput').value = f ? f.name : '';
+    document.getElementById('rfIconSelect').value = f ? (f.icon || '📁') : '📁';
+    document.getElementById('rfColorSelect').value = f ? (f.color || '#c48b28') : '#c48b28';
+    document.getElementById('rfKeywordsInput').value = f ? (f.auto_keywords || '') : '';
+    const delBtn = document.getElementById('rfDeleteBtn');
+    if (delBtn) delBtn.style.display = f ? 'inline-flex' : 'none';
+    modal.classList.add('active');
+    setTimeout(() => document.getElementById('rfNameInput')?.focus(), 80);
+  }
+
+  closeRecipeFolderModal() {
+    document.getElementById('recipeFolderModal')?.classList.remove('active');
+  }
+
+  async submitRecipeFolder(e) {
+    e.preventDefault();
+    const idVal = document.getElementById('rfEditId')?.value || '';
+    const payload = {
+      id: idVal ? Number(idVal) : undefined,
+      name: document.getElementById('rfNameInput')?.value.trim(),
+      icon: document.getElementById('rfIconSelect')?.value || '📁',
+      color: document.getElementById('rfColorSelect')?.value || '#c48b28',
+      auto_keywords: document.getElementById('rfKeywordsInput')?.value.trim() || ''
+    };
+    if (!payload.name) return;
+    try {
+      const res = await this.apiFetch('/api/recipes/folders', { method: 'POST', body: payload });
+      this.closeRecipeFolderModal();
+      await this.loadRecipeFoldersAndSaved();
+      this.showToast(res?.message || `Folder "${payload.name}" saved!`);
+    } catch (err) {
+      this.showToast(`Folder save failed: ${err?.message || 'Error'}`);
+    }
+  }
+
+  async deleteCurrentRecipeFolder() {
+    const idVal = document.getElementById('rfEditId')?.value || '';
+    if (!idVal) return;
+    if (!confirm('Delete this cookbook folder? Recipes inside remain safe in All Recipes.')) return;
+    try {
+      await this.apiFetch(`/api/recipe-folder/${idVal}`, { method: 'DELETE' });
+      if (String(this.activeRecipeFolderId) === String(idVal)) this.activeRecipeFolderId = 'all';
+      this.closeRecipeFolderModal();
+      await this.loadRecipeFoldersAndSaved();
+      this.showToast('Cookbook folder deleted.');
+    } catch (err) {
+      this.showToast(`Delete failed: ${err?.message || 'Error'}`);
+    }
+  }
+
+  switchRecipeStudioTab(tab = 'voice') {
+    const voicePanel = document.getElementById('recipeVoiceLabelsPanel');
+    const voiceRow = document.getElementById('recipeVoiceActionRow');
+    const importPanel = document.getElementById('recipeImportModePanel');
+    const tVoice = document.getElementById('tabStudioVoiceBtn');
+    const tImport = document.getElementById('tabStudioImportBtn');
+    const isImport = tab === 'import';
+    if (voicePanel) voicePanel.style.display = isImport ? 'none' : 'grid';
+    if (voiceRow) voiceRow.style.display = isImport ? 'none' : 'flex';
+    if (importPanel) importPanel.style.display = isImport ? 'block' : 'none';
+    if (tVoice) tVoice.classList.toggle('active', !isImport);
+    if (tImport) tImport.classList.toggle('active', isImport);
+  }
+
+  openSavedRecipesImportShortcut() {
+    this.switchRecipeStudioTab('import');
+    document.getElementById('recipeLabSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => document.getElementById('recipeImportUrl')?.focus(), 250);
+  }
+
+  async importRecipeFromUrlOrText() {
+    const sourceUrl = (document.getElementById('recipeImportUrl')?.value || '').trim();
+    const rawText = (document.getElementById('recipeImportText')?.value || '').trim();
+    const folderId = document.getElementById('recipeImportFolderSelect')?.value || '';
+    const mealType = document.getElementById('recipeImportMealType')?.value || 'Lunch';
+    const banner = document.getElementById('recipeAiBanner');
+    const btn = document.getElementById('btnRunRecipeImport');
+
+    if (!sourceUrl && !rawText) {
+      this.showToast('Paste a recipe URL, Reel/YouTube link, or recipe text first.');
+      return;
+    }
+
+    if (banner) banner.style.display = 'flex';
+    if (btn) btn.disabled = true;
+
+    try {
+      const activeUser = this.currentUser || {};
+      const geminiKey = ((typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') || activeUser.gemini_api_key || '').trim();
+      const res = await this.apiFetch('/api/recipes/import', {
+        method: 'POST',
+        body: { source_url: sourceUrl, raw_text: rawText, meal_type: mealType, gemini_api_key: geminiKey }
+      });
+      const result = res?.result;
+      if (!result) throw new Error('Could not parse recipe.');
+
+      this.lastAnalyzedRecipe['main'] = result;
+      this.renderRecipeAnalysisResults(result, 'main');
+
+      if (folderId) {
+        await this.apiFetch('/api/recipes/saved', {
+          method: 'POST',
+          body: {
+            folder_id: Number(folderId),
+            folder_ids: [Number(folderId)],
+            name: result.dish_name,
+            meal_type: result.meal_type || mealType,
+            calories: result.calories || 0,
+            protein: result.protein || 0,
+            carbs: result.carbs || 0,
+            fat: result.fat || 0,
+            fiber: result.fiber || 0,
+            servings: result.servings || 1,
+            prep_time: result.prep_time || '15 min',
+            source_type: 'url_import',
+            source_url: sourceUrl,
+            ingredients: result.ingredients_breakdown || [],
+            steps: result.steps || [],
+            micros: result.micros || {},
+            notes: result.dietitian_summary || ''
+          }
+        });
+        await this.loadRecipeFoldersAndSaved();
+      }
+      this.showToast(`✨ Imported "${result.dish_name}" (${result.calories || 0} kcal · ${result.protein || 0}g P)!`);
+    } catch (err) {
+      this.showToast(`Import failed: ${err?.message || 'Try pasting ingredients directly.'}`);
+    } finally {
+      if (banner) banner.style.display = 'none';
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async saveAnalyzedRecipeToFolder(scope = 'main') {
+    const data = this.lastAnalyzedRecipe[scope];
+    if (!data) return;
+    const folders = this.recipeFolders || [];
+    let targetFolderId = folders[0]?.id || null;
+    if (folders.length > 0) {
+      const listStr = folders.map((f, i) => `${i + 1}) ${f.icon || ''} ${f.name}`).join('\n');
+      const choice = prompt(`Choose folder number for "${data.dish_name}":\n${listStr}\n(Leave blank for #1)`, '1');
+      if (choice === null) return;
+      const idx = (parseInt(choice, 10) || 1) - 1;
+      if (folders[idx]) targetFolderId = folders[idx].id;
+    }
+    try {
+      await this.apiFetch('/api/recipes/saved', {
+        method: 'POST',
+        body: {
+          folder_id: targetFolderId,
+          folder_ids: targetFolderId ? [Number(targetFolderId)] : [],
+          name: data.dish_name || 'Custom Recipe',
+          meal_type: data.meal_type || 'Lunch',
+          calories: data.calories || 0,
+          protein: data.protein || 0,
+          carbs: data.carbs || 0,
+          fat: data.fat || 0,
+          fiber: data.fiber || 0,
+          servings: data.servings || 1,
+          prep_time: data.prep_time || '15 min',
+          source_type: data.source_url ? 'url_import' : 'voice_lab',
+          source_url: data.source_url || '',
+          ingredients: data.ingredients_breakdown || [],
+          steps: data.steps || [],
+          micros: data.micros || {},
+          notes: data.dietitian_summary || ''
+        }
+      });
+      await this.loadRecipeFoldersAndSaved();
+      this.showToast(`Saved "${data.dish_name}" to Cookbook folder!`);
+    } catch (err) {
+      this.showToast(`Could not save recipe: ${err?.message || 'Error'}`);
+    }
+  }
+
+  async deleteSavedCookbookRecipe(id) {
+    if (!confirm('Remove this saved recipe from your Cookbook?')) return;
+    try {
+      await this.apiFetch(`/api/saved-recipe/${id}`, { method: 'DELETE' });
+      await this.loadRecipeFoldersAndSaved();
+      this.showToast('Recipe removed from Cookbook.');
+    } catch (err) {
+      this.showToast(`Delete failed: ${err?.message || 'Error'}`);
+    }
+  }
+
+  async quickLogSavedCookbookRecipe(recipeId) {
+    const r = (this.savedCookbookRecipes || []).find(x => Number(x.id) === Number(recipeId));
+    if (!r) return;
+    const ings = (r.ingredients || []).map(ing => {
+      const nm = ing.name || ing.ingredient || '';
+      const qStr = String(ing.qty || ing.quantity || '');
+      const m = qStr.match(/(\d+(?:\.\d+)?)/);
+      return { name: nm, qty: m ? parseFloat(m[1]) : 50, unit: ing.unit || 'g' };
+    }).filter(x => x.name);
+
+    const payload = {
+      dish_name: r.name,
+      meal_type: r.meal_type || 'Lunch',
+      logged_time: new Date().toTimeString().substring(0, 5),
+      calories: Math.round(r.calories || 0),
+      protein: Number(r.protein || 0),
+      carbs: Number(r.carbs || 0),
+      fat: Number(r.fat || 0),
+      fiber: Number(r.fiber || 0),
+      items: (r.ingredients || []).map(ing => ({
+        ingredient: ing.name || ing.ingredient || 'Ingredient',
+        quantity: ing.quantity || `${ing.qty || ''}${ing.unit || 'g'}`,
+        calories: ing.calories || 0,
+        protein: ing.protein || 0,
+        carbs: ing.carbs || 0,
+        fat: ing.fat || 0
+      })),
+      notes: r.notes || 'Cookbook Saved Recipe',
+      ingredients_deduct: ings,
+      logged_date: this.selectedDate
+    };
+    try {
+      const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      this.showToast(this.formatFoodLoggedMessage(`Logged "${r.name}"!`, res?.grocery_deductions));
+      this.loadFoodList();
+      this.loadDashboard();
+      this.openPostMealBrainModal(payload);
+    } catch (err) {
+      this.saveFailsafeFoodLocally(payload);
+      this.loadFoodList();
+      this.loadDashboard();
+      this.showToast(`Logged "${r.name}" locally!`);
+      this.openPostMealBrainModal(payload);
+    }
+  }
+
+  async handlePantryMatcherPhoto(e) {
+    const file = e?.target?.files?.[0];
+    if (!file) return;
+    const banner = document.getElementById('pantryMatchedBanner');
+    if (banner) {
+      banner.style.display = 'block';
+      banner.innerHTML = `<div style="font-size:0.8rem;font-weight:600;color:var(--gold-dark);">📸 Scanning fridge/pantry items &amp; matching your Cookbook...</div>`;
+    }
+    try {
+      const b64 = await this.readFileAsDataURL(file);
+      const activeUser = this.currentUser || {};
+      const geminiKey = ((typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') || activeUser.gemini_api_key || '').trim();
+      const res = await this.apiFetch('/api/grocery/scan-pantry', {
+        method: 'POST',
+        body: { image: b64, gemini_api_key: geminiKey }
+      });
+      const items = res?.detected_items || [];
+      this.detectedPantryScanItems = items;
+      if (banner) {
+        if (items.length === 0) {
+          banner.innerHTML = `<div style="font-size:0.78rem;color:var(--text-muted);">No packaged labels matched clearly — add items in Grocery Check for exact recipe matching!</div>`;
+        } else {
+          banner.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+              <strong style="font-size:0.8rem;">✨ Detected ${items.length} Pantry Item${items.length === 1 ? '' : 's'} — Recipes Ranked Below!</strong>
+              <button type="button" class="grocery-mini-btn" onclick="app.addAllDetectedPantryToGrocery()" style="border-color:var(--gold-dark);color:var(--gold-dark);">➕ Add All to Grocery Stock</button>
+            </div>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+              ${items.map(it => `<span class="pantry-chip-pill">✅ ${this.escapeHtmlSafe(it.item_name)} (${it.quantity}${it.unit})</span>`).join('')}
+            </div>
+          `;
+        }
+      }
+      await this.renderKitchenChefSuggestions(false);
+      this.renderGoToRecipesGrid();
+    } catch (err) {
+      if (banner) banner.innerHTML = `<div style="font-size:0.78rem;color:#ef4444;">Pantry scan failed: ${this.escapeHtmlSafe(err?.message || 'Error')}</div>`;
+    }
+  }
+
+  async addAllDetectedPantryToGrocery() {
+    const items = this.detectedPantryScanItems || [];
+    if (!items.length) return;
+    const defExp = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+    let added = 0;
+    for (const it of items) {
+      try {
+        await this.apiFetch('/api/grocery', {
+          method: 'POST',
+          body: {
+            item_name: it.item_name,
+            category: it.category || 'Pantry & Protein',
+            quantity: Number(it.quantity || 200),
+            unit: it.unit || 'g',
+            valid_upto: defExp,
+            mode: 'add'
+          }
+        });
+        added++;
+      } catch (_) {}
+    }
+    await this.loadGroceryInventory();
+    this.showToast(`Added ${added} pantry items to Grocery Inventory!`);
+  }
+
+  openCookModalFromAnalyzed(scope = 'main') {
+    const data = this.lastAnalyzedRecipe[scope];
+    if (!data) return;
+    this.openRecipeCookModal({
+      name: data.dish_name || 'Analyzed Recipe',
+      meal_type: data.meal_type || 'Lunch',
+      cal: Number(data.calories || 0),
+      p: Number(data.protein || 0),
+      c: Number(data.carbs || 0),
+      f: Number(data.fat || 0),
+      fib: Number(data.fiber || 0),
+      prep_time: data.prep_time || '15 min',
+      source_type: data.source_url ? 'url_import' : 'voice_lab',
+      source_url: data.source_url || '',
+      notes: data.dietitian_summary || data.cooking_method_notes || '',
+      ingredients: (data.ingredients_breakdown || []).map(x => ({
+        name: x.ingredient || x.name || 'Ingredient',
+        qty: parseFloat(String(x.quantity || '').match(/(\d+(?:\.\d+)?)/)?.[1] || 100),
+        unit: String(x.quantity || '').replace(/[\d.\s]+/g, '').trim() || 'g',
+        rawQty: x.quantity || '',
+        cal: Number(x.calories || 0),
+        p: Number(x.protein || 0),
+        c: Number(x.carbs || 0),
+        f: Number(x.fat || 0)
+      })),
+      steps: Array.isArray(data.steps) && data.steps.length ? data.steps : null
+    });
+  }
+
+  openRecipeCookModal(recipeOrUid) {
+    let recipe = null;
+    if (typeof recipeOrUid === 'object' && recipeOrUid !== null) {
+      recipe = recipeOrUid;
+    } else {
+      const all = this.getUnifiedCookbookRecipes();
+      recipe = all.find(r => r._uid === recipeOrUid || r.name === recipeOrUid);
+    }
+    if (!recipe) return;
+
+    const normIngs = (recipe.ingredients || []).map(ing => {
+      const rawName = ing.name || ing.ingredient || 'Ingredient';
+      const rawQtyStr = String(ing.quantity || '');
+      const parsedNum = ing.qty !== undefined ? Number(ing.qty) : parseFloat(rawQtyStr.match(/(\d+(?:\.\d+)?)/)?.[1] || 1);
+      const parsedUnit = ing.unit || rawQtyStr.replace(/[\d.\s]+/g, '').trim() || 'g';
+      return {
+        name: rawName,
+        qty: isNaN(parsedNum) ? 1 : parsedNum,
+        unit: parsedUnit,
+        cal: Number(ing.calories ?? ing.cal ?? 0),
+        p: Number(ing.protein ?? ing.p ?? 0),
+        c: Number(ing.carbs ?? ing.c ?? 0),
+        f: Number(ing.fat ?? ing.f ?? 0)
+      };
+    });
+
+    const defaultSteps = [
+      `Prep & weigh all ${normIngs.length || 'listed'} ingredients (${normIngs.slice(0, 3).map(x => x.name).join(', ') || recipe.name}).`,
+      `Preheat non-stick skillet or air-fryer to medium heat (minimal oil/spray).`,
+      `Cook protein components first until tender & golden, then toss aromatics/veggies for 4–6 mins.`,
+      `Plate warm, top with dressing/seeds/herbs, and log exact scaled macros!`
+    ];
+
+    this.cookModalState = {
+      recipe,
+      scale: 1,
+      unitMode: 'metric',
+      ingredients: normIngs,
+      steps: Array.isArray(recipe.steps) && recipe.steps.length ? [...recipe.steps] : defaultSteps,
+      doneSteps: new Set(),
+      checkedIngs: new Set(),
+      activeSwapIdx: null,
+      calAdjust: 0,
+      pAdjust: 0,
+      cAdjust: 0,
+      fAdjust: 0
+    };
+
+    document.getElementById('recipeCookModal')?.classList.add('active');
+    this.renderRecipeCookModal();
+  }
+
+  closeRecipeCookModal() {
+    document.getElementById('recipeCookModal')?.classList.remove('active');
+    if (this.cookWakeLockSentinel) {
+      try { this.cookWakeLockSentinel.release(); } catch (_) {}
+      this.cookWakeLockSentinel = null;
+      const btn = document.getElementById('cookWakeLockBtn');
+      if (btn) btn.textContent = '📱 Awake: OFF';
+    }
+    clearInterval(this.cookTimerInterval);
+  }
+
+  async toggleCookWakeLock() {
+    const btn = document.getElementById('cookWakeLockBtn');
+    if (this.cookWakeLockSentinel) {
+      try { await this.cookWakeLockSentinel.release(); } catch (_) {}
+      this.cookWakeLockSentinel = null;
+      if (btn) btn.textContent = '📱 Awake: OFF';
+      return;
+    }
+    if (navigator.wakeLock && navigator.wakeLock.request) {
+      try {
+        this.cookWakeLockSentinel = await navigator.wakeLock.request('screen');
+        if (btn) btn.textContent = '📱 Awake: ON';
+        this.showToast('Hands-free Cook Mode: Screen will stay awake!');
+        return;
+      } catch (_) {}
+    }
+    if (btn) btn.textContent = '📱 Awake: Active';
+    this.showToast('Hands-free Cook Mode active!');
+  }
+
+  getSmartSwapsForIngredient(name) {
+    const n = String(name || '').toLowerCase();
+    const swaps = [];
+    if (n.includes('paneer')) {
+      swaps.push({ name: 'Silken Tofu (Leaner)', calDelta: -110, pDelta: -5, cDelta: 0, fDelta: -9 });
+      swaps.push({ name: 'Boiled Soya Chunks (Higher Protein)', calDelta: -45, pDelta: 8, cDelta: 8, fDelta: -14 });
+    }
+    if (n.includes('rice')) {
+      swaps.push({ name: 'Grated Cauliflower Rice (Low Cal)', calDelta: -95, pDelta: 0, cDelta: -21, fDelta: 0 });
+      swaps.push({ name: 'Cooked Quinoa (Higher Fiber & Protein)', calDelta: -10, pDelta: 2, cDelta: -6, fDelta: 1 });
+    }
+    if (n.includes('curd') || n.includes('yogurt') || n.includes('skyr')) {
+      swaps.push({ name: 'High-Protein Skyr Yogurt', calDelta: -15, pDelta: 7, cDelta: -1, fDelta: -3 });
+    }
+    if (n.includes('egg')) {
+      swaps.push({ name: 'Egg Whites Only (-Fat, Pure Protein)', calDelta: -55, pDelta: 1, cDelta: 0, fDelta: -5 });
+    }
+    if (n.includes('bread') || n.includes('roti') || n.includes('atta')) {
+      swaps.push({ name: 'Zero-Maida High-Protein Bread', calDelta: -20, pDelta: 7, cDelta: -6, fDelta: 0 });
+    }
+    if (n.includes('whey')) {
+      swaps.push({ name: 'Avvatar Original Whey (35g / +28g P)', calDelta: 13, pDelta: 4, cDelta: 1, fDelta: 0.6 });
+    }
+    if (!swaps.length) {
+      swaps.push({ name: `${name} (Air-Fried / Oil-Free Prep)`, calDelta: -45, pDelta: 0, cDelta: 0, fDelta: -5 });
+      swaps.push({ name: `${name} + Extra 1/2 Scoop Avvatar Whey`, calDelta: 71, pDelta: 14, cDelta: 1.5, fDelta: 1.1 });
+    }
+    return swaps;
+  }
+
+  formatCookIngredientQty(qty, unit, unitMode) {
+    const q = Number(qty || 0);
+    if (unitMode === 'kitchen') {
+      const u = String(unit || 'g').toLowerCase();
+      if (u === 'g' || u === 'ml') {
+        if (q >= 180) return `${+(q / 200).toFixed(1)} bowl`;
+        if (q >= 30 && q <= 60) return `${+(q / 15).toFixed(1)} tbsp`;
+        if (q > 0 && q < 30) return `${+(q / 5).toFixed(1)} tsp`;
+      }
+    }
+    return `${Number.isInteger(q) ? q : +q.toFixed(1)} ${unit}`;
+  }
+
+  renderRecipeCookModal() {
+    const body = document.getElementById('recipeCookModalBody');
+    const st = this.cookModalState;
+    if (!body || !st) return;
+    const r = st.recipe;
+    const sc = st.scale;
+    const baseCal = Number(r.cal ?? r.calories ?? 0) + st.calAdjust;
+    const baseP = Number(r.p ?? r.protein ?? 0) + st.pAdjust;
+    const baseC = Number(r.c ?? r.carbs ?? 0) + st.cAdjust;
+    const baseF = Number(r.f ?? r.fat ?? 0) + st.fAdjust;
+    const baseFib = Number(r.fib ?? r.fiber ?? 0);
+
+    const cal = Math.max(0, Math.round(baseCal * sc));
+    const p = Math.max(0, +(baseP * sc).toFixed(1));
+    const c = Math.max(0, +(baseC * sc).toFixed(1));
+    const f = Math.max(0, +(baseF * sc).toFixed(1));
+    const fib = Math.max(0, +(baseFib * sc).toFixed(1));
+
+    document.getElementById('cookModalTitle').textContent = r.name || 'Recipe Studio';
+    document.getElementById('cookModalMealTypePill').textContent = (r.type || r.meal_type || 'MEAL').toUpperCase();
+    document.getElementById('cookModalPrepPill').textContent = `⏱️ ${r.prep_time || '15 min'}`;
+
+    const folders = this.recipeFolders || [];
+    const activeFolderIds = this.getFolderIdsForRecipe(r);
+
+    const grocs = this.groceryItems || [];
+    const missingIngs = [];
+
+    const ingRowsHtml = st.ingredients.map((ing, idx) => {
+      const scaledQty = +(ing.qty * sc).toFixed(1);
+      const dispQty = this.formatCookIngredientQty(scaledQty, ing.unit, st.unitMode);
+      const kw = String(ing.name || '').toLowerCase();
+      const inStock = grocs.some(g => Number(g.quantity || 0) > 0 && (g.item_name.toLowerCase().includes(kw) || kw.includes(g.item_name.toLowerCase())));
+      if (!inStock) missingIngs.push({ ...ing, scaledQty });
+      const swaps = st.activeSwapIdx === idx ? this.getSmartSwapsForIngredient(ing.name) : [];
+
+      return `
+        <div class="cook-ing-row">
+          <label class="cook-ing-left">
+            <input type="checkbox" ${st.checkedIngs.has(idx) ? 'checked' : ''} onchange="app.cookModalState.checkedIngs.has(${idx}) ? app.cookModalState.checkedIngs.delete(${idx}) : app.cookModalState.checkedIngs.add(${idx})">
+            <span style="font-size:0.82rem;font-weight:600;${st.checkedIngs.has(idx) ? 'text-decoration:line-through;opacity:0.5;' : ''}">
+              ${this.escapeHtmlSafe(ing.name)}
+            </span>
+          </label>
+          <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+            <strong style="font-size:0.8rem;font-family:var(--font-mono);">${this.escapeHtmlSafe(dispQty)}</strong>
+            <span style="font-size:0.68rem;font-weight:700;color:${inStock ? '#10b981' : '#f59e0b'};">${inStock ? '✅ In Stock' : '🛒 Missing'}</span>
+            <button type="button" class="grocery-mini-btn" onclick="app.openIngredientSwapOptions(${idx})" style="padding:0.18rem 0.45rem;font-size:0.7rem;">⇄ Swap</button>
+          </div>
+          ${st.activeSwapIdx === idx ? `
+            <div class="cook-swap-chips">
+              <span style="font-size:0.7rem;font-weight:700;color:var(--gold-dark);width:100%;">Smart Substitutions:</span>
+              ${swaps.map(sw => `
+                <button type="button" class="filter-chip" onclick="app.applyIngredientSubstitution(${idx}, '${String(sw.name).replace(/'/g, "\\'")}', ${sw.calDelta}, ${sw.pDelta}, ${sw.cDelta}, ${sw.fDelta})">
+                  ${this.escapeHtmlSafe(sw.name)} (${sw.calDelta >= 0 ? '+' : ''}${sw.calDelta} kcal, ${sw.pDelta >= 0 ? '+' : ''}${sw.pDelta}g P)
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+
+    body.innerHTML = `
+      <!-- Live Scaled Macros Strip -->
+      <div class="timeline-metrics-strip" style="padding:0.65rem 0.85rem;background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:10px;justify-content:space-around;">
+        <span><strong>${cal}</strong> kcal</span>
+        <span><strong>${p}g</strong> Protein</span>
+        <span><strong>${c}g</strong> Carbs</span>
+        <span><strong>${f}g</strong> Fat</span>
+        <span><strong>${fib}g</strong> Fiber</span>
+      </div>
+
+      <!-- Folder Assignment Bar -->
+      <div class="cook-section-box" style="padding:0.65rem 0.85rem;">
+        <div class="cook-section-head" style="margin-bottom:0.4rem;">
+          <strong style="font-size:0.78rem;">📁 Cookbook Folders</strong>
+          <button type="button" class="grocery-mini-btn" onclick="app.openRecipeFolderModal()" style="font-size:0.7rem;padding:0.16rem 0.45rem;">+ New Folder</button>
+        </div>
+        <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+          ${folders.map(fld => {
+            const isPinned = activeFolderIds.includes(String(fld.id));
+            return `<button type="button" class="filter-chip ${isPinned ? 'active' : ''}" onclick="app.toggleCookRecipeFolderPin(${Number(fld.id)})">${this.escapeHtmlSafe(fld.icon || '📁')} ${this.escapeHtmlSafe(fld.name)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- Scale Up or Down + Unit Switch -->
+      <div class="cook-section-box">
+        <div class="cook-section-head" style="margin-bottom:0.45rem;">
+          <strong style="font-size:0.82rem;">⚖️ Scale Servings (${sc}×)</strong>
+          <button type="button" class="grocery-mini-btn" onclick="app.toggleCookUnitMode()">Units: ${st.unitMode === 'metric' ? 'Metric (g/ml)' : 'Kitchen (tbsp/bowl)'}</button>
+        </div>
+        <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+          ${[0.5, 1, 1.5, 2, 3].map(m => `<button type="button" class="filter-chip ${sc === m ? 'active' : ''}" onclick="app.setCookScale(${m})">${m}×</button>`).join('')}
+        </div>
+      </div>
+
+      <!-- Ingredients + Substitutions + Add Missing to Grocery -->
+      <div class="cook-section-box">
+        <div class="cook-section-head">
+          <strong style="font-size:0.84rem;">🥕 Ingredients (${st.ingredients.length})</strong>
+          ${missingIngs.length > 0 ? `<button type="button" class="grocery-mini-btn" onclick="app.addMissingIngredientsToGrocery()" style="border-color:var(--gold-dark);color:var(--gold-dark);">🛒 Add ${missingIngs.length} Missing to Grocery</button>` : `<span style="font-size:0.72rem;color:#10b981;font-weight:700;">✅ All in Pantry!</span>`}
+        </div>
+        <div>${ingRowsHtml || '<div style="font-size:0.78rem;color:var(--text-muted);">No itemized ingredients listed.</div>'}</div>
+        <div style="display:flex;gap:0.4rem;margin-top:0.65rem;flex-wrap:wrap;">
+          <input type="text" id="cookAiAdaptInput" placeholder="Ask AI: e.g. 'Add +15g protein' or 'Make dairy-free'" style="flex:1;min-width:180px;font-size:0.78rem;padding:0.38rem 0.6rem;">
+          <button type="button" class="btn-secondary" onclick="app.askAiAdaptCookRecipe()" style="font-size:0.76rem;padding:0.38rem 0.7rem;">✨ AI Adapt</button>
+        </div>
+      </div>
+
+      <!-- Hands-Free Cooking Steps & Timer -->
+      <div class="cook-section-box">
+        <div class="cook-section-head">
+          <strong style="font-size:0.84rem;">👩‍🍳 Step-by-Step Cook Mode</strong>
+          <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
+            <span id="cookTimerDisplay" style="font-family:var(--font-mono);font-size:0.76rem;font-weight:700;color:var(--gold-dark);margin-right:0.2rem;"></span>
+            <button type="button" class="grocery-mini-btn" onclick="app.startCookTimer(5)">⏱ 5m</button>
+            <button type="button" class="grocery-mini-btn" onclick="app.startCookTimer(10)">⏱ 10m</button>
+            <button type="button" class="grocery-mini-btn" onclick="app.startCookTimer(15)">⏱ 15m</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.45rem;">
+          ${st.steps.map((stepText, sIdx) => `
+            <div class="cook-step-item ${st.doneSteps.has(sIdx) ? 'is-done' : ''}" onclick="app.toggleCookStepDone(${sIdx})">
+              <span class="cook-step-num">${sIdx + 1}</span>
+              <div style="font-size:0.82rem;line-height:1.45;color:var(--text-primary);">${this.escapeHtmlSafe(stepText)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div style="display:flex;gap:0.55rem;flex-wrap:wrap;">
+        <button type="button" class="btn-primary" onclick="app.logCookModalRecipe()" style="flex:2;min-width:200px;">
+          ✅ Log ${sc}× Recipe (${cal} kcal · ${p}g P)
+        </button>
+        ${!r._isCustomSaved ? `<button type="button" class="btn-secondary" onclick="app.saveCookModalToFolder()" style="flex:1;min-width:150px;">💾 Save Copy to Folder</button>` : ''}
+      </div>
+    `;
+    this.refreshIcons();
+  }
+
+  setCookScale(mult) {
+    if (!this.cookModalState) return;
+    this.cookModalState.scale = Number(mult) || 1;
+    this.renderRecipeCookModal();
+  }
+
+  toggleCookUnitMode() {
+    if (!this.cookModalState) return;
+    this.cookModalState.unitMode = this.cookModalState.unitMode === 'metric' ? 'kitchen' : 'metric';
+    this.renderRecipeCookModal();
+  }
+
+  openIngredientSwapOptions(idx) {
+    if (!this.cookModalState) return;
+    this.cookModalState.activeSwapIdx = this.cookModalState.activeSwapIdx === idx ? null : idx;
+    this.renderRecipeCookModal();
+  }
+
+  applyIngredientSubstitution(idx, swapName, calDelta, pDelta, cDelta, fDelta) {
+    const st = this.cookModalState;
+    if (!st || !st.ingredients[idx]) return;
+    st.ingredients[idx].name = swapName;
+    st.calAdjust += Number(calDelta || 0);
+    st.pAdjust += Number(pDelta || 0);
+    st.cAdjust += Number(cDelta || 0);
+    st.fAdjust += Number(fDelta || 0);
+    st.activeSwapIdx = null;
+    this.renderRecipeCookModal();
+    this.showToast(`Swapped ingredient → ${swapName}`);
+  }
+
+  askAiAdaptCookRecipe() {
+    const q = (document.getElementById('cookAiAdaptInput')?.value || '').trim().toLowerCase();
+    const st = this.cookModalState;
+    if (!st || !q) return;
+    if (q.includes('protein') || q.includes('whey')) {
+      st.ingredients.push({ name: 'Avvatar Original Whey Protein (1 Scoop)', qty: 35, unit: 'g' });
+      st.calAdjust += 143; st.pAdjust += 28; st.cAdjust += 3; st.fAdjust += 2.1;
+      this.showToast('Added +28g Protein (1 Scoop Avvatar Whey) to recipe!');
+    } else if (q.includes('low cal') || q.includes('lean') || q.includes('cut') || q.includes('air')) {
+      st.calAdjust -= 85; st.fAdjust -= 8;
+      st.steps.unshift('AI Adaptation: Use 0-oil air-fryer/non-stick spray (-85 kcal, -8g Fat).');
+      this.showToast('Adapted recipe for leaner calories (-85 kcal)!');
+    } else if (q.includes('dairy') || q.includes('vegan')) {
+      st.ingredients = st.ingredients.map(i => /paneer|curd|skyr|cheese/i.test(i.name) ? { ...i, name: 'Silken Tofu (Dairy-Free Swap)' } : i);
+      st.calAdjust -= 60;
+      this.showToast('Swapped dairy items to Silken Tofu!');
+    } else {
+      st.steps.push(`AI Tip: ${document.getElementById('cookAiAdaptInput')?.value.trim()}`);
+      this.showToast('Added custom chef instruction to steps!');
+    }
+    this.renderRecipeCookModal();
+  }
+
+  async addMissingIngredientsToGrocery() {
+    const st = this.cookModalState;
+    if (!st) return;
+    const grocs = this.groceryItems || [];
+    const sc = st.scale || 1;
+    const defExp = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+    let added = 0;
+    for (const ing of st.ingredients) {
+      const kw = String(ing.name || '').toLowerCase();
+      const inStock = grocs.some(g => Number(g.quantity || 0) > 0 && (g.item_name.toLowerCase().includes(kw) || kw.includes(g.item_name.toLowerCase())));
+      if (!inStock) {
+        const master = typeof matchMasterGroceryItem === 'function' ? matchMasterGroceryItem(ing.name) : null;
+        try {
+          await this.apiFetch('/api/grocery', {
+            method: 'POST',
+            body: {
+              item_name: master?.item_name || ing.name,
+              category: master?.category || 'Pantry & Protein',
+              quantity: Math.max(50, Math.round(Number(ing.qty || 100) * sc)),
+              unit: ing.unit || master?.unit || 'g',
+              valid_upto: defExp,
+              mode: 'add'
+            }
+          });
+          added++;
+        } catch (_) {}
+      }
+    }
+    await this.loadGroceryInventory();
+    this.renderRecipeCookModal();
+    this.showToast(`Added ${added} missing ingredient${added === 1 ? '' : 's'} to Grocery List!`);
+  }
+
+  toggleCookStepDone(stepIdx) {
+    const st = this.cookModalState;
+    if (!st) return;
+    if (st.doneSteps.has(stepIdx)) st.doneSteps.delete(stepIdx);
+    else st.doneSteps.add(stepIdx);
+    this.renderRecipeCookModal();
+  }
+
+  startCookTimer(minutes = 5) {
+    clearInterval(this.cookTimerInterval);
+    let secs = Math.round(minutes * 60);
+    const tick = () => {
+      const el = document.getElementById('cookTimerDisplay');
+      if (!el) return clearInterval(this.cookTimerInterval);
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      el.textContent = `⏱ ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      if (secs <= 0) {
+        clearInterval(this.cookTimerInterval);
+        this.showToast(`⏰ ${minutes}-minute cooking timer finished!`);
+      }
+      secs--;
+    };
+    tick();
+    this.cookTimerInterval = setInterval(tick, 1000);
+  }
+
+  async toggleCookRecipeFolderPin(folderId) {
+    const st = this.cookModalState;
+    if (!st) return;
+    const r = st.recipe;
+    const fidStr = String(folderId);
+    if (r._isCustomSaved) {
+      const cur = new Set((r.folder_ids || []).map(String));
+      if (cur.has(fidStr)) cur.delete(fidStr); else cur.add(fidStr);
+      const newIds = Array.from(cur).map(Number);
+      r.folder_ids = newIds;
+      r.folder_id = newIds[0] || null;
+      await this.apiFetch('/api/recipes/saved', { method: 'POST', body: { ...r, folder_ids: newIds, folder_id: r.folder_id } });
+      await this.loadRecipeFoldersAndSaved();
+    } else {
+      const pins = this.getBuiltinFolderPins();
+      const cur = new Set((pins[r.name] || []).map(String));
+      if (cur.has(fidStr)) cur.delete(fidStr); else cur.add(fidStr);
+      pins[r.name] = Array.from(cur).map(Number);
+      this.saveBuiltinFolderPins(pins);
+      this.renderRecipeFoldersStrip();
+      this.renderGoToRecipesGrid();
+    }
+    this.renderRecipeCookModal();
+  }
+
+  async saveCookModalToFolder() {
+    const st = this.cookModalState;
+    if (!st) return;
+    const r = st.recipe;
+    const sc = st.scale || 1;
+    const folderId = Number(this.activeRecipeFolderId) || (this.recipeFolders?.[0]?.id) || null;
+    await this.apiFetch('/api/recipes/saved', {
+      method: 'POST',
+      body: {
+        folder_id: folderId,
+        folder_ids: folderId ? [folderId] : [],
+        name: sc === 1 ? r.name : `${r.name} (${sc}×)`,
+        meal_type: r.type || r.meal_type || 'Lunch',
+        calories: Math.round((Number(r.cal ?? r.calories ?? 0) + st.calAdjust) * sc),
+        protein: +((Number(r.p ?? r.protein ?? 0) + st.pAdjust) * sc).toFixed(1),
+        carbs: +((Number(r.c ?? r.carbs ?? 0) + st.cAdjust) * sc).toFixed(1),
+        fat: +((Number(r.f ?? r.fat ?? 0) + st.fAdjust) * sc).toFixed(1),
+        fiber: +((Number(r.fib ?? r.fiber ?? 0)) * sc).toFixed(1),
+        servings: sc,
+        prep_time: r.prep_time || '15 min',
+        source_type: 'customized',
+        ingredients: st.ingredients.map(i => ({ ...i, qty: +(i.qty * sc).toFixed(1) })),
+        steps: st.steps,
+        notes: r.notes || ''
+      }
+    });
+    await this.loadRecipeFoldersAndSaved();
+    this.showToast(`Saved custom copy to Cookbook!`);
+  }
+
+  async logCookModalRecipe() {
+    const st = this.cookModalState;
+    if (!st) return;
+    const r = st.recipe;
+    const sc = st.scale || 1;
+    const cal = Math.max(0, Math.round((Number(r.cal ?? r.calories ?? 0) + st.calAdjust) * sc));
+    const protein = Math.max(0, +((Number(r.p ?? r.protein ?? 0) + st.pAdjust) * sc).toFixed(1));
+    const carbs = Math.max(0, +((Number(r.c ?? r.carbs ?? 0) + st.cAdjust) * sc).toFixed(1));
+    const fat = Math.max(0, +((Number(r.f ?? r.fat ?? 0) + st.fAdjust) * sc).toFixed(1));
+    const fiber = Math.max(0, +((Number(r.fib ?? r.fiber ?? 0)) * sc).toFixed(1));
+    const title = sc === 1 ? r.name : `${r.name} (${sc}×)`;
+
+    const payload = {
+      dish_name: title,
+      meal_type: r.type || r.meal_type || 'Lunch',
+      logged_time: new Date().toTimeString().substring(0, 5),
+      calories: cal,
+      protein,
+      carbs,
+      fat,
+      fiber,
+      items: st.ingredients.map(i => ({ ingredient: i.name, quantity: `${+(i.qty * sc).toFixed(1)}${i.unit}` })),
+      notes: `Cook Mode (${sc}×)${r.notes ? ' • ' + r.notes : ''}`,
+      ingredients_deduct: st.ingredients.map(i => ({ name: i.name, qty: +(i.qty * sc).toFixed(1), unit: i.unit })),
+      logged_date: this.selectedDate
+    };
+    this.closeRecipeCookModal();
+    try {
+      const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      this.showToast(this.formatFoodLoggedMessage(`Logged "${title}"!`, res?.grocery_deductions));
+      this.loadFoodList();
+      this.loadDashboard();
+      this.openPostMealBrainModal(payload);
+    } catch (err) {
+      this.saveFailsafeFoodLocally(payload);
+      this.loadFoodList();
+      this.loadDashboard();
+      this.showToast(`Logged "${title}" locally!`);
+      this.openPostMealBrainModal(payload);
+    }
   }
 
   showToast(message) {

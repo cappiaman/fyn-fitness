@@ -432,6 +432,48 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
     )
     ''')
+
+    # Honeydew-Inspired Cookbook Folders & Custom Saved Recipes
+    c.execute('''
+    CREATE TABLE IF NOT EXISTS recipe_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT DEFAULT '📁',
+        color TEXT DEFAULT '#c48b28',
+        auto_keywords TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    )
+    ''')
+
+    c.execute('''
+    CREATE TABLE IF NOT EXISTS saved_recipes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        folder_id INTEGER,
+        folder_ids_json TEXT DEFAULT '[]',
+        name TEXT NOT NULL,
+        meal_type TEXT DEFAULT 'Lunch',
+        calories INTEGER NOT NULL DEFAULT 0,
+        protein REAL DEFAULT 0,
+        carbs REAL DEFAULT 0,
+        fat REAL DEFAULT 0,
+        fiber REAL DEFAULT 0,
+        servings REAL DEFAULT 1,
+        prep_time TEXT DEFAULT '15 min',
+        source_type TEXT DEFAULT 'manual',
+        source_url TEXT DEFAULT '',
+        image_url TEXT DEFAULT '',
+        ingredients_json TEXT DEFAULT '[]',
+        steps_json TEXT DEFAULT '[]',
+        micros_json TEXT DEFAULT '{}',
+        notes TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    )
+    ''')
     
     conn.commit()
     conn.close()
@@ -1804,6 +1846,207 @@ def _match_master_grocery_name(raw_name: str):
             return m
     return None
 
+DEFAULT_RECIPE_FOLDERS = [
+    {"name": "High Protein", "icon": "💪", "color": "#c48b28", "auto_keywords": "paneer,whey,soya,egg,tofu,skyr,chicken,high-protein", "sort_order": 1},
+    {"name": "Breakfast", "icon": "🍳", "color": "#10b981", "auto_keywords": "breakfast,chilla,upma,oats,toast,egg", "sort_order": 2},
+    {"name": "15-Min Quick", "icon": "⚡", "color": "#3b82f6", "auto_keywords": "15-minute,jar,wrap,salad,whey,platter,toastie", "sort_order": 3},
+    {"name": "Post-Workout", "icon": "🔥", "color": "#a855f7", "auto_keywords": "post-workout,whey,paneer,platter,quinoa", "sort_order": 4},
+]
+
+def ensure_default_recipe_folders(user_id: int, conn):
+    c = conn.cursor()
+    c.execute('SELECT COUNT(*) as cnt FROM recipe_folders WHERE user_id = ?', (user_id,))
+    row = c.fetchone()
+    if not row or row['cnt'] == 0:
+        now_s = datetime.now().isoformat()
+        for f in DEFAULT_RECIPE_FOLDERS:
+            c.execute('''
+                INSERT INTO recipe_folders (user_id, name, icon, color, auto_keywords, sort_order, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (user_id, f['name'], f['icon'], f['color'], f['auto_keywords'], f['sort_order'], now_s))
+        conn.commit()
+
+def _extract_json_ld_recipe(html_text: str):
+    import html as html_lib
+    blocks = re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html_text, re.DOTALL | re.IGNORECASE)
+    for blk in blocks:
+        try:
+            obj = json.loads(blk.strip())
+            candidates = obj if isinstance(obj, list) else (obj.get('@graph', []) if isinstance(obj, dict) and '@graph' in obj else [obj])
+            for item in candidates:
+                if not isinstance(item, dict):
+                    continue
+                t = item.get('@type', '')
+                types = t if isinstance(t, list) else [t]
+                if any('recipe' in str(x).lower() for x in types):
+                    name = html_lib.unescape(str(item.get('name', '') or '')).strip()
+                    ings = [html_lib.unescape(str(x)).strip() for x in (item.get('recipeIngredient') or []) if str(x).strip()]
+                    raw_steps = item.get('recipeInstructions') or []
+                    steps = []
+                    if isinstance(raw_steps, str):
+                        steps = [s.strip() for s in re.split(r'\r?\n+', html_lib.unescape(raw_steps)) if s.strip()]
+                    elif isinstance(raw_steps, list):
+                        for st in raw_steps:
+                            if isinstance(st, dict) and st.get('text'):
+                                steps.append(html_lib.unescape(str(st['text'])).strip())
+                            elif isinstance(st, str) and st.strip():
+                                steps.append(html_lib.unescape(st).strip())
+                    prep = str(item.get('prepTime') or item.get('totalTime') or '').replace('PT', '').lower()
+                    yld = str(item.get('recipeYield') or '1')
+                    return {"name": name, "ingredients": ings, "steps": steps, "prep_time": prep, "yield": yld}
+        except Exception:
+            continue
+    return None
+
+def parse_imported_recipe_url_or_text(source_url: str = "", raw_text: str = "", api_key: str = "", meal_type: str = "Lunch"):
+    import html as html_lib
+    fetched_title = ""
+    json_ld = None
+    scraped_text = raw_text or ""
+
+    if source_url and source_url.strip().lower().startswith(('http://', 'https://')):
+        url = source_url.strip()
+        try:
+            req = urllib.request.Request(url, headers={
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            })
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                html_bytes = resp.read(350000)
+                html_str = html_bytes.decode('utf-8', errors='ignore')
+                m_title = re.search(r'<title[^>]*>(.*?)</title>', html_str, re.DOTALL | re.IGNORECASE)
+                if m_title:
+                    fetched_title = html_lib.unescape(re.sub(r'\s+', ' ', m_title.group(1))).strip()
+                m_og = re.search(r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\'](.*?)["\']', html_str, re.DOTALL | re.IGNORECASE)
+                og_desc = html_lib.unescape(m_og.group(1)).strip() if m_og else ""
+                json_ld = _extract_json_ld_recipe(html_str)
+                cleaned_body = re.sub(r'<script.*?</script>|<style.*?</style>|<[^>]+>', ' ', html_str, flags=re.DOTALL | re.IGNORECASE)
+                cleaned_body = re.sub(r'\s+', ' ', html_lib.unescape(cleaned_body)).strip()[:4000]
+                if json_ld and json_ld.get('ingredients'):
+                    scraped_text = f"{json_ld.get('name', fetched_title)}\n" + "\n".join(json_ld['ingredients']) + "\n" + "\n".join(json_ld.get('steps', [])) + ("\n" + raw_text if raw_text else "")
+                else:
+                    scraped_text = f"{fetched_title}\n{og_desc}\n{raw_text}\n{cleaned_body}".strip()
+        except Exception:
+            scraped_text = f"{source_url}\n{raw_text}".strip()
+
+    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    if key and scraped_text:
+        prompt = f"""
+Analyze this imported recipe from URL/text and convert it into clean JSON with accurate HealthifyMe Indian/standard macros.
+Source URL: {source_url}
+Content:
+{scraped_text[:5500]}
+
+Return STRICT JSON only (no markdown):
+{{
+  "dish_name": "Clean concise recipe title",
+  "meal_type": "Breakfast" | "Lunch" | "Dinner" | "Snack",
+  "servings": 1,
+  "prep_time": "15 min",
+  "calories": integer,
+  "protein": float,
+  "carbs": float,
+  "fat": float,
+  "fiber": float,
+  "ingredients_breakdown": [
+    {{"ingredient": "Item name", "quantity": "150g", "calories": integer, "protein": float, "carbs": float, "fat": float, "source": "Imported Recipe"}}
+  ],
+  "steps": ["Step 1...", "Step 2..."],
+  "micros": {{"sodium_mg": float, "potassium_mg": float, "calcium_mg": float, "iron_mg": float, "magnesium_mg": float, "zinc_mg": float, "vitamin_b12_mcg": float, "vitamin_d_iu": float, "sat_fat_g": float, "unsat_fat_g": float}},
+  "dietitian_summary": "1-2 sentence fitness & high-protein tip"
+}}
+"""
+        for model_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+            try:
+                g_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.15}}
+                req = urllib.request.Request(g_url, data=json.dumps(payload).encode('utf-8'), headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(req, timeout=18) as resp:
+                    res = json.loads(resp.read().decode('utf-8'))
+                    text_out = res.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                    m_json = re.search(r'\{.*\}', text_out, re.DOTALL)
+                    if m_json:
+                        parsed = json.loads(m_json.group(0))
+                        parsed["source_url"] = source_url
+                        return parsed
+            except Exception:
+                continue
+
+    synth = analyze_recipe_from_voice_and_labels([], scraped_text, api_key="", default_meal_type=meal_type)
+    steps = []
+    if json_ld and json_ld.get("steps"):
+        steps = json_ld["steps"][:10]
+    else:
+        raw_lines = [ln.strip("•-*0123456789. ") for ln in re.split(r'[\r\n]+|(?<=\.)\s+', scraped_text) if len(ln.strip()) > 12]
+        steps = [s for s in raw_lines if re.search(r'\b(heat|boil|mix|cook|bake|air[\s-]?fry|saut|chop|blend|whisk|simmer|stir|serve|marinate|grill|roast)\b', s, re.IGNORECASE)][:8]
+    if not steps:
+        steps = [
+            "Prep and weigh all ingredients cleanly before heating.",
+            "Cook proteins/aromatics on medium heat with minimal oil or air-fryer.",
+            "Combine veggies, spices, and grains/dressing cleanly and serve hot."
+        ]
+    dish_name = (json_ld.get("name") if json_ld and json_ld.get("name") else "") or fetched_title.split('|')[0].split('-')[0].strip() or synth.get("dish_name") or "Imported Recipe"
+    synth["dish_name"] = dish_name[:90]
+    synth["steps"] = steps
+    synth["servings"] = 1
+    synth["prep_time"] = (json_ld.get("prep_time") if json_ld and json_ld.get("prep_time") else "") or "15 min"
+    synth["source_url"] = source_url
+    return synth
+
+def scan_pantry_multi_ingredients(image_path: str = "", image_base64: str = "", mime_type: str = "image/jpeg", api_key: str = ""):
+    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    b64_data = image_base64
+    if not b64_data and image_path and os.path.exists(image_path):
+        with open(image_path, 'rb') as f:
+            b64_data = base64.b64encode(f.read()).decode('utf-8')
+    if key and b64_data:
+        prompt = """
+Inspect this kitchen shelf, fridge, or pantry photo and list ALL visible food items, ingredients, jars, vegetables, dairy, grains, or supplements.
+Return STRICT JSON only:
+{
+  "detected_items": [
+    {"item_name": "Standard ingredient name", "category": "Protein & Dairy|Produce|Fruits|Grains & Bread|Pantry & Protein|Nuts & Seeds|Supplements|Pantry & Flours", "quantity": 250, "unit": "g"}
+  ]
+}
+"""
+        for model_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                payload = {
+                    "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": mime_type or "image/jpeg", "data": b64_data}}]}],
+                    "generationConfig": {"temperature": 0.1}
+                }
+                req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(req, timeout=18) as resp:
+                    res = json.loads(resp.read().decode('utf-8'))
+                    text_out = res.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                    m_json = re.search(r'\{.*\}', text_out, re.DOTALL)
+                    if m_json:
+                        parsed = json.loads(m_json.group(0))
+                        items = parsed.get("detected_items", [])
+                        out = []
+                        for it in items:
+                            m = _match_master_grocery_name(it.get("item_name", ""))
+                            out.append({
+                                "item_name": m["item_name"] if m else it.get("item_name", "Pantry Item"),
+                                "category": it.get("category") or (m["category"] if m else "Pantry & Protein"),
+                                "quantity": float(it.get("quantity") or (m["default_qty"] if m else 200)),
+                                "unit": it.get("unit") or (m["unit"] if m else "g")
+                            })
+                        if out:
+                            return {"detected_items": out, "source": "Gemini Pantry Vision"}
+            except Exception:
+                continue
+    single = analyze_grocery_photo(image_path=image_path, image_base64=b64_data, mime_type=mime_type, api_key="")
+    items = []
+    if single and single.get("item_name"):
+        items.append({
+            "item_name": single["item_name"],
+            "category": single.get("category", "Pantry & Protein"),
+            "quantity": float(single.get("quantity") or 200),
+            "unit": single.get("unit", "g")
+        })
+    return {"detected_items": items, "source": single.get("source", "Local Scan")}
+
 def deduct_grocery_for_recipe(user_id: int, dish_name: str, raw_items, explicit_deduct, conn):
     c = conn.cursor()
     ingredients_to_deduct = []
@@ -3078,6 +3321,24 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json({"items": g_items, "master_catalog": MASTER_GROCERY_ITEMS})
 
+        # 4e. Cookbook Recipe Folders & Custom Saved Recipes (/api/recipes/folders)
+        if path == '/api/recipes/folders':
+            ensure_default_recipe_folders(user_id, conn)
+            c.execute('SELECT * FROM recipe_folders WHERE user_id = ? ORDER BY sort_order ASC, id ASC', (user_id,))
+            folders = [dict(r) for r in c.fetchall()]
+            c.execute('SELECT * FROM saved_recipes WHERE user_id = ? ORDER BY id DESC', (user_id,))
+            recipes = []
+            for r in c.fetchall():
+                d = dict(r)
+                for jf, fallback in [('ingredients_json', []), ('steps_json', []), ('folder_ids_json', []), ('micros_json', {})]:
+                    try:
+                        d[jf.replace('_json', '')] = json.loads(d.get(jf) or json.dumps(fallback))
+                    except Exception:
+                        d[jf.replace('_json', '')] = fallback
+                recipes.append(d)
+            conn.close()
+            return self.send_json({"folders": folders, "recipes": recipes})
+
         # 5. Daily Protocol
         if path == '/api/protocol':
             target_date = query.get('date', [date.today().isoformat()])[0]
@@ -4318,6 +4579,118 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json({"message": f"Added {added} items from your Master Weekly Grocery Checklist!", "added": added})
 
+        # 28. Pantry Multi-Item Photo Scanner (/api/grocery/scan-pantry)
+        if path == '/api/grocery/scan-pantry':
+            raw_image = body.get('image', '')
+            b64_data = raw_image
+            mime_type = 'image/jpeg'
+            filepath = ''
+            if ',' in raw_image:
+                header, b64_data = raw_image.split(',', 1)
+                m = re.search(r'data:([^;]+);base64', header)
+                if m:
+                    mime_type = m.group(1)
+            if b64_data:
+                temp_filename = f"pantry_{user_id}_{secrets.token_hex(6)}.jpg"
+                filepath = os.path.join(UPLOADS_DIR, temp_filename)
+                try:
+                    with open(filepath, 'wb') as f:
+                        f.write(base64.b64decode(b64_data))
+                except Exception:
+                    filepath = ''
+            user_api_key = body.get('gemini_api_key', '').strip() or user.get('gemini_api_key', '')
+            res = scan_pantry_multi_ingredients(image_path=filepath, image_base64=b64_data, mime_type=mime_type, api_key=user_api_key)
+            conn.close()
+            return self.send_json({"success": True, **res})
+
+        # 29. Cookbook Folders CRUD (/api/recipes/folders)
+        if path == '/api/recipes/folders':
+            ensure_default_recipe_folders(user_id, conn)
+            fid = body.get('id')
+            name = (body.get('name') or '').strip()
+            if not name:
+                conn.close()
+                return self.send_json({"error": "Folder name is required."}, status=400)
+            icon = (body.get('icon') or '📁').strip()[:8]
+            color = (body.get('color') or '#c48b28').strip()[:24]
+            auto_kw = (body.get('auto_keywords') or '').strip()
+            if fid:
+                c.execute('''
+                    UPDATE recipe_folders SET name = ?, icon = ?, color = ?, auto_keywords = ?
+                    WHERE id = ? AND user_id = ?
+                ''', (name, icon, color, auto_kw, int(fid), user_id))
+                conn.commit()
+                c.execute('SELECT * FROM recipe_folders WHERE id = ? AND user_id = ?', (int(fid), user_id))
+                folder = dict(c.fetchone())
+                conn.close()
+                return self.send_json({"message": f"Updated folder '{name}'", "folder": folder})
+            c.execute('''
+                INSERT INTO recipe_folders (user_id, name, icon, color, auto_keywords, sort_order, created_at)
+                VALUES (?, ?, ?, ?, ?, 99, ?)
+            ''', (user_id, name, icon, color, auto_kw, now_str))
+            conn.commit()
+            new_id = c.lastrowid
+            c.execute('SELECT * FROM recipe_folders WHERE id = ?', (new_id,))
+            folder = dict(c.fetchone())
+            conn.close()
+            return self.send_json({"message": f"Created folder '{name}'!", "folder": folder})
+
+        # 30. Save / Update Cookbook Recipe (/api/recipes/saved)
+        if path == '/api/recipes/saved':
+            rid = body.get('id')
+            name = (body.get('name') or body.get('dish_name') or 'Custom Recipe').strip()
+            folder_id = body.get('folder_id')
+            folder_ids = body.get('folder_ids') or ([int(folder_id)] if folder_id else [])
+            meal_type = body.get('meal_type', 'Lunch')
+            calories = int(round(float(body.get('calories') or 0)))
+            protein = float(body.get('protein') or 0)
+            carbs = float(body.get('carbs') or 0)
+            fat = float(body.get('fat') or 0)
+            fiber = float(body.get('fiber') or 0)
+            servings = float(body.get('servings') or 1)
+            prep_time = str(body.get('prep_time') or '15 min')
+            source_type = str(body.get('source_type') or 'manual')
+            source_url = str(body.get('source_url') or '')
+            image_url = str(body.get('image_url') or '')
+            ingredients = body.get('ingredients') or body.get('ingredients_breakdown') or []
+            steps = body.get('steps') or []
+            micros = body.get('micros') or {}
+            notes = str(body.get('notes') or '')
+            if rid:
+                c.execute('''
+                    UPDATE saved_recipes
+                    SET folder_id = ?, folder_ids_json = ?, name = ?, meal_type = ?, calories = ?, protein = ?, carbs = ?, fat = ?, fiber = ?, servings = ?, prep_time = ?, ingredients_json = ?, steps_json = ?, micros_json = ?, notes = ?
+                    WHERE id = ? AND user_id = ?
+                ''', (folder_id, json.dumps(folder_ids), name, meal_type, calories, protein, carbs, fat, fiber, servings, prep_time, json.dumps(ingredients), json.dumps(steps), json.dumps(micros), notes, int(rid), user_id))
+                conn.commit()
+                c.execute('SELECT * FROM saved_recipes WHERE id = ? AND user_id = ?', (int(rid), user_id))
+                saved = dict(c.fetchone())
+                conn.close()
+                return self.send_json({"message": f"Updated recipe '{name}'!", "recipe": saved})
+            c.execute('''
+                INSERT INTO saved_recipes (user_id, folder_id, folder_ids_json, name, meal_type, calories, protein, carbs, fat, fiber, servings, prep_time, source_type, source_url, image_url, ingredients_json, steps_json, micros_json, notes, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (user_id, folder_id, json.dumps(folder_ids), name, meal_type, calories, protein, carbs, fat, fiber, servings, prep_time, source_type, source_url, image_url, json.dumps(ingredients), json.dumps(steps), json.dumps(micros), notes, now_str))
+            conn.commit()
+            new_id = c.lastrowid
+            c.execute('SELECT * FROM saved_recipes WHERE id = ?', (new_id,))
+            saved = dict(c.fetchone())
+            conn.close()
+            return self.send_json({"message": f"Saved '{name}' to Cookbook!", "recipe": saved})
+
+        # 31. Import Recipe from URL or Pasted Text (/api/recipes/import)
+        if path == '/api/recipes/import':
+            source_url = (body.get('source_url') or '').strip()
+            raw_text = (body.get('raw_text') or '').strip()
+            meal_type = body.get('meal_type', 'Lunch')
+            user_api_key = body.get('gemini_api_key', '').strip() or user.get('gemini_api_key', '')
+            if not source_url and not raw_text:
+                conn.close()
+                return self.send_json({"error": "Paste a recipe URL, social link, or recipe text to import."}, status=400)
+            result = parse_imported_recipe_url_or_text(source_url=source_url, raw_text=raw_text, api_key=user_api_key, meal_type=meal_type)
+            conn.close()
+            return self.send_json({"success": True, "result": result})
+
         conn.close()
         self.send_error(404, "Endpoint not found")
 
@@ -4352,7 +4725,11 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 'workout_session': 'workout_sessions',
                 'workout-sessions': 'workout_sessions',
                 'medical': 'medical_logs',
-                'grocery': 'grocery_items'
+                'grocery': 'grocery_items',
+                'recipe-folder': 'recipe_folders',
+                'recipe-folders': 'recipe_folders',
+                'saved-recipe': 'saved_recipes',
+                'saved-recipes': 'saved_recipes'
             }
             table = table_map.get(resource)
             if not table:
