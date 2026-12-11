@@ -640,6 +640,16 @@ def parse_garmin_sleep_ocr(lines: list) -> dict:
     d_m = stages['deep']
     l_m = stages['light']
     r_m = stages['rem']
+    stage_sum = (d_m or 0) + (l_m or 0) + (r_m or 0)
+    # 1. Whenever all 3 stages (Deep, Light, REM) are present, Total Sleep MUST equal Deep + Light + REM!
+    #    Rescues clipped hero digits like "5h 14m" read as "14m" or "0h 14m".
+    if d_m is not None and l_m is not None and r_m is not None:
+        t_m = stage_sum
+    elif t_m is not None and timeline_span_mins is not None and t_m < max(0, timeline_span_mins - (stages['awake'] or 0)) * 0.5:
+        t_m = max(stage_sum, max(0, timeline_span_mins - (stages['awake'] or 0)))
+    elif t_m is not None and stage_sum > t_m:
+        t_m = stage_sum
+
     if t_m is not None:
         if d_m is None and l_m is not None and r_m is not None:
             d_m = max(0, t_m - l_m - r_m)
@@ -664,8 +674,8 @@ def parse_garmin_sleep_ocr(lines: list) -> dict:
 
     a_m = stages['awake'] if stages['awake'] is not None else 0
 
-    # Sleep Score: extract explicitly labeled score OR Garmin rating number ('82 Good', '74 Fair', '61 Poor', '92 Excellent'),
-    # otherwise compute realistic physiological score from duration + Deep/REM stages (never confuse top status-bar battery %).
+    # Sleep Score: extract explicitly labeled score ONLY if printed on screen, otherwise calculate
+    # accurately from total duration, Deep %, REM %, and Awake continuity.
     body_lines = cleaned_lines[2:] if len(cleaned_lines) > 3 else cleaned_lines
     body_text = ' '.join(body_lines)
     score_m = (
@@ -676,11 +686,11 @@ def parse_garmin_sleep_ocr(lines: list) -> dict:
     if score_m and 1 <= int(score_m.group(1)) <= 100:
         sleep_score = int(score_m.group(1))
     else:
-        dur_pts = (t_m / 480.0) * 82.0
-        deep_pts = min(10.0, (d_m / 90.0) * 10.0)
-        rem_pts = min(8.0, (r_m / 110.0) * 8.0)
-        awake_pen = min(10.0, a_m / 6.0)
-        sleep_score = min(98, max(15, round(dur_pts + deep_pts + rem_pts - awake_pen)))
+        dur_pts = min(50.0, (t_m / 480.0) * 50.0)
+        deep_pts = min(20.0, (d_m / max(60.0, t_m * 0.16)) * 20.0) if t_m > 0 else 0.0
+        rem_pts = min(20.0, (r_m / max(75.0, t_m * 0.22)) * 20.0) if t_m > 0 else 0.0
+        cont_pts = max(0.0, 10.0 - (a_m / 5.0))
+        sleep_score = min(100, max(10, round(dur_pts + deep_pts + rem_pts + cont_pts))) if t_m > 0 else 0
 
     def fmt_hm(mins):
         h, m = divmod(int(mins), 60)
@@ -960,6 +970,40 @@ def analyze_with_gemini(image_path: str = "", image_base64: str = "", mime_type:
                         data = json.loads(clean_text)
                         if category and category != "auto":
                             data['category'] = category
+                        if data.get('category') == 'sleep':
+                            def _to_m(dec_k, h_k, m_k):
+                                if data.get(h_k) is not None or data.get(m_k) is not None:
+                                    return int(data.get(h_k) or 0) * 60 + int(data.get(m_k) or 0)
+                                return max(0, round(float(data.get(dec_k) or 0) * 60))
+                            dm = _to_m('deep_hours', 'deep_h', 'deep_m')
+                            lm = _to_m('light_hours', 'light_h', 'light_m')
+                            rm = _to_m('rem_hours', 'rem_h', 'rem_m')
+                            tm = _to_m('total_hours', 'total_h', 'total_m')
+                            am = int(data.get('awake_min') or 0)
+                            ssum = dm + lm + rm
+                            corrected = False
+                            if ssum > 0 and (tm == 0 or abs(tm - ssum) > 2):
+                                tm = ssum
+                                corrected = True
+                            data['total_h'], data['total_m'] = divmod(tm, 60)
+                            data['total_hours'] = round(tm / 60.0, 2)
+                            data['deep_h'], data['deep_m'] = divmod(dm, 60)
+                            data['deep_hours'] = round(dm / 60.0, 2)
+                            data['light_h'], data['light_m'] = divmod(lm, 60)
+                            data['light_hours'] = round(lm / 60.0, 2)
+                            data['rem_h'], data['rem_m'] = divmod(rm, 60)
+                            data['rem_hours'] = round(rm / 60.0, 2)
+                            raw_sc = int(data.get('sleep_score') or 0)
+                            if raw_sc <= 0 or corrected:
+                                dur_pts = min(50.0, (tm / 480.0) * 50.0)
+                                deep_pts = min(20.0, (dm / max(60.0, tm * 0.16)) * 20.0) if tm > 0 else 0.0
+                                rem_pts = min(20.0, (rm / max(75.0, tm * 0.22)) * 20.0) if tm > 0 else 0.0
+                                cont_pts = max(0.0, 10.0 - (am / 5.0))
+                                data['sleep_score'] = min(100, max(10, round(dur_pts + deep_pts + rem_pts + cont_pts))) if tm > 0 else 0
+                            def _fhm(x):
+                                h, m = divmod(int(x), 60)
+                                return f"{h}h {m}m" if h > 0 else f"{m}m"
+                            data['notes'] = f"Garmin Sleep Telemetry: {_fhm(tm)} total (Deep: {_fhm(dm)}, Light: {_fhm(lm)}, REM: {_fhm(rm)}, Awake: {am}m)"
                         data['_source'] = model_name
                         data['_vision_status'] = 'verified'
                         return data

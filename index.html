@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.1-cloud-web-push">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.2-sleep-stage-calc">
 </head>
 <body class="unauth-mode">
 
@@ -2015,11 +2015,11 @@
                     <label class="form-label">Deep Sleep (Hours & Mins)</label>
                     <div style="display: flex; gap: 0.5rem; align-items: center;">
                       <div style="flex: 1; display: flex; align-items: center; gap: 0.35rem;">
-                        <input type="number" id="sleepDeepH" placeholder="1" min="0" max="24" style="flex: 1;">
+                        <input type="number" id="sleepDeepH" placeholder="1" min="0" max="24" style="flex: 1;" oninput="app.recalcSleepFromStages('main')">
                         <span style="font-size: 0.8rem; color: var(--text-secondary);">hrs</span>
                       </div>
                       <div style="flex: 1; display: flex; align-items: center; gap: 0.35rem;">
-                        <input type="number" id="sleepDeepM" placeholder="22" min="0" max="59" style="flex: 1;">
+                        <input type="number" id="sleepDeepM" placeholder="22" min="0" max="59" style="flex: 1;" oninput="app.recalcSleepFromStages('main')">
                         <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
                       </div>
                     </div>
@@ -2029,11 +2029,11 @@
                     <label class="form-label">REM Sleep (Hours & Mins)</label>
                     <div style="display: flex; gap: 0.5rem; align-items: center;">
                       <div style="flex: 1; display: flex; align-items: center; gap: 0.35rem;">
-                        <input type="number" id="sleepRemH" placeholder="2" min="0" max="24" style="flex: 1;">
+                        <input type="number" id="sleepRemH" placeholder="2" min="0" max="24" style="flex: 1;" oninput="app.recalcSleepFromStages('main')">
                         <span style="font-size: 0.8rem; color: var(--text-secondary);">hrs</span>
                       </div>
                       <div style="flex: 1; display: flex; align-items: center; gap: 0.35rem;">
-                        <input type="number" id="sleepRemM" placeholder="21" min="0" max="59" style="flex: 1;">
+                        <input type="number" id="sleepRemM" placeholder="21" min="0" max="59" style="flex: 1;" oninput="app.recalcSleepFromStages('main')">
                         <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
                       </div>
                     </div>
@@ -2046,11 +2046,11 @@
                     <label class="form-label">Light Sleep (Hours & Mins)</label>
                     <div style="display: flex; gap: 0.5rem; align-items: center;">
                       <div style="flex: 1; display: flex; align-items: center; gap: 0.35rem;">
-                        <input type="number" id="sleepLightH" placeholder="5" min="0" max="24" style="flex: 1;">
+                        <input type="number" id="sleepLightH" placeholder="5" min="0" max="24" style="flex: 1;" oninput="app.recalcSleepFromStages('main')">
                         <span style="font-size: 0.8rem; color: var(--text-secondary);">hrs</span>
                       </div>
                       <div style="flex: 1; display: flex; align-items: center; gap: 0.35rem;">
-                        <input type="number" id="sleepLightM" placeholder="5" min="0" max="59" style="flex: 1;">
+                        <input type="number" id="sleepLightM" placeholder="5" min="0" max="59" style="flex: 1;" oninput="app.recalcSleepFromStages('main')">
                         <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
                       </div>
                     </div>
@@ -2059,7 +2059,7 @@
                   <div class="form-group">
                     <label class="form-label">Awake Time (Mins)</label>
                     <div style="display: flex; align-items: center; gap: 0.35rem;">
-                      <input type="number" id="sleepAwake" placeholder="10" min="0" style="flex: 1;">
+                      <input type="number" id="sleepAwake" placeholder="10" min="0" style="flex: 1;" oninput="app.recalcSleepFromStages('main')">
                       <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
                     </div>
                   </div>
@@ -4623,7 +4623,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.9.1-cloud-web-push"></script>
-  <script src="js/app.js?v=5.9.1-cloud-web-push"></script>
+  <script src="js/supabase-client.js?v=5.9.2-sleep-stage-calc"></script>
+  <script src="js/app.js?v=5.9.2-sleep-stage-calc"></script>
 </body>
 </html>

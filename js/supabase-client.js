@@ -2306,6 +2306,47 @@ Respond ONLY with a valid JSON object matching this schema:
             const parsed = JSON.parse(cleanText);
             const detCat = (category && category !== 'auto') ? category : (parsed.category || 'food');
             parsed.category = detCat;
+            if (detCat === 'sleep') {
+              const toM = (dec, h, m) => {
+                if ((h !== undefined && h !== null && h !== '') || (m !== undefined && m !== null && m !== '')) {
+                  return (parseInt(h || 0, 10) * 60) + parseInt(m || 0, 10);
+                }
+                return Math.max(0, Math.round(parseFloat(dec || 0) * 60));
+              };
+              const dm = toM(parsed.deep_hours, parsed.deep_h, parsed.deep_m);
+              const lm = toM(parsed.light_hours, parsed.light_h, parsed.light_m);
+              const rm = toM(parsed.rem_hours, parsed.rem_h, parsed.rem_m);
+              let tm = toM(parsed.total_hours, parsed.total_h, parsed.total_m);
+              const am = parseInt(parsed.awake_min || 0, 10) || 0;
+              const ssum = dm + lm + rm;
+              let corrected = false;
+              if (ssum > 0 && (tm === 0 || Math.abs(tm - ssum) > 2)) {
+                tm = ssum;
+                corrected = true;
+              }
+              parsed.total_h = Math.floor(tm / 60);
+              parsed.total_m = tm % 60;
+              parsed.total_hours = +(tm / 60).toFixed(2);
+              parsed.deep_h = Math.floor(dm / 60);
+              parsed.deep_m = dm % 60;
+              parsed.deep_hours = +(dm / 60).toFixed(2);
+              parsed.light_h = Math.floor(lm / 60);
+              parsed.light_m = lm % 60;
+              parsed.light_hours = +(lm / 60).toFixed(2);
+              parsed.rem_h = Math.floor(rm / 60);
+              parsed.rem_m = rm % 60;
+              parsed.rem_hours = +(rm / 60).toFixed(2);
+              const rawSc = parseInt(parsed.sleep_score || 0, 10) || 0;
+              if (rawSc <= 0 || corrected) {
+                const durPts = Math.min(50, (tm / 480) * 50);
+                const deepPts = tm > 0 ? Math.min(20, (dm / Math.max(60, tm * 0.16)) * 20) : 0;
+                const remPts = tm > 0 ? Math.min(20, (rm / Math.max(75, tm * 0.22)) * 20) : 0;
+                const contPts = Math.max(0, 10 - (am / 5));
+                parsed.sleep_score = tm > 0 ? Math.min(100, Math.max(10, Math.round(durPts + deepPts + remPts + contPts))) : 0;
+              }
+              const fmt = (mins) => (Math.floor(mins / 60) > 0 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins % 60}m`);
+              parsed.notes = `Garmin Sleep Telemetry: ${fmt(tm)} total (Deep: ${fmt(dm)}, Light: ${fmt(lm)}, REM: ${fmt(rm)}, Awake: ${am}m)`;
+            }
             parsed._source = modelName;
             parsed._vision_status = 'verified';
             return {
@@ -2560,6 +2601,16 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
     let deepMins = stages.deep;
     let lightMins = stages.light;
     let remMins = stages.rem;
+    const stageSum = (deepMins || 0) + (lightMins || 0) + (remMins || 0);
+    // Whenever all 3 stages (Deep, Light, REM) are known, Total Sleep MUST equal Deep + Light + REM!
+    if (deepMins !== null && lightMins !== null && remMins !== null) {
+      totalMins = stageSum;
+    } else if (totalMins !== null && timelineSpan !== null && totalMins < Math.max(0, timelineSpan - (stages.awake || 0)) * 0.5) {
+      totalMins = Math.max(stageSum, Math.max(0, timelineSpan - (stages.awake || 0)));
+    } else if (totalMins !== null && stageSum > totalMins) {
+      totalMins = stageSum;
+    }
+
     if (totalMins !== null) {
       if (deepMins === null && lightMins !== null && remMins !== null) deepMins = Math.max(0, totalMins - lightMins - remMins);
       else if (lightMins === null && deepMins !== null && remMins !== null) lightMins = Math.max(0, totalMins - deepMins - remMins);
@@ -2588,11 +2639,11 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
     if (scoreM && parseInt(scoreM[1], 10) >= 1 && parseInt(scoreM[1], 10) <= 100) {
       sleepScore = parseInt(scoreM[1], 10);
     } else {
-      const durPts = (totalMins / 480) * 82;
-      const deepPts = Math.min(10, (deepMins / 90) * 10);
-      const remPts = Math.min(8, (remMins / 110) * 8);
-      const awakePen = Math.min(10, awakeMinutes / 6);
-      sleepScore = Math.min(98, Math.max(15, Math.round(durPts + deepPts + remPts - awakePen)));
+      const durPts = Math.min(50, (totalMins / 480) * 50);
+      const deepPts = totalMins > 0 ? Math.min(20, (deepMins / Math.max(60, totalMins * 0.16)) * 20) : 0;
+      const remPts = totalMins > 0 ? Math.min(20, (remMins / Math.max(75, totalMins * 0.22)) * 20) : 0;
+      const contPts = Math.max(0, 10 - (awakeMinutes / 5));
+      sleepScore = totalMins > 0 ? Math.min(100, Math.max(10, Math.round(durPts + deepPts + remPts + contPts))) : 0;
     }
 
     const totalHours = +(totalMins / 60).toFixed(2);

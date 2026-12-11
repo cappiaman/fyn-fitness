@@ -2921,6 +2921,7 @@ class FYNApp {
       if (d.steps) document.getElementById('fitnessSteps').value = d.steps;
       if (d.notes) document.getElementById('fitnessNotes').value = d.notes;
     } else if (cat === 'sleep') {
+      d = this.reconcileSleepPayload(d);
       const setHM = (idH, idM, idHidden, decimalVal, expH, expM) => {
         let h = 0, m = 0;
         if (expH !== undefined && expM !== undefined) {
@@ -3754,6 +3755,7 @@ class FYNApp {
 
     let html = '';
     if (cat === 'sleep') {
+      d = this.reconcileSleepPayload(d);
       const parseHM = (decimalVal, expH, expM) => {
         let h = 0, m = 0;
         if (expH !== undefined && expM !== undefined) {
@@ -3774,7 +3776,7 @@ class FYNApp {
       html = `
         <div class="form-grid-2" style="margin-top: 0.5rem;">
           <div class="form-group">
-            <label class="form-label">Total Duration (Hours & Mins)</label>
+            <label class="form-label">Total Duration (Auto = Deep + Light + REM)</label>
             <div style="display: flex; gap: 0.4rem; align-items: center;">
               <input type="number" id="uSleepHoursH" value="${tot.h}" min="0" max="24" style="flex: 1;">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">hrs</span>
@@ -3791,18 +3793,18 @@ class FYNApp {
           <div class="form-group">
             <label class="form-label">Deep Sleep (Hours & Mins)</label>
             <div style="display: flex; gap: 0.4rem; align-items: center;">
-              <input type="number" id="uSleepDeepH" value="${dp.h}" min="0" max="24" style="flex: 1;">
+              <input type="number" id="uSleepDeepH" value="${dp.h}" min="0" max="24" style="flex: 1;" oninput="app.recalcSleepFromStages('universal')">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">hrs</span>
-              <input type="number" id="uSleepDeepM" value="${dp.m}" min="0" max="59" style="flex: 1;">
+              <input type="number" id="uSleepDeepM" value="${dp.m}" min="0" max="59" style="flex: 1;" oninput="app.recalcSleepFromStages('universal')">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
             </div>
           </div>
           <div class="form-group">
             <label class="form-label">REM Sleep (Hours & Mins)</label>
             <div style="display: flex; gap: 0.4rem; align-items: center;">
-              <input type="number" id="uSleepRemH" value="${rm.h}" min="0" max="24" style="flex: 1;">
+              <input type="number" id="uSleepRemH" value="${rm.h}" min="0" max="24" style="flex: 1;" oninput="app.recalcSleepFromStages('universal')">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">hrs</span>
-              <input type="number" id="uSleepRemM" value="${rm.m}" min="0" max="59" style="flex: 1;">
+              <input type="number" id="uSleepRemM" value="${rm.m}" min="0" max="59" style="flex: 1;" oninput="app.recalcSleepFromStages('universal')">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
             </div>
           </div>
@@ -3811,16 +3813,16 @@ class FYNApp {
           <div class="form-group">
             <label class="form-label">Light Sleep (Hours & Mins)</label>
             <div style="display: flex; gap: 0.4rem; align-items: center;">
-              <input type="number" id="uSleepLightH" value="${lt.h}" min="0" max="24" style="flex: 1;">
+              <input type="number" id="uSleepLightH" value="${lt.h}" min="0" max="24" style="flex: 1;" oninput="app.recalcSleepFromStages('universal')">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">hrs</span>
-              <input type="number" id="uSleepLightM" value="${lt.m}" min="0" max="59" style="flex: 1;">
+              <input type="number" id="uSleepLightM" value="${lt.m}" min="0" max="59" style="flex: 1;" oninput="app.recalcSleepFromStages('universal')">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
             </div>
           </div>
           <div class="form-group">
             <label class="form-label">Awake (Mins)</label>
             <div style="display: flex; align-items: center; gap: 0.35rem;">
-              <input type="number" id="uSleepAwake" value="${d.awake_min !== undefined ? d.awake_min : 10}" style="flex: 1;">
+              <input type="number" id="uSleepAwake" value="${d.awake_min !== undefined ? d.awake_min : 0}" style="flex: 1;" oninput="app.recalcSleepFromStages('universal')">
               <span style="font-size: 0.8rem; color: var(--text-secondary);">mins</span>
             </div>
           </div>
@@ -3940,6 +3942,88 @@ class FYNApp {
 
     container.innerHTML = html;
     this.refreshIcons();
+  }
+
+  computeSleepScoreFromStages(totalMins, deepMins, remMins, awakeMins = 0) {
+    if (!totalMins || totalMins <= 0) return 0;
+    const durPts = Math.min(50, (totalMins / 480) * 50);
+    const deepPts = Math.min(20, (deepMins / Math.max(60, totalMins * 0.16)) * 20);
+    const remPts = Math.min(20, (remMins / Math.max(75, totalMins * 0.22)) * 20);
+    const contPts = Math.max(0, 10 - ((awakeMins || 0) / 5));
+    return Math.min(100, Math.max(10, Math.round(durPts + deepPts + remPts + contPts)));
+  }
+
+  reconcileSleepPayload(raw) {
+    const d = { ...(raw || {}) };
+    const toM = (dec, h, m) => {
+      if ((h !== undefined && h !== null && h !== '') || (m !== undefined && m !== null && m !== '')) {
+        return (parseInt(h || 0, 10) * 60) + parseInt(m || 0, 10);
+      }
+      return Math.max(0, Math.round(parseFloat(dec || 0) * 60));
+    };
+    const dm = toM(d.deep_hours, d.deep_h, d.deep_m);
+    const lm = toM(d.light_hours, d.light_h, d.light_m);
+    const rm = toM(d.rem_hours, d.rem_h, d.rem_m);
+    let tm = toM(d.total_hours, d.total_h, d.total_m);
+    const am = parseInt(d.awake_min || 0, 10) || 0;
+    const stageSum = dm + lm + rm;
+    let corrected = false;
+    if (stageSum > 0 && (tm === 0 || Math.abs(tm - stageSum) > 2)) {
+      tm = stageSum;
+      corrected = true;
+    }
+    d.total_h = Math.floor(tm / 60);
+    d.total_m = tm % 60;
+    d.total_hours = +(tm / 60).toFixed(2);
+    d.deep_h = Math.floor(dm / 60);
+    d.deep_m = dm % 60;
+    d.deep_hours = +(dm / 60).toFixed(2);
+    d.light_h = Math.floor(lm / 60);
+    d.light_m = lm % 60;
+    d.light_hours = +(lm / 60).toFixed(2);
+    d.rem_h = Math.floor(rm / 60);
+    d.rem_m = rm % 60;
+    d.rem_hours = +(rm / 60).toFixed(2);
+
+    const rawScore = parseInt(d.sleep_score || 0, 10) || 0;
+    if (rawScore <= 0 || corrected) {
+      d.sleep_score = this.computeSleepScoreFromStages(tm, dm, rm, am);
+    }
+    const fmt = (mins) => (Math.floor(mins / 60) > 0 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins % 60}m`);
+    d.notes = `Garmin Sleep Telemetry: ${fmt(tm)} total (Deep: ${fmt(dm)}, Light: ${fmt(lm)}, REM: ${fmt(rm)}, Awake: ${am}m)`;
+    return d;
+  }
+
+  recalcSleepFromStages(scope = 'universal') {
+    const pfx = scope === 'universal' ? 'uSleep' : 'sleep';
+    const readHM = (name) => {
+      const h = parseInt(document.getElementById(`${pfx}${name}H`)?.value || 0, 10) || 0;
+      const m = parseInt(document.getElementById(`${pfx}${name}M`)?.value || 0, 10) || 0;
+      return h * 60 + m;
+    };
+    const dm = readHM('Deep');
+    const rm = readHM('Rem');
+    const lt = readHM('Light');
+    const am = parseInt(document.getElementById(`${pfx}Awake`)?.value || 0, 10) || 0;
+    const totalM = dm + rm + lt;
+    if (totalM <= 0) return;
+
+    const thEl = document.getElementById(`${pfx}HoursH`);
+    const tmEl = document.getElementById(`${pfx}HoursM`);
+    const thHidden = document.getElementById(`${pfx}Hours`);
+    if (thEl) thEl.value = Math.floor(totalM / 60);
+    if (tmEl) tmEl.value = totalM % 60;
+    if (thHidden) thHidden.value = +(totalM / 60).toFixed(2);
+
+    const scoreEl = document.getElementById(`${pfx}Score`);
+    const score = this.computeSleepScoreFromStages(totalM, dm, rm, am);
+    if (scoreEl) scoreEl.value = score;
+
+    const fmt = (mins) => (Math.floor(mins / 60) > 0 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins % 60}m`);
+    const notesEl = document.getElementById(`${pfx}Notes`);
+    if (notesEl) {
+      notesEl.value = `Garmin Sleep Telemetry: ${fmt(totalM)} total (Deep: ${fmt(dm)}, Light: ${fmt(lt)}, REM: ${fmt(rm)}, Awake: ${am}m)`;
+    }
   }
 
   async saveUniversalScan() {
