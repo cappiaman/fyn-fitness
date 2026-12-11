@@ -60,15 +60,39 @@ class FYNApp {
         this.closeCommandPalette();
       }
     });
+    window.addEventListener('pageshow', (evt) => {
+      if (evt.persisted && this.currentUser) {
+        this.navigate(this.currentView || 'dashboard', null, false);
+      }
+    });
+    this.checkLiveBuildVersion();
     await this.checkAuth();
     this.resumeActiveHevySession();
     this.refreshIcons();
   }
 
+  async checkLiveBuildVersion() {
+    try {
+      const currentScript = Array.from(document.scripts).find(s => (s.src || '').includes('js/app.js'));
+      const curMatch = currentScript?.src?.match(/[?&]v=([^&]+)/);
+      const curVer = curMatch ? curMatch[1] : '';
+      if (!curVer) return;
+      const resp = await fetch(`./index.html?vcheck=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const html = await resp.text();
+      const liveMatch = html.match(/js\/app\.js\?v=([^"']+)/);
+      const liveVer = liveMatch ? liveMatch[1] : '';
+      if (liveVer && liveVer !== curVer && sessionStorage.getItem('fyn_reloaded_ver') !== liveVer) {
+        sessionStorage.setItem('fyn_reloaded_ver', liveVer);
+        window.location.reload();
+      }
+    } catch (_) {}
+  }
+
   initPWAAndHaptics() {
     // 1. Keep Service Worker registered for iOS/Desktop PWA Notifications, while purging CacheStorage for live data
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      navigator.serviceWorker.register('./sw.js?v=5.9.9-pwa-fresh-fix', { updateViaCache: 'none' })
         .then((reg) => {
           this.swRegistration = reg;
           reg.update().catch(() => {});
@@ -205,10 +229,10 @@ class FYNApp {
         if (res && res.user) {
           this.setCurrentUser(res.user);
           this.renderAuthenticatedState();
-          await this.loadDashboard();
           if (this.currentView && this.currentView !== 'dashboard') {
             this.navigate(this.currentView, null, false);
           }
+          this.loadDashboard();
           return;
         }
       } catch (err) {

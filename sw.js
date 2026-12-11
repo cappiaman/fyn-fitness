@@ -14,7 +14,15 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Always fetch live directly from network / Supabase (never serve stale cache)
+  // Force fresh network fetch (bypass HTTP disk cache on iOS PWA/Safari) for app shell & code
+  const url = event.request.url || '';
+  const isSameOrigin = url.startsWith(self.location.origin);
+  if (isSameOrigin && event.request.method === 'GET' && (event.request.mode === 'navigate' || /\.(html|js|css)(\?|$)/i.test(url))) {
+    event.respondWith(
+      fetch(url, { cache: 'no-store' }).catch(() => fetch(event.request))
+    );
+    return;
+  }
   event.respondWith(fetch(event.request));
 });
 
