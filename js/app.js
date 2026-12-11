@@ -968,6 +968,8 @@ class FYNApp {
 
   renderMealTemplates() {
     const grid = document.getElementById('usualMealsGrid');
+    const countBadge = document.getElementById('threeMealPlanCountBadge');
+    if (countBadge) countBadge.textContent = `${(this.mealTemplates || []).length} Saved`;
     if (!grid) return;
 
     let filtered = this.mealTemplates;
@@ -1021,6 +1023,44 @@ class FYNApp {
     if (container) {
       container.style.display = container.style.display === 'none' ? 'block' : 'none';
     }
+  }
+
+  toggleThreeMealPlan(forceOpen = null) {
+    const body = document.getElementById('threeMealPlanBody');
+    const label = document.getElementById('threeMealPlanToggleLabel');
+    const btn = document.getElementById('threeMealPlanToggleBtn');
+    const header = document.querySelector('#threeMealPlanBox .collapsible-food-header');
+    if (!body) return;
+    const isCurrentlyHidden = body.style.display === 'none' || getComputedStyle(body).display === 'none';
+    const nextOpen = forceOpen === null ? isCurrentlyHidden : !!forceOpen;
+    body.style.display = nextOpen ? 'block' : 'none';
+    if (label) label.textContent = nextOpen ? '▲ Hide Plan' : '▼ Show Plan';
+    if (btn) btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    if (header) header.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  }
+
+  openSavedMealsSection() {
+    this.toggleThreeMealPlan(true);
+    document.getElementById('threeMealPlanBox')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  toggleGoToRecipes(forceOpen = null) {
+    const body = document.getElementById('goToRecipesBody');
+    const label = document.getElementById('goToRecipesToggleLabel');
+    const btn = document.getElementById('goToRecipesToggleBtn');
+    const header = document.querySelector('#goToRecipesBox .collapsible-food-header');
+    if (!body) return;
+    const isCurrentlyHidden = body.style.display === 'none' || getComputedStyle(body).display === 'none';
+    const nextOpen = forceOpen === null ? isCurrentlyHidden : !!forceOpen;
+    body.style.display = nextOpen ? 'block' : 'none';
+    if (label) label.textContent = nextOpen ? '▲ Hide Recipes' : '▼ Show Recipes';
+    if (btn) btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    if (header) header.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  }
+
+  openGoToRecipesSection() {
+    this.toggleGoToRecipes(true);
+    document.getElementById('goToRecipesBox')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async submitMealTemplate(e) {
@@ -6746,7 +6786,9 @@ class FYNApp {
       { name: "Cooked Brown Rice (150g / 1 bowl)", alias: ["brown rice"], cal: 165, p: 3.5, c: 34.0, f: 1.2, fib: 2.5, type: "Lunch", notes: "HealthifyMe: 1 medium katori cooked brown rice" },
       { name: "Curd / Dahi (100g)", alias: ["curd", "dahi", "yogurt", "plain curd"], cal: 60, p: 3.5, c: 4.5, f: 3.0, fib: 0.0, type: "Snack", notes: "HealthifyMe: 100g home-set whole milk curd" },
       { name: "Greek Yogurt (100g)", alias: ["greek yogurt", "epigamia"], cal: 97, p: 10.0, c: 4.0, f: 4.5, fib: 0.0, type: "Snack", notes: "HealthifyMe: 100g Greek yogurt" },
-      { name: "Whey Protein (1 scoop / 30g)", alias: ["whey protein", "whey", "protein shake", "isolate"], cal: 120, p: 24.0, c: 2.0, f: 1.5, fib: 0.5, type: "Snack", notes: "HealthifyMe: 1 scoop 100% whey protein" },
+      { name: "Avvatar Original Whey Protein (1 Scoop / 35g)", alias: ["avvatar", "avvatar whey", "avvatar original whey", "1 scoop whey", "whey protein", "whey", "protein shake", "isolate"], cal: 143, p: 28.0, c: 3.0, f: 2.1, fib: 0.0, type: "Snack", notes: "Parag Label (35g): 142.9 kcal | P 28g | C 3g | F 2.1g | Na 75mg | Ca 170mg | Chol 5.6mg" },
+      { name: "Avvatar Original Whey Protein (1.5 Scoops / 52.5g)", alias: ["1.5 scoop whey", "1.5 scoops whey", "1.5 scoop avvatar"], cal: 214, p: 42.0, c: 4.5, f: 3.2, fib: 0.0, type: "Snack", notes: "Parag Label (52.5g): 214.4 kcal | P 42g | C 4.5g | F 3.2g | Na 113mg | Ca 255mg" },
+      { name: "Avvatar Original Whey Protein (2 Scoops / 70g)", alias: ["2 scoop whey", "2 scoops whey", "2 scoop avvatar"], cal: 286, p: 56.0, c: 6.0, f: 4.2, fib: 0.0, type: "Snack", notes: "Parag Label (70g): 285.8 kcal | P 56g | C 6g | F 4.2g | Na 150mg | Ca 340mg" },
       { name: "Poha (1 medium plate / 150g)", alias: ["poha", "flattened rice"], cal: 250, p: 4.5, c: 45.0, f: 6.0, fib: 2.5, type: "Breakfast", notes: "HealthifyMe: 1 plate kanda poha with peanuts" },
       { name: "Upma (1 plate / 150g)", alias: ["upma", "rava upma"], cal: 220, p: 5.0, c: 38.0, f: 6.0, fib: 2.8, type: "Breakfast", notes: "HealthifyMe: 1 plate suji upma" },
       { name: "Besan Chilla (1 piece)", alias: ["besan chilla", "chilla", "cheela"], cal: 135, p: 6.5, c: 16.0, f: 5.0, fib: 3.0, type: "Breakfast", notes: "HealthifyMe: 1 besan chilla with veggies" },
@@ -8113,8 +8155,10 @@ class FYNApp {
 
   renderGoToRecipesGrid(filterText = '') {
     const grid = document.getElementById('goToRecipesGrid');
-    if (!grid) return;
+    const countBadge = document.getElementById('goToRecipesCountBadge');
     const recipes = window.FYN_GO_TO_RECIPES || [];
+    if (countBadge) countBadge.textContent = `${recipes.length} Recipes`;
+    if (!grid) return;
     const q = (filterText || '').trim().toLowerCase();
     const list = q
       ? recipes.filter(r => r.name.toLowerCase().includes(q) || (r.alias || []).some(a => a.includes(q)) || (r.notes || '').toLowerCase().includes(q))
@@ -8378,6 +8422,89 @@ class FYNApp {
       this.loadFoodList();
       this.loadDashboard();
       this.showToast(`Logged "${r.name}" locally (fail-safe) & deducted grocery!`);
+      this.openPostMealBrainModal(payload);
+    }
+  }
+
+  async logMyWheyProtein(scoops = 1) {
+    const sc = parseFloat(scoops) || 1;
+    const grams = +(35 * sc).toFixed(1);
+    const scoopLabel = sc === 1 ? '1 Scoop' : `${sc} Scoops`;
+    const dishName = `Avvatar Original Whey Protein (${scoopLabel} · ${grams}g)`;
+    const cal = Math.round(142.9 * sc);
+    const protein = +(28.0 * sc).toFixed(1);
+    const carbs = +(3.0 * sc).toFixed(1);
+    const fat = +(2.1 * sc).toFixed(1);
+    const sodium = Math.round(75 * sc);
+    const calcium = Math.round(170 * sc);
+    const chol = +(5.6 * sc).toFixed(1);
+    const vitA = Math.round(19 * sc);
+    const mealType = document.getElementById('wheyQuickMealType')?.value || 'Snack';
+    const loggedTime = new Date().toTimeString().substring(0, 5);
+    const loggedDate = document.getElementById('foodLoggedDate')?.value || this.selectedDate || new Date().toISOString().split('T')[0];
+    const notes = `Parag Label (${grams}g): ${cal} kcal · P ${protein}g · C ${carbs}g · F ${fat}g · Na ${sodium}mg · Ca ${calcium}mg · Chol ${chol}mg · Vit A ${vitA}mcg`;
+    const fillOnly = !!document.getElementById('wheyQuickFillOnly')?.checked;
+
+    if (fillOnly) {
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal('foodDishName', dishName);
+      setVal('foodMealType', mealType);
+      setVal('foodLoggedDate', loggedDate);
+      setVal('foodLoggedTime', loggedTime);
+      setVal('foodCalories', cal);
+      setVal('foodProtein', protein);
+      setVal('foodCarbs', carbs);
+      setVal('foodFat', fat);
+      setVal('foodFiber', 0);
+      setVal('foodNotes', notes);
+      if (typeof this.resetFoodPortionBase === 'function') this.resetFoodPortionBase();
+      const noteEl = document.getElementById('mainFoodAiResultNote');
+      if (noteEl) {
+        noteEl.textContent = `✓ Loaded ${dishName} into form (${cal} kcal, ${protein}g Protein). Adjust or save when ready.`;
+        noteEl.style.display = 'block';
+      }
+      document.getElementById('foodForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      this.showToast(`Loaded ${scoopLabel} (${grams}g) into form!`);
+      return;
+    }
+
+    const payload = {
+      dish_name: dishName,
+      meal_type: mealType,
+      logged_time: loggedTime,
+      calories: cal,
+      protein: protein,
+      carbs: carbs,
+      fat: fat,
+      fiber: 0,
+      items: [
+        {
+          ingredient: `Avvatar Original Whey Protein (${scoopLabel})`,
+          quantity: `${grams}g`,
+          calories: cal,
+          protein: protein,
+          carbs: carbs,
+          fat: fat
+        }
+      ],
+      notes: notes,
+      ingredients_deduct: [{ name: 'Avvatar Unflavoured Whey', qty: grams, unit: 'g' }],
+      logged_date: loggedDate
+    };
+
+    try {
+      const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      this.showToast(this.formatFoodLoggedMessage(`Logged ${dishName}!`, res?.grocery_deductions));
+      this.loadFoodList();
+      this.loadDashboard();
+      this.loadAiAudit();
+      this.openPostMealBrainModal(payload);
+    } catch (err) {
+      this.saveFailsafeFoodLocally(payload);
+      this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
+      this.loadFoodList();
+      this.loadDashboard();
+      this.showToast(`Logged ${dishName} locally!`);
       this.openPostMealBrainModal(payload);
     }
   }

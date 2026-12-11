@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.2-sleep-stage-calc">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.4-whey-food-order">
 </head>
 <body class="unauth-mode">
 
@@ -1291,127 +1291,165 @@
             </div>
 
             <div class="food-track-shortcuts">
+              <button type="button" class="yt-action-pill" onclick="document.getElementById('myWheyQuickCard')?.scrollIntoView({behavior:'smooth', block:'center'})">🥤 Whey (1/1.5/2)</button>
+              <button type="button" class="yt-action-pill" onclick="document.getElementById('recipeLabSection')?.scrollIntoView({behavior:'smooth', block:'start'})">🎙️ Recipe Studio</button>
               <button type="button" class="yt-action-pill" onclick="document.getElementById('foodFileInput')?.click()">📷 Click Photo</button>
               <button type="button" class="yt-action-pill" onclick="document.getElementById('foodDishName')?.focus(); document.getElementById('foodForm')?.scrollIntoView({behavior:'smooth', block:'center'})">➕ Add Manually</button>
-              <button type="button" class="yt-action-pill" onclick="document.getElementById('goToRecipesGrid')?.scrollIntoView({behavior:'smooth', block:'center'})">🍳 Insight Recipes</button>
+              <button type="button" class="yt-action-pill" onclick="app.openGoToRecipesSection()">🍳 Insight Recipes</button>
               <button type="button" class="yt-action-pill" onclick="app.openSnapGalleryModal()">🖼️ Snap Gallery</button>
-              <button type="button" class="yt-action-pill" onclick="document.getElementById('threeMealPlanBox')?.scrollIntoView({behavior:'smooth', block:'start'})">⭐ Saved Meals</button>
+              <button type="button" class="yt-action-pill" onclick="app.openSavedMealsSection()">⭐ Saved Meals</button>
             </div>
           </div>
 
-          <!-- Section A0: Go-To Recipes Library (20 Exact Meal Plan Recipes — 1-Tap Log & Deduct Grocery) -->
-          <div class="panel-box" style="margin-bottom: 1.75rem;">
-            <div class="panel-header">
-              <div class="panel-title">
-                <i data-lucide="book-open" style="width: 18px; height: 18px; color: var(--gold-dark);"></i>
-                <span>Your 20 Go-To Recipes (Auto-Deducts Grocery Stock)</span>
-              </div>
-              <input type="text" id="goToRecipeFilterInput" placeholder="Filter recipes (e.g. Paneer, Skyr, Soya, Mushroom)..." oninput="app.renderGoToRecipesGrid(this.value)" style="max-width: 280px; font-size: 0.8rem; padding: 0.35rem 0.65rem;">
-            </div>
-            <!-- Closed-Loop Kitchen-to-Coach Suggestions -->
-            <div class="kitchen-chef-strip" id="kitchenChefStrip">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
-                <div>
-                  <span class="dt-pill" style="margin-right: 0.4rem;">KITCHEN-TO-COACH AI</span>
-                  <strong style="font-size: 0.86rem;">🍳 Smart Meal Picks from Your Fridge &amp; Protein Target</strong>
+          <!-- Quick Add: My Whey Protein (Avvatar Original Whey — 1, 1.5, 2 Scoops) -->
+          <div class="whey-quick-card" id="myWheyQuickCard">
+            <div class="whey-quick-header">
+              <div>
+                <div class="whey-quick-title-row">
+                  <span class="whey-quick-icon">🥤</span>
+                  <strong class="whey-quick-title">Avvatar Original Whey Protein</strong>
+                  <span class="whey-quick-pill">1 Scoop = 35g · 28g Protein</span>
                 </div>
-                <button type="button" class="grocery-mini-btn" onclick="app.renderKitchenChefSuggestions(true)">Refresh Picks</button>
+                <div class="whey-quick-sub">
+                  Per scoop (35g): <strong>143 kcal</strong> · 28.0g P · 3.0g C · 2.1g F · Na 75mg · Ca 170mg · Chol 5.6mg
+                </div>
               </div>
-              <div id="kitchenChefSuggestionsList" class="kitchen-chef-grid"></div>
+              <div class="whey-quick-controls">
+                <select id="wheyQuickMealType" aria-label="Meal type for Whey Protein" class="whey-meal-select">
+                  <option value="Snack" selected>Snack / Post-Workout</option>
+                  <option value="Breakfast">Breakfast</option>
+                  <option value="Lunch">Lunch</option>
+                  <option value="Dinner">Dinner</option>
+                </select>
+                <label class="whey-fill-toggle" title="Check to prefill Meal Details form instead of immediate 1-tap logging">
+                  <input type="checkbox" id="wheyQuickFillOnly">
+                  <span>Fill Form Only</span>
+                </label>
+              </div>
             </div>
-            <div id="goToRecipesGrid" class="usual-meals-grid" style="max-height: 360px; overflow-y: auto; padding-right: 0.25rem;"></div>
-          </div>
-
-          <!-- Section A: 3-Meal Plan & Weekly Staples (1-Tap Direct Add) -->
-          <div class="panel-box" id="threeMealPlanBox" style="margin-bottom: 1.75rem;">
-            <div class="panel-header">
-              <div class="panel-title">
-                <i data-lucide="calendar" style="width: 18px; height: 18px;"></i>
-                <span>Aman Yadav's Three-Meal Plan (1-Tap Add to Today)</span>
-              </div>
-              <button class="btn-secondary" onclick="app.toggleAddTemplateForm()" style="font-size: 0.78rem; padding: 0.35rem 0.75rem;">
-                <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
-                <span>Add Planned Meal</span>
+            <div class="whey-scoop-grid">
+              <button type="button" class="whey-scoop-btn" data-scoops="1" onclick="app.logMyWheyProtein(1)">
+                <div class="whey-scoop-top"><strong>1 Scoop</strong><span>35g</span></div>
+                <div class="whey-scoop-macros"><strong>143 kcal</strong> · 28.0g P</div>
+                <div class="whey-scoop-micro">3.0g C · 2.1g F · 170mg Ca</div>
+              </button>
+              <button type="button" class="whey-scoop-btn is-popular" data-scoops="1.5" onclick="app.logMyWheyProtein(1.5)">
+                <div class="whey-scoop-top"><strong>1.5 Scoops</strong><span>52.5g</span></div>
+                <div class="whey-scoop-macros"><strong>214 kcal</strong> · 42.0g P</div>
+                <div class="whey-scoop-micro">4.5g C · 3.2g F · 255mg Ca</div>
+              </button>
+              <button type="button" class="whey-scoop-btn" data-scoops="2" onclick="app.logMyWheyProtein(2)">
+                <div class="whey-scoop-top"><strong>2 Scoops</strong><span>70g</span></div>
+                <div class="whey-scoop-macros"><strong>286 kcal</strong> · 56.0g P</div>
+                <div class="whey-scoop-micro">6.0g C · 4.2g F · 340mg Ca</div>
               </button>
             </div>
+          </div>
 
-            <!-- Collapsible Template Creator Form -->
-            <div id="addTemplateFormContainer" style="display: none; margin-bottom: 1.25rem; padding: 1.25rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
-              <h3 style="font-size: 0.95rem; margin-bottom: 0.85rem;">Add Template to Usual Meals / Weekly Plan</h3>
-              <form id="templateForm" onsubmit="app.submitMealTemplate(event)">
-                <div class="form-grid-4" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem;">
-                  <div class="form-group">
-                    <label class="form-label">Meal Name</label>
-                    <input type="text" id="tplName" placeholder="e.g. Meal 1 - Sweet Potato option" required>
+          <!-- Section C (Promoted to Top): Recipe AI Lab (Packaging Labels & Voice Cooking Studio) -->
+          <div class="recipe-lab-box" id="recipeLabSection">
+            <div class="recipe-lab-header">
+              <div>
+                <div class="recipe-lab-title">
+                  <i data-lucide="mic" style="width: 22px; height: 22px; color: var(--gold-dark);"></i>
+                  <span>Recipe AI Lab: Voice & Packaging Nutrition Studio</span>
+                  <span class="recipe-lab-badge"><i data-lucide="sparkles" style="width: 12px; height: 12px;"></i> Multimodal AI</span>
+                </div>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.35rem; max-width: 780px;">
+                  Upload ingredient packaging labels and speak what you cooked with them. Gemini AI extracts nutrition facts from packaging, listens to your cooking narration, identifies the dish, and calculates total calories, macros, and micronutrients.
+                </p>
+              </div>
+              <div style="display: flex; gap: 0.5rem; align-items: center;">
+                <button type="button" class="btn-secondary" onclick="app.resetRecipeLab('main')" style="font-size: 0.78rem; padding: 0.4rem 0.8rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+                  <i data-lucide="rotate-ccw" style="width: 13px; height: 13px;"></i>
+                  <span>Reset Studio</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="recipe-lab-grid">
+              <!-- Left Column: Packaging Labels Uploader -->
+              <div class="recipe-lab-section">
+                <div class="recipe-lab-sec-header">
+                  <div class="recipe-lab-sec-title">
+                    <i data-lucide="image" style="width: 16px; height: 16px; color: var(--gold-dark);"></i>
+                    <span>1. Ingredient Packaging & Nutrition Labels</span>
                   </div>
-                  <div class="form-group">
-                    <label class="form-label">Meal Type</label>
-                    <select id="tplType">
+                  <span id="recipeLabImgCount" style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">0 labels added</span>
+                </div>
+
+                <div class="recipe-dropzone" onclick="document.getElementById('recipeLabelsInput').click()">
+                  <input type="file" id="recipeLabelsInput" class="file-input-hidden" accept="image/*" multiple onchange="app.handleRecipeLabelsUpload(event, 'main')">
+                  <i data-lucide="upload-cloud" style="width: 28px; height: 28px; color: var(--gold-dark); margin-bottom: 0.4rem; display: inline-block;"></i>
+                  <div style="font-size: 0.88rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.2rem;">
+                    Upload Packaging & Nutrition Facts Photos
+                  </div>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);">
+                    Select multiple: Oats box, Whey jar, Milk carton, Peanut butter, Seeds...
+                  </div>
+                </div>
+
+                <!-- Thumbnail strip -->
+                <div id="recipeLabelsThumbnailsContainer" class="labels-thumbnail-strip"></div>
+              </div>
+
+              <!-- Right Column: Voice Cooking Studio & Narration -->
+              <div class="recipe-lab-section">
+                <div class="recipe-lab-sec-header">
+                  <div class="recipe-lab-sec-title">
+                    <i data-lucide="mic" style="width: 16px; height: 16px; color: #a855f7;"></i>
+                    <span>2. Voice Recipe Narration</span>
+                  </div>
+                  <span id="recipeVoiceStatusBadge" style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">Mic Ready</span>
+                </div>
+
+                <!-- Voice Record Button -->
+                <button type="button" class="voice-record-btn" id="btnRecipeVoiceRecord" onclick="app.toggleRecipeVoiceRecording('main')">
+                  <i data-lucide="mic" id="recipeVoiceMicIcon" style="width: 18px; height: 18px;"></i>
+                  <span id="recipeVoiceBtnLabel">Start Speaking Recipe Instructions</span>
+                </button>
+
+                <!-- Transcript / Narration Box -->
+                <textarea id="recipeVoiceTranscript" class="recipe-transcript-textarea" placeholder="Speak or type what you did with these ingredients... e.g. 'I boiled 80g of rolled oats in 250ml skim milk, added 1 scoop Avvatar whey protein after cooling slightly, and topped with 1 sliced banana and 1 tbsp peanut butter.'"></textarea>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 0.6rem; margin-top: 0.75rem;">
+                  <div>
+                    <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Meal Category</label>
+                    <select id="recipeLabMealType" style="width: 100%; padding: 0.45rem 0.6rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary);">
                       <option value="Breakfast">Breakfast</option>
-                      <option value="Lunch">Lunch</option>
+                      <option value="Lunch" selected>Lunch</option>
                       <option value="Dinner">Dinner</option>
                       <option value="Snack">Snack</option>
                     </select>
                   </div>
-                  <div class="form-group">
-                    <label class="form-label">Day / Frequency</label>
-                    <select id="tplDay">
-                      <option value="Usual" selected>Usual / Everyday Staple</option>
-                      <option value="Monday">Monday Plan</option>
-                      <option value="Tuesday">Tuesday Plan</option>
-                      <option value="Wednesday">Wednesday Plan</option>
-                      <option value="Thursday">Thursday Plan</option>
-                      <option value="Friday">Friday Plan</option>
-                      <option value="Saturday">Saturday Plan</option>
-                      <option value="Sunday">Sunday Plan</option>
-                    </select>
+                  <div>
+                    <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Date</label>
+                    <input type="date" id="recipeLabMealDate" style="width: 100%; padding: 0.45rem 0.6rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary);">
                   </div>
-                  <div class="form-group">
-                    <label class="form-label">Scheduled Time</label>
-                    <input type="time" id="tplScheduledTime">
+                  <div>
+                    <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Time Eaten</label>
+                    <input type="time" id="recipeLabMealTime" style="width: 100%; padding: 0.45rem 0.6rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary);">
                   </div>
                 </div>
-
-                <div class="form-grid-4" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem;">
-                  <div class="form-group">
-                    <label class="form-label">Calories</label>
-                    <input type="number" id="tplCal" placeholder="450" required>
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Protein (g)</label>
-                    <input type="number" step="0.1" id="tplProtein" placeholder="35">
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Carbs (g)</label>
-                    <input type="number" step="0.1" id="tplCarbs" placeholder="48">
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Fat (g)</label>
-                    <input type="number" step="0.1" id="tplFat" placeholder="12">
-                  </div>
-                </div>
-
-                <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 0.5rem;">
-                  <button type="button" class="btn-secondary" onclick="app.toggleAddTemplateForm()">Cancel</button>
-                  <button type="submit" class="btn-primary" style="width: auto; padding: 0.5rem 1.25rem;">Save Template</button>
-                </div>
-              </form>
+              </div>
             </div>
 
-            <!-- Day Filter Chips -->
-            <div class="meal-filter-bar">
-              <button class="filter-chip active" data-day="All" onclick="app.filterMealTemplates('All')">All Meals</button>
-              <button class="filter-chip" data-day="Usual" onclick="app.filterMealTemplates('Usual')">Usual Staples</button>
-              <button class="filter-chip" data-day="Monday" onclick="app.filterMealTemplates('Monday')">Mon</button>
-              <button class="filter-chip" data-day="Tuesday" onclick="app.filterMealTemplates('Tuesday')">Tue</button>
-              <button class="filter-chip" data-day="Wednesday" onclick="app.filterMealTemplates('Wednesday')">Wed</button>
-              <button class="filter-chip" data-day="Thursday" onclick="app.filterMealTemplates('Thursday')">Thu</button>
-              <button class="filter-chip" data-day="Friday" onclick="app.filterMealTemplates('Friday')">Fri</button>
-              <button class="filter-chip" data-day="Saturday" onclick="app.filterMealTemplates('Saturday')">Sat</button>
-              <button class="filter-chip" data-day="Sunday" onclick="app.filterMealTemplates('Sunday')">Sun</button>
+            <!-- Analysis Action Row -->
+            <div style="margin-top: 1.25rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+              <button type="button" class="btn-primary" id="btnRunRecipeAnalysis" onclick="app.analyzeRecipeWithVoiceAndLabels('main')" style="flex: 1; min-width: 260px; padding: 0.75rem 1.25rem;">
+                <i data-lucide="sparkles" style="width: 18px; height: 18px;"></i>
+                <span id="btnRunRecipeAnalysisText">✨ Identify Dish & Calculate Micro/Macros with AI</span>
+              </button>
             </div>
 
-            <div id="usualMealsGrid" class="usual-meals-grid"></div>
+            <!-- Analysis Spinner Banner -->
+            <div id="recipeAiBanner" class="ai-status-banner" style="display: none; margin-top: 1rem;">
+              <div class="pulse-dot"></div>
+              <span>Gemini AI is parsing packaging OCR labels, transcribing your recipe steps, and synthesizing full micro/macro nutrition...</span>
+            </div>
+
+            <!-- Results Hero Container -->
+            <div id="recipeAiResultsContainer" style="display: none;"></div>
           </div>
 
           <!-- Section B: AI Scanner & Manual Entry Grid -->
@@ -1556,113 +1594,7 @@
             </div>
           </div>
 
-          <!-- Section C: Recipe AI Lab (Packaging Labels & Voice Cooking Studio) -->
-          <div class="recipe-lab-box" id="recipeLabSection">
-            <div class="recipe-lab-header">
-              <div>
-                <div class="recipe-lab-title">
-                  <i data-lucide="mic" style="width: 22px; height: 22px; color: var(--gold-dark);"></i>
-                  <span>Recipe AI Lab: Voice & Packaging Nutrition Studio</span>
-                  <span class="recipe-lab-badge"><i data-lucide="sparkles" style="width: 12px; height: 12px;"></i> Multimodal AI</span>
-                </div>
-                <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.35rem; max-width: 780px;">
-                  Upload ingredient packaging labels and speak what you cooked with them. Gemini AI extracts nutrition facts from packaging, listens to your cooking narration, identifies the dish, and calculates total calories, macros, and micronutrients.
-                </p>
-              </div>
-              <div style="display: flex; gap: 0.5rem; align-items: center;">
-                <button type="button" class="btn-secondary" onclick="app.resetRecipeLab('main')" style="font-size: 0.78rem; padding: 0.4rem 0.8rem; display: inline-flex; align-items: center; gap: 0.35rem;">
-                  <i data-lucide="rotate-ccw" style="width: 13px; height: 13px;"></i>
-                  <span>Reset Studio</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="recipe-lab-grid">
-              <!-- Left Column: Packaging Labels Uploader -->
-              <div class="recipe-lab-section">
-                <div class="recipe-lab-sec-header">
-                  <div class="recipe-lab-sec-title">
-                    <i data-lucide="image" style="width: 16px; height: 16px; color: var(--gold-dark);"></i>
-                    <span>1. Ingredient Packaging & Nutrition Labels</span>
-                  </div>
-                  <span id="recipeLabImgCount" style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">0 labels added</span>
-                </div>
-
-                <div class="recipe-dropzone" onclick="document.getElementById('recipeLabelsInput').click()">
-                  <input type="file" id="recipeLabelsInput" class="file-input-hidden" accept="image/*" multiple onchange="app.handleRecipeLabelsUpload(event, 'main')">
-                  <i data-lucide="upload-cloud" style="width: 28px; height: 28px; color: var(--gold-dark); margin-bottom: 0.4rem; display: inline-block;"></i>
-                  <div style="font-size: 0.88rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.2rem;">
-                    Upload Packaging & Nutrition Facts Photos
-                  </div>
-                  <div style="font-size: 0.76rem; color: var(--text-muted);">
-                    Select multiple: Oats box, Whey jar, Milk carton, Peanut butter, Seeds...
-                  </div>
-                </div>
-
-                <!-- Thumbnail strip -->
-                <div id="recipeLabelsThumbnailsContainer" class="labels-thumbnail-strip"></div>
-              </div>
-
-              <!-- Right Column: Voice Cooking Studio & Narration -->
-              <div class="recipe-lab-section">
-                <div class="recipe-lab-sec-header">
-                  <div class="recipe-lab-sec-title">
-                    <i data-lucide="mic" style="width: 16px; height: 16px; color: #a855f7;"></i>
-                    <span>2. Voice Recipe Narration</span>
-                  </div>
-                  <span id="recipeVoiceStatusBadge" style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600;">Mic Ready</span>
-                </div>
-
-                <!-- Voice Record Button -->
-                <button type="button" class="voice-record-btn" id="btnRecipeVoiceRecord" onclick="app.toggleRecipeVoiceRecording('main')">
-                  <i data-lucide="mic" id="recipeVoiceMicIcon" style="width: 18px; height: 18px;"></i>
-                  <span id="recipeVoiceBtnLabel">Start Speaking Recipe Instructions</span>
-                </button>
-
-                <!-- Transcript / Narration Box -->
-                <textarea id="recipeVoiceTranscript" class="recipe-transcript-textarea" placeholder="Speak or type what you did with these ingredients... e.g. 'I boiled 80g of rolled oats in 250ml skim milk, added 1 scoop chocolate whey protein after cooling slightly, and topped with 1 sliced banana and 1 tbsp peanut butter.'"></textarea>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 0.75rem;">
-                  <div>
-                    <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Meal Category</label>
-                    <select id="recipeLabMealType" style="width: 100%; padding: 0.45rem 0.6rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary);">
-                      <option value="Breakfast">Breakfast</option>
-                      <option value="Lunch" selected>Lunch</option>
-                      <option value="Dinner">Dinner</option>
-                      <option value="Snack">Snack</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Date</label>
-                    <input type="date" id="recipeLabMealDate" style="width: 100%; padding: 0.45rem 0.6rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary);">
-                  </div>
-                  <div>
-                    <label class="form-label" style="font-size: 0.72rem; margin-bottom: 0.2rem;">Time Eaten</label>
-                    <input type="time" id="recipeLabMealTime" style="width: 100%; padding: 0.45rem 0.6rem; font-size: 0.8rem; background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: 6px; color: var(--text-primary);">
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Analysis Action Row -->
-            <div style="margin-top: 1.25rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
-              <button type="button" class="btn-primary" id="btnRunRecipeAnalysis" onclick="app.analyzeRecipeWithVoiceAndLabels('main')" style="flex: 1; min-width: 260px; padding: 0.75rem 1.25rem;">
-                <i data-lucide="sparkles" style="width: 18px; height: 18px;"></i>
-                <span id="btnRunRecipeAnalysisText">✨ Identify Dish & Calculate Micro/Macros with AI</span>
-              </button>
-            </div>
-
-            <!-- Analysis Spinner Banner -->
-            <div id="recipeAiBanner" class="ai-status-banner" style="display: none; margin-top: 1rem;">
-              <div class="pulse-dot"></div>
-              <span>Gemini AI is parsing packaging OCR labels, transcribing your recipe steps, and synthesizing full micro/macro nutrition...</span>
-            </div>
-
-            <!-- Results Hero Container -->
-            <div id="recipeAiResultsContainer" style="display: none;"></div>
-          </div>
-
-          <div class="panel-box" style="margin-top: 1.75rem;">
+          <div class="panel-box" style="margin-top: 1.75rem; margin-bottom: 1.5rem;">
             <div class="panel-header">
               <div class="panel-title">
                 <i data-lucide="clock" style="width: 18px; height: 18px;"></i>
@@ -1670,6 +1602,140 @@
               </div>
             </div>
             <div id="foodLogList" class="timeline-list"></div>
+          </div>
+
+          <!-- Section A (Collapsible): 3-Meal Plan & Weekly Staples (1-Tap Direct Add) -->
+          <div class="panel-box collapsible-food-panel" id="threeMealPlanBox" style="margin-bottom: 1.25rem;">
+            <div class="panel-header collapsible-food-header" onclick="app.toggleThreeMealPlan()" role="button" tabindex="0" aria-expanded="false" aria-controls="threeMealPlanBody">
+              <div class="panel-title">
+                <i data-lucide="calendar" style="width: 18px; height: 18px;"></i>
+                <span>Aman Yadav's Three-Meal Plan</span>
+                <span class="dt-pill" id="threeMealPlanCountBadge">Saved</span>
+              </div>
+              <div style="display: flex; gap: 0.45rem; align-items: center;" onclick="event.stopPropagation()">
+                <button type="button" class="btn-secondary" onclick="app.openSavedMealsSection(); app.toggleAddTemplateForm()" style="font-size: 0.76rem; padding: 0.32rem 0.65rem;">
+                  <i data-lucide="plus" style="width: 13px; height: 13px;"></i>
+                  <span>Add Meal</span>
+                </button>
+                <button type="button" id="threeMealPlanToggleBtn" class="btn-secondary collapse-toggle-pill" onclick="app.toggleThreeMealPlan()" aria-expanded="false">
+                  <span id="threeMealPlanToggleLabel">▼ Show Plan</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="threeMealPlanBody" style="display: none; margin-top: 1rem;">
+              <!-- Collapsible Template Creator Form -->
+              <div id="addTemplateFormContainer" style="display: none; margin-bottom: 1.25rem; padding: 1.25rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
+                <h3 style="font-size: 0.95rem; margin-bottom: 0.85rem;">Add Template to Usual Meals / Weekly Plan</h3>
+                <form id="templateForm" onsubmit="app.submitMealTemplate(event)">
+                  <div class="form-grid-4" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem;">
+                    <div class="form-group">
+                      <label class="form-label">Meal Name</label>
+                      <input type="text" id="tplName" placeholder="e.g. Meal 1 - Sweet Potato option" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Meal Type</label>
+                      <select id="tplType">
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Lunch">Lunch</option>
+                        <option value="Dinner">Dinner</option>
+                        <option value="Snack">Snack</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Day / Frequency</label>
+                      <select id="tplDay">
+                        <option value="Usual" selected>Usual / Everyday Staple</option>
+                        <option value="Monday">Monday Plan</option>
+                        <option value="Tuesday">Tuesday Plan</option>
+                        <option value="Wednesday">Wednesday Plan</option>
+                        <option value="Thursday">Thursday Plan</option>
+                        <option value="Friday">Friday Plan</option>
+                        <option value="Saturday">Saturday Plan</option>
+                        <option value="Sunday">Sunday Plan</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Scheduled Time</label>
+                      <input type="time" id="tplScheduledTime">
+                    </div>
+                  </div>
+
+                  <div class="form-grid-4" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem;">
+                    <div class="form-group">
+                      <label class="form-label">Calories</label>
+                      <input type="number" id="tplCal" placeholder="450" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Protein (g)</label>
+                      <input type="number" step="0.1" id="tplProtein" placeholder="35">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Carbs (g)</label>
+                      <input type="number" step="0.1" id="tplCarbs" placeholder="48">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Fat (g)</label>
+                      <input type="number" step="0.1" id="tplFat" placeholder="12">
+                    </div>
+                  </div>
+
+                  <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 0.5rem;">
+                    <button type="button" class="btn-secondary" onclick="app.toggleAddTemplateForm()">Cancel</button>
+                    <button type="submit" class="btn-primary" style="width: auto; padding: 0.5rem 1.25rem;">Save Template</button>
+                  </div>
+                </form>
+              </div>
+
+              <!-- Day Filter Chips -->
+              <div class="meal-filter-bar">
+                <button class="filter-chip active" data-day="All" onclick="app.filterMealTemplates('All')">All Meals</button>
+                <button class="filter-chip" data-day="Usual" onclick="app.filterMealTemplates('Usual')">Usual Staples</button>
+                <button class="filter-chip" data-day="Monday" onclick="app.filterMealTemplates('Monday')">Mon</button>
+                <button class="filter-chip" data-day="Tuesday" onclick="app.filterMealTemplates('Tuesday')">Tue</button>
+                <button class="filter-chip" data-day="Wednesday" onclick="app.filterMealTemplates('Wednesday')">Wed</button>
+                <button class="filter-chip" data-day="Thursday" onclick="app.filterMealTemplates('Thursday')">Thu</button>
+                <button class="filter-chip" data-day="Friday" onclick="app.filterMealTemplates('Friday')">Fri</button>
+                <button class="filter-chip" data-day="Saturday" onclick="app.filterMealTemplates('Saturday')">Sat</button>
+                <button class="filter-chip" data-day="Sunday" onclick="app.filterMealTemplates('Sunday')">Sun</button>
+              </div>
+
+              <div id="usualMealsGrid" class="usual-meals-grid" style="max-height: 440px; overflow-y: auto; padding-right: 0.25rem;"></div>
+            </div>
+          </div>
+
+          <!-- Section A0 (Collapsible): Go-To Recipes Library -->
+          <div class="panel-box collapsible-food-panel" id="goToRecipesBox" style="margin-bottom: 1.5rem;">
+            <div class="panel-header collapsible-food-header" onclick="app.toggleGoToRecipes()" role="button" tabindex="0" aria-expanded="false" aria-controls="goToRecipesBody">
+              <div class="panel-title">
+                <i data-lucide="book-open" style="width: 18px; height: 18px; color: var(--gold-dark);"></i>
+                <span>Your Go-To Recipes &amp; Pantry Picks</span>
+                <span class="dt-pill" id="goToRecipesCountBadge">21 Recipes</span>
+              </div>
+              <div style="display: flex; gap: 0.45rem; align-items: center;" onclick="event.stopPropagation()">
+                <button type="button" id="goToRecipesToggleBtn" class="btn-secondary collapse-toggle-pill" onclick="app.toggleGoToRecipes()" aria-expanded="false">
+                  <span id="goToRecipesToggleLabel">▼ Show Recipes</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="goToRecipesBody" style="display: none; margin-top: 1rem;">
+              <div style="margin-bottom: 0.85rem;">
+                <input type="text" id="goToRecipeFilterInput" placeholder="Filter recipes (e.g. Paneer, Skyr, Whey, Soya, Mushroom)..." oninput="app.renderGoToRecipesGrid(this.value)" style="width: 100%; max-width: 340px; font-size: 0.8rem; padding: 0.42rem 0.7rem;">
+              </div>
+              <!-- Closed-Loop Kitchen-to-Coach Suggestions -->
+              <div class="kitchen-chef-strip" id="kitchenChefStrip">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                  <div>
+                    <span class="dt-pill" style="margin-right: 0.4rem;">KITCHEN-TO-COACH AI</span>
+                    <strong style="font-size: 0.86rem;">🍳 Smart Meal Picks from Your Fridge &amp; Protein Target</strong>
+                  </div>
+                  <button type="button" class="grocery-mini-btn" onclick="app.renderKitchenChefSuggestions(true)">Refresh Picks</button>
+                </div>
+                <div id="kitchenChefSuggestionsList" class="kitchen-chef-grid"></div>
+              </div>
+              <div id="goToRecipesGrid" class="usual-meals-grid" style="max-height: 380px; overflow-y: auto; padding-right: 0.25rem;"></div>
+            </div>
           </div>
         </section>
 
@@ -4623,7 +4689,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.9.2-sleep-stage-calc"></script>
-  <script src="js/app.js?v=5.9.2-sleep-stage-calc"></script>
+  <script src="js/supabase-client.js?v=5.9.3-whey-food-order"></script>
+  <script src="js/app.js?v=5.9.3-whey-food-order"></script>
 </body>
 </html>

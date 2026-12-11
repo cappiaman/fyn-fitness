@@ -1255,7 +1255,7 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         {"kw": ["paneer", "panner", "cottage cheese"], "name": "Paneer", "cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["chicken breast", "chicken", "murgh"], "name": "Chicken Breast", "cal": 165, "p": 31.0, "c": 0.0, "f": 3.6, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["rolled oats", "oatmeal", "oats"], "name": "Rolled Oats", "cal": 375, "p": 12.5, "c": 67.5, "f": 7.5, "fib": 10.0, "unit": "40g", "base": 100, "mode": "weight", "default_g": 40},
-        {"kw": ["whey protein", "protein powder", "protein shake", "whey"], "name": "Whey Protein", "cal": 120, "p": 24.0, "c": 2.0, "f": 1.5, "fib": 0.0, "unit": "1 scoop", "base": 1, "mode": "count"},
+        {"kw": ["avvatar whey", "avvatar", "whey protein", "protein powder", "protein shake", "whey"], "name": "Avvatar Original Whey Protein", "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "unit": "1 scoop (35g)", "base": 1, "mode": "count"},
         {"kw": ["rice", "chawal"], "name": "Cooked Rice", "cal": 130, "p": 2.7, "c": 28.0, "f": 0.3, "fib": 0.4, "unit": "150g", "base": 100, "mode": "weight", "default_g": 150},
         {"kw": ["roti", "chapati", "phulka"], "name": "Wheat Roti", "cal": 85, "p": 3.0, "c": 18.0, "f": 0.4, "fib": 2.2, "unit": "1 piece", "base": 1, "mode": "count"},
         {"kw": ["bread", "toast", "sourdough"], "name": "Bread / Toast", "cal": 75, "p": 2.5, "c": 14.0, "f": 1.0, "fib": 1.5, "unit": "1 slice", "base": 1, "mode": "count"},
@@ -1454,7 +1454,9 @@ HEALTHIFYME_INDIAN_FOODS_DB = [
     {"name": "White Rice (1 cup cooked / 150g)", "alias": ["rice", "white rice", "chawal", "steamed rice"], "cal": 195, "p": 4.0, "c": 44.0, "f": 0.4, "fib": 0.6, "type": "Lunch", "notes": "HealthifyMe: 150g cooked basmati rice"},
     {"name": "Brown Rice (1 cup cooked / 150g)", "alias": ["brown rice"], "cal": 165, "p": 3.5, "c": 35.0, "f": 1.4, "fib": 2.8, "type": "Lunch", "notes": "HealthifyMe: 150g cooked brown rice"},
     {"name": "Sweet Potato (150g boiled)", "alias": ["sweet potato", "shakarkandi", "sweet potatoes"], "cal": 135, "p": 3.0, "c": 31.0, "f": 0.2, "fib": 4.5, "type": "Breakfast", "notes": "HealthifyMe: 150g boiled sweet potato"},
-    {"name": "Whey Protein (1 scoop / 32g)", "alias": ["whey", "whey protein", "protein shake", "scoop whey", "1 scoop whey"], "cal": 120, "p": 24.0, "c": 2.5, "f": 1.5, "fib": 0.0, "type": "Snack", "notes": "HealthifyMe: 1 standard scoop 100% whey in water"},
+    {"name": "Avvatar Original Whey Protein (1 Scoop / 35g)", "alias": ["avvatar", "avvatar whey", "avvatar original whey", "whey", "whey protein", "protein shake", "scoop whey", "1 scoop whey"], "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "type": "Snack", "notes": "Parag Milk Foods Label (35g): 142.9 kcal | P 28g | C 3g | F 2.1g | Na 75mg | Ca 170mg | Chol 5.6mg"},
+    {"name": "Avvatar Original Whey Protein (1.5 Scoops / 52.5g)", "alias": ["1.5 scoop whey", "1.5 scoops whey", "1.5 scoop avvatar"], "cal": 214, "p": 42.0, "c": 4.5, "f": 3.2, "fib": 0.0, "type": "Snack", "notes": "Parag Milk Foods Label (52.5g): 214.4 kcal | P 42g | C 4.5g | F 3.2g | Na 113mg | Ca 255mg"},
+    {"name": "Avvatar Original Whey Protein (2 Scoops / 70g)", "alias": ["2 scoop whey", "2 scoops whey", "2 scoop avvatar"], "cal": 286, "p": 56.0, "c": 6.0, "f": 4.2, "fib": 0.0, "type": "Snack", "notes": "Parag Milk Foods Label (70g): 285.8 kcal | P 56g | C 6g | F 4.2g | Na 150mg | Ca 340mg"},
     {"name": "Oats with Milk / Water (40g oats)", "alias": ["oats", "oatmeal"], "cal": 180, "p": 6.5, "c": 32.0, "f": 3.5, "fib": 4.5, "type": "Breakfast", "notes": "HealthifyMe: 40g rolled oats cooked"},
     {"name": "Poha (1 plate / 150g)", "alias": ["poha", "pohe"], "cal": 220, "p": 4.5, "c": 41.0, "f": 4.5, "fib": 2.0, "type": "Breakfast", "notes": "HealthifyMe: 1 plate kanda poha with peanuts"},
     {"name": "Upma (1 plate / 150g)", "alias": ["upma"], "cal": 210, "p": 5.0, "c": 35.0, "f": 5.5, "fib": 2.5, "type": "Breakfast", "notes": "HealthifyMe: 1 plate rava upma"},
@@ -1780,10 +1782,10 @@ GO_TO_RECIPES_DB = [
         ]
     },
     {
-        "name": "Avvatar Unflavoured Whey (1 Scoop / 35g)",
-        "alias": ["avvatar", "avvatar whey", "unflavoured whey"],
-        "cal": 130, "p": 28.0, "c": 2.0, "f": 1.0, "fib": 0.0, "type": "Snack",
-        "notes": "Pairing Whey Scoop: +130 kcal / +28g Protein.",
+        "name": "Avvatar Original Whey Protein (1 Scoop / 35g)",
+        "alias": ["avvatar", "avvatar whey", "avvatar original whey", "unflavoured whey"],
+        "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "type": "Snack",
+        "notes": "Parag Label (35g): 142.9 kcal | P 28g | C 3g | F 2.1g | Na 75mg | Ca 170mg | Chol 5.6mg.",
         "ingredients": [
             {"name": "Avvatar Unflavoured Whey", "qty": 35, "unit": "g"},
         ]
