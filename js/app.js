@@ -205,7 +205,10 @@ class FYNApp {
         if (res && res.user) {
           this.setCurrentUser(res.user);
           this.renderAuthenticatedState();
-          this.loadDashboard();
+          await this.loadDashboard();
+          if (this.currentView && this.currentView !== 'dashboard') {
+            this.navigate(this.currentView, null, false);
+          }
           return;
         }
       } catch (err) {
@@ -374,6 +377,15 @@ class FYNApp {
     } else if (viewName === 'protocol') {
       this.loadProtocol();
     } else if (viewName === 'food') {
+      if (!this.recipeFolders || !this.recipeFolders.length) {
+        this.recipeFolders = [
+          { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,chicken,high-protein' },
+          { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: 'breakfast,chilla,upma,oats,toast,egg' },
+          { id: 103, name: '15-Min Quick', icon: '⚡', color: '#3b82f6', auto_keywords: '15-minute,jar,wrap,salad,whey,platter,toastie' },
+          { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' }
+        ];
+      }
+      this.renderRecipeFoldersStrip();
       this.loadRecipeFoldersAndSaved();
       this.renderGoToRecipesGrid();
       this.renderKitchenChefSuggestions();
