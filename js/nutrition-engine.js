@@ -24,8 +24,20 @@
       per100: { cal: 20, p: 1.1, c: 1.6, f: 0.9, fib: 0.0, na: 85, k: 75, ca: 52, phos: 40, fe: 0.05, mg: 6, zn: 0.2, chol: 4, b12: 0.15, vitd: 1, sat: 0.55, unsat: 0.35, omega3: 0.01 }
     },
     {
+      id: 'skyr', name: 'Skyr / High-Protein Yogurt', category: 'Protein & Dairy',
+      kw: ['non-fat icelandic yogurt', 'icelandic yogurt', 'icelandic skyr', 'milky mist skyr', 'skyr yogurt', 'skyr yoghurt', 'skyr curd', 'skyr', 'skir'],
+      unitG: { g: 1, ml: 1, cup: 240, bowl: 150, tbsp: 15, serving: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 63, p: 11.0, c: 4.0, f: 0.2, fib: 0.0, na: 45, k: 150, ca: 110, phos: 150, fe: 0.1, mg: 11, zn: 0.5, chol: 5, b12: 0.5, vitd: 0, sat: 0.1, unsat: 0.1, omega3: 0.0 }
+    },
+    {
+      id: 'greek_yogurt', name: 'Greek Yogurt / Hung Curd', category: 'Protein & Dairy',
+      kw: ['greek yogurt', 'greek yoghurt', 'greek dahi', 'hung curd', 'strained yogurt', 'chakka dahi'],
+      unitG: { g: 1, ml: 1, cup: 240, bowl: 150, tbsp: 15, serving: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 97, p: 10.0, c: 4.0, f: 4.5, fib: 0.0, na: 40, k: 141, ca: 115, phos: 135, fe: 0.1, mg: 11, zn: 0.52, chol: 15, b12: 0.5, vitd: 2, sat: 2.8, unsat: 1.4, omega3: 0.02 }
+    },
+    {
       id: 'curd', name: 'Curd / Dahi', category: 'Protein & Dairy',
-      kw: ['hung curd', 'plain curd', 'greek yogurt', 'skyr', 'curd', 'dahi', 'yogurt'],
+      kw: ['plain curd', 'homemade curd', 'curd', 'dahi', 'yogurt', 'yoghurt'],
       unitG: { g: 1, ml: 1, katori: 150, bowl: 150, cup: 240, tbsp: 15, tsp: 5 }, defaultQty: 100, defaultUnit: 'g',
       per100: { cal: 60, p: 3.5, c: 4.5, f: 3.0, fib: 0.0, na: 46, k: 155, ca: 149, phos: 93, fe: 0.1, mg: 12, zn: 0.59, chol: 13, b12: 0.4, vitd: 2, sat: 1.9, unsat: 1.0, omega3: 0.02 }
     },
@@ -443,16 +455,140 @@
   function round1(v) { return Math.round((Number(v) || 0) * 10) / 10; }
   function round2(v) { return Math.round((Number(v) || 0) * 100) / 100; }
 
+  function damerauLevenshtein(a, b) {
+    const s = String(a || '').toLowerCase();
+    const t = String(b || '').toLowerCase();
+    const m = s.length, n = t.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    const d = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) d[i][0] = i;
+    for (let j = 0; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && s[i - 1] === t[j - 2] && s[i - 2] === t[j - 1]) {
+          d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+      }
+    }
+    return d[m][n];
+  }
+
+  function normalizeTypoToken(tok) {
+    return String(tok || '')
+      .toLowerCase()
+      .replace(/yoghurt/g, 'yogurt')
+      .replace(/ph/g, 'f')
+      .replace(/(.)\1+/g, '$1')
+      .trim();
+  }
+
+  const FUZZY_SKIP_WORDS = new Set([
+    'with', 'and', 'for', 'from', 'into', 'some', 'gram', 'grams', 'milligram', 'bowl', 'plate',
+    'cup', 'glass', 'made', 'cooked', 'boiled', 'fresh', 'raw', 'chopped', 'sliced', 'mixed',
+    'plain', 'lunch', 'dinner', 'breakfast', 'snack', 'meal', 'dish', 'water', 'food', 'plus',
+    'also', 'very', 'then', 'about', 'weighing', 'using', 'only', 'half', 'quarter'
+  ]);
+
+  function scoreFoodAgainstQuery(food, rawQuery) {
+    const q = String(rawQuery || '').toLowerCase().trim();
+    if (!q || !food) return 0;
+    let best = 0;
+    const qTokens = q.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+    const qNorm = normalizeTypoToken(q);
+
+    for (const k of (food.kw || [])) {
+      const kl = k.toLowerCase();
+      if (q === kl) return 1000 + kl.length;
+      const esc = kl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${esc}\\b`, 'i').test(q)) {
+        best = Math.max(best, 500 + kl.length);
+        continue;
+      }
+      if (kl.includes(q) && q.length >= 3) {
+        best = Math.max(best, 320 + (q.length / kl.length) * 80 + (kl.startsWith(q) ? 45 : 0));
+      }
+      // Fuzzy spelling-mistake check per token / bigram
+      const kTokens = kl.split(/\s+/);
+      for (const qt of qTokens) {
+        if (qt.length < 3 || FUZZY_SKIP_WORDS.has(qt)) continue;
+        const qtNorm = normalizeTypoToken(qt);
+        for (const kt of kTokens) {
+          if (kt.length < 3) continue;
+          if (kt.startsWith(qt) && qt.length >= 3) {
+            best = Math.max(best, 260 + qt.length * 10);
+          }
+          const maxEd = qt.length >= 7 ? 2 : (qt.length >= 4 ? 1 : 0);
+          const edRaw = damerauLevenshtein(qt, kt);
+          const edNorm = damerauLevenshtein(qtNorm, normalizeTypoToken(kt));
+          const ed = Math.min(edRaw, edNorm);
+          if (maxEd > 0 && ed <= maxEd && Math.abs(qt.length - kt.length) <= 2) {
+            best = Math.max(best, 220 - ed * 45 + Math.min(kt.length, 12));
+          }
+        }
+      }
+      // Multi-word fuzzy match (e.g. "skir yogut" vs "skyr yogurt")
+      if (q.length >= 4 && kl.length >= 4 && Math.abs(q.length - kl.length) <= 3) {
+        const med = Math.min(damerauLevenshtein(q, kl), damerauLevenshtein(qNorm, normalizeTypoToken(kl)));
+        const lim = kl.length >= 8 ? 2 : 1;
+        if (med <= lim) {
+          best = Math.max(best, 240 - med * 40 + kl.length);
+        }
+      }
+    }
+    // Also score against food display name for UI autocomplete
+    const fname = String(food.name || '').toLowerCase();
+    if (fname.includes(q) && q.length >= 2) {
+      best = Math.max(best, 340 + (fname.startsWith(q) ? 60 : 0) + (q.length / Math.max(1, fname.length)) * 50);
+    }
+    return best;
+  }
+
+  function fuzzyMatchLocalClinicalFood(query) {
+    const q = String(query || '').toLowerCase().trim();
+    if (!q || q.length < 3) return null;
+    const isSpecializedDairy = /\b(skyr|skir|icelandic|greek|hung|strained)\b/i.test(q);
+    let best = null;
+    let bestScore = 175;
+    for (const food of FYN_CLINICAL_FOODS) {
+      if (food.id === 'curd' && isSpecializedDairy) continue;
+      let sc = scoreFoodAgainstQuery(food, q);
+      if (sc > 175 && (food.id === 'skyr' || food.id === 'greek_yogurt')) sc += 40;
+      if (sc > bestScore) {
+        best = food;
+        bestScore = sc;
+      }
+    }
+    return best;
+  }
+
+  function searchClinicalFoodsFuzzy(query, limit = 6) {
+    const q = String(query || '').toLowerCase().trim();
+    if (!q) return [];
+    const scored = [];
+    for (const food of FYN_CLINICAL_FOODS) {
+      const sc = scoreFoodAgainstQuery(food, q);
+      if (sc >= 175) scored.push({ food, score: sc });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit).map(x => x.food);
+  }
+
   function matchLocalClinicalFood(query) {
     const q = String(query || '').toLowerCase().trim();
     if (!q) return null;
+    const isSpecializedDairy = /\b(skyr|skir|icelandic|greek|hung|strained)\b/i.test(q);
     let best = null;
     let bestScore = 0;
     for (const food of FYN_CLINICAL_FOODS) {
+      if (food.id === 'curd' && isSpecializedDairy) continue;
       for (const k of food.kw) {
         const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         if (new RegExp(`\\b${esc}\\b`, 'i').test(q)) {
-          const score = k.length + (q === k ? 100 : 0);
+          const specBoost = (food.id === 'skyr' || food.id === 'greek_yogurt') ? 40 : 0;
+          const score = k.length + specBoost + (q === k ? 100 : 0);
           if (score > bestScore) {
             best = food;
             bestScore = score;
@@ -460,7 +596,8 @@
         }
       }
     }
-    return best;
+    if (best) return best;
+    return fuzzyMatchLocalClinicalFood(q);
   }
 
   function resolveGramWeight(food, numVal, unitTok) {
@@ -829,6 +966,7 @@
     for (const pair of kwPairs) {
       const food = pair.food;
       if (seenFoodIds.has(food.id)) continue;
+      if (food.id === 'curd' && (seenFoodIds.has('skyr') || seenFoodIds.has('greek_yogurt'))) continue;
       const escMatched = pair.k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (!new RegExp(`\\b${escMatched}\\b`, 'i').test(remainingText)) continue;
       seenFoodIds.add(food.id);
@@ -874,6 +1012,41 @@
       const dispUnit = (chosenUnit === 'g' || chosenUnit === 'ml') ? chosenUnit : ` ${chosenUnit}`;
       const qtyStr = `${Number.isInteger(chosenNum) ? chosenNum : +chosenNum.toFixed(1)}${dispUnit}`;
       hits.push({ ...scalePer100(food.per100, grams, food.name, qtyStr), foodId: food.id, _explicit: !!explicitSpan });
+    }
+
+    // Spelling-mistake / typo recovery pass on unmatched words in remainingText
+    const cleanLeftover = remainingText.replace(/\s+/g, ' ').trim();
+    if (cleanLeftover.length >= 4) {
+      const segRx = /(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets)?\s*(?:of\s+)?([a-zA-Z][a-zA-Z\s-]{2,28}?)(?=\s+\d|\s*,|\s+and\b|\s+with\b|$)/gi;
+      let sm;
+      while ((sm = segRx.exec(cleanLeftover)) !== null) {
+        const candFoodTxt = sm[3].replace(/\b(and|with|of|in|fresh|raw|boiled|cooked|chopped)\b/gi, ' ').trim();
+        if (candFoodTxt.length < 4) continue;
+        const fuzzy = fuzzyMatchLocalClinicalFood(candFoodTxt);
+        if (!fuzzy || seenFoodIds.has(fuzzy.id)) continue;
+        seenFoodIds.add(fuzzy.id);
+        let cNum = parseFloat(sm[1]) || fuzzy.defaultQty || 100;
+        let cUnit = (sm[2] || '').toLowerCase();
+        if (['gm', 'gms', 'gram', 'grams'].includes(cUnit)) cUnit = 'g';
+        if (!cUnit) cUnit = (cNum > 8 && fuzzy.unitG.g && !fuzzy.unitG.pcs) ? 'g' : (fuzzy.defaultUnit || 'g');
+        if (['piece', 'pieces', 'pc', 'chapati', 'roti'].includes(cUnit)) cUnit = 'pcs';
+        const grams = resolveGramWeight(fuzzy, cNum, cUnit);
+        const dispUnit = (cUnit === 'g' || cUnit === 'ml') ? cUnit : ` ${cUnit}`;
+        const qtyStr = `${Number.isInteger(cNum) ? cNum : +cNum.toFixed(1)}${dispUnit}`;
+        hits.push({ ...scalePer100(fuzzy.per100, grams, fuzzy.name, qtyStr), foodId: fuzzy.id, _explicit: true });
+      }
+      // If whole remaining clause is a single misspelled ingredient without a qty (e.g. "beetrot")
+      if (hits.length === 0 && !/\d/.test(cleanLeftover)) {
+        const fuzzySolo = fuzzyMatchLocalClinicalFood(cleanLeftover);
+        if (fuzzySolo && !seenFoodIds.has(fuzzySolo.id)) {
+          seenFoodIds.add(fuzzySolo.id);
+          const cNum = fuzzySolo.defaultQty || 100;
+          const cUnit = fuzzySolo.defaultUnit || 'g';
+          const grams = resolveGramWeight(fuzzySolo, cNum, cUnit);
+          const dispUnit = (cUnit === 'g' || cUnit === 'ml') ? cUnit : ` ${cUnit}`;
+          hits.push({ ...scalePer100(fuzzySolo.per100, grams, fuzzySolo.name, `${cNum}${dispUnit}`), foodId: fuzzySolo.id, _explicit: false });
+        }
+      }
     }
     return hits;
   }
@@ -1341,6 +1514,9 @@ Respond ONLY with valid JSON:
     ACTIVE_GEMINI_MODELS,
     FOODS: FYN_CLINICAL_FOODS,
     matchLocalClinicalFood,
+    fuzzyMatchLocalClinicalFood,
+    searchClinicalFoodsFuzzy,
+    damerauLevenshtein,
     resolveGramWeight,
     scalePer100,
     fetchOnlineNutritionPer100,

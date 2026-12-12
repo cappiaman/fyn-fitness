@@ -7850,6 +7850,196 @@ class FYNApp {
     return [...goToRecipes, ...healthifyItems];
   }
 
+  _getUnifiedRelatableCatalog() {
+    const baseDb = this.getHealthifyMeDatabase().map(x => ({
+      ...x,
+      rawName: x.name,
+      category: x.isGoTo ? (x.folder || x.type || 'Go-To Recipes') : (x.type || 'Dishes & Meals'),
+      kind: x.isGoTo ? 'recipe' : 'dish',
+      defaultQty: x.defaultQty || null,
+      defaultUnit: x.defaultUnit || null
+    }));
+
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const clinicalItems = (eng && Array.isArray(eng.FOODS)) ? eng.FOODS.map(f => {
+      const qty = f.defaultQty || 100;
+      const unit = f.defaultUnit || 'g';
+      const grams = eng.resolveGramWeight ? eng.resolveGramWeight(f, qty, unit) : qty;
+      const sc = eng.scalePer100 ? eng.scalePer100(f.per100, grams, f.name, `${qty}${unit === 'g' || unit === 'ml' ? unit : ' ' + unit}`) : null;
+      const unitLabel = (unit === 'g' || unit === 'ml') ? `${qty}${unit}` : `${qty} ${unit}`;
+      return {
+        name: `${f.name} (${unitLabel})`,
+        rawName: f.name,
+        alias: f.kw || [],
+        cal: sc ? sc.calories : Math.round((f.per100?.cal || 0) * grams / 100),
+        p: sc ? sc.protein : +(((f.per100?.p || 0) * grams / 100).toFixed(1)),
+        c: sc ? sc.carbs : +(((f.per100?.c || 0) * grams / 100).toFixed(1)),
+        f: sc ? sc.fat : +(((f.per100?.f || 0) * grams / 100).toFixed(1)),
+        fib: sc ? sc.fiber : +(((f.per100?.fib || 0) * grams / 100).toFixed(1)),
+        type: /milk|oats|egg|chilla|idli|dosa|papaya/i.test(f.name) ? 'Breakfast' : (/whey|curd|skyr|chia|almond|walnut|pumpkin|banana|apple/i.test(f.name) ? 'Snack' : 'Lunch'),
+        category: f.category || 'Clinical Ingredient',
+        notes: `${f.category || 'Clinical Ingredient'} • ${f.per100?.cal || 0} kcal & ${f.per100?.p || 0}g P per 100g`,
+        kind: 'ingredient',
+        defaultQty: qty,
+        defaultUnit: unit,
+        per100: f.per100,
+        foodObj: f
+      };
+    }) : [];
+
+    const outingItems = Array.isArray(window.OUTING_MENU_DB) ? window.OUTING_MENU_DB.map(o => ({
+      name: o.name,
+      rawName: o.name,
+      alias: [...(o.alias || []), o.brand || '', o.category || ''].filter(Boolean),
+      cal: o.cal || 0,
+      p: o.p || 0,
+      c: o.c || 0,
+      f: o.f || 0,
+      fib: o.fib || 0,
+      type: 'Snack',
+      category: o.category || o.brand || 'Outing & Restaurant',
+      notes: o.notes || `${o.brand || 'Outing'} • ${o.serving || ''}`,
+      kind: 'outing'
+    })) : [];
+
+    const seen = new Set();
+    const unified = [];
+    // Prioritize Go-To recipes and Clinical Ingredients cleanly without duplicates
+    for (const item of [...baseDb, ...clinicalItems, ...outingItems]) {
+      const key = String(item.rawName || item.name).toLowerCase().replace(/\s*\([^)]*\)\s*/g, '').trim();
+      const fullKey = `${item.kind === 'ingredient' ? 'ing:' : 'dish:'}${key}`;
+      if (seen.has(fullKey)) continue;
+      seen.add(fullKey);
+      unified.push(item);
+    }
+    return unified;
+  }
+
+  _scoreRelatableFoodItem(item, rawQuery, mode = 'all') {
+    const q = String(rawQuery || '').toLowerCase().trim();
+    if (!q) return 0;
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const distFn = eng?.damerauLevenshtein || ((a, b) => (a === b ? 0 : 9));
+    const normTypo = s => String(s || '').toLowerCase().replace(/yoghurt/g, 'yogurt').replace(/ph/g, 'f').replace(/(.)\1+/g, '$1').trim();
+    const qNorm = normTypo(q);
+    const qTokens = q.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+
+    const hayStrings = [item.rawName || '', item.name || '', ...(item.alias || [])].filter(Boolean);
+    let score = 0;
+
+    for (const rawH of hayStrings) {
+      const h = rawH.toLowerCase().trim();
+      if (!h) continue;
+      if (h === q) {
+        score = Math.max(score, 1000);
+        continue;
+      }
+      if (h.startsWith(q)) {
+        score = Math.max(score, 560 + Math.min(40, q.length * 4));
+      } else if (h.includes(q)) {
+        score = Math.max(score, 440 + Math.round((q.length / Math.max(1, h.length)) * 60));
+      }
+
+      const hWords = h.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+      for (const qt of qTokens) {
+        if (qt.length < 2) continue;
+        const qtN = normTypo(qt);
+        for (const hw of hWords) {
+          if (hw === qt) {
+            score = Math.max(score, 460 + qt.length * 5);
+          } else if (hw.startsWith(qt) && qt.length >= 2) {
+            score = Math.max(score, 320 + qt.length * 8);
+          } else if (qt.length >= 3 && hw.length >= 3) {
+            const maxEd = qt.length >= 7 ? 2 : (qt.length >= 4 ? 1 : 0);
+            const ed = Math.min(distFn(qt, hw), distFn(qtN, normTypo(hw)));
+            if (maxEd > 0 && ed <= maxEd && Math.abs(qt.length - hw.length) <= 2) {
+              score = Math.max(score, 260 - ed * 50 + Math.min(hw.length, 10));
+            }
+          }
+        }
+      }
+
+      // Whole query vs whole alias fuzzy similarity (catches "cucmber", "skir yogurt", "chiken brest")
+      if (q.length >= 4 && h.length >= 4 && Math.abs(q.length - h.length) <= 4) {
+        const wholeEd = Math.min(distFn(q, h), distFn(qNorm, normTypo(h)));
+        const lim = Math.min(q.length, h.length) >= 7 ? 2 : 1;
+        if (wholeEd <= lim) {
+          score = Math.max(score, 340 - wholeEd * 55);
+        }
+      }
+    }
+
+    if (score <= 0) return 0;
+    if (mode === 'ingredient') {
+      if (item.kind === 'ingredient') score += 95;
+      else if (item.kind === 'dish') score += 20;
+    } else {
+      if (item.isGoTo) score += 45;
+      if (item.kind === 'ingredient') score += 25;
+    }
+    return score;
+  }
+
+  searchRelatableFoods(query, limit = 6, mode = 'all') {
+    const q = String(query || '').trim();
+    if (!q) return [];
+    const catalog = this._getUnifiedRelatableCatalog();
+    const scored = [];
+    for (const item of catalog) {
+      const sc = this._scoreRelatableFoodItem(item, q, mode);
+      if (sc > 0) scored.push({ item, score: sc });
+    }
+    scored.sort((a, b) => b.score - a.score);
+
+    const strong = scored.filter(x => x.score >= 165);
+    const results = [];
+    const usedNames = new Set();
+    const pushUnique = (entry) => {
+      const key = String(entry.item.name || '').toLowerCase();
+      if (usedNames.has(key)) return;
+      usedNames.add(key);
+      results.push({ ...entry.item, _matchScore: entry.score });
+    };
+
+    for (const entry of strong) {
+      if (results.length >= limit) break;
+      pushUnique(entry);
+    }
+
+    // Relatable Google-style expansion so typing e.g. "cucmber" or "skyr" yields 5-6 relatable dishes & ingredients
+    if (results.length >= 1 && results.length < Math.min(5, limit)) {
+      const primaryCat = results[0].category || '';
+      const relatablePool = catalog
+        .filter(c => !usedNames.has(String(c.name || '').toLowerCase()))
+        .map(c => {
+          let relScore = 0;
+          if (c.category && primaryCat && c.category === primaryCat) relScore += 70;
+          if (mode === 'ingredient' && c.kind === 'ingredient') relScore += 40;
+          if (c.isGoTo && mode !== 'ingredient') relScore += 35;
+          // Prefer items sharing at least one word root with primary hit
+          const rootWords = String(results[0].rawName || results[0].name).toLowerCase().split(/\s+/).filter(w => w.length >= 4);
+          if (rootWords.some(rw => String(c.name || '').toLowerCase().includes(rw) || (c.notes || '').toLowerCase().includes(rw))) {
+            relScore += 90;
+          }
+          return { item: c, score: relScore, _isRelatable: true };
+        })
+        .filter(x => x.score > 40)
+        .sort((a, b) => b.score - a.score);
+
+      for (const rel of relatablePool) {
+        if (results.length >= limit) break;
+        usedNames.add(String(rel.item.name || '').toLowerCase());
+        results.push({ ...rel.item, _isRelatable: true, _matchScore: rel.score });
+      }
+    } else if (results.length === 0 && scored.length > 0) {
+      for (const entry of scored.slice(0, limit)) {
+        if (entry.score >= 95) pushUnique(entry);
+      }
+    }
+
+    return results.slice(0, limit);
+  }
+
   onFoodSearchInput(query, context = 'quick') {
     const mapId = {
       quick: 'qFoodSuggestions',
@@ -7859,33 +8049,33 @@ class FYNApp {
     const dropdown = document.getElementById(mapId[context] || 'mainFoodSuggestions');
     if (!dropdown) return;
 
-    const q = (query || '').trim().toLowerCase();
+    const q = (query || '').trim();
     if (!q || q.length < 1) {
       dropdown.classList.remove('active');
       dropdown.innerHTML = '';
       return;
     }
 
-    const db = this.getHealthifyMeDatabase();
-    const matches = db.filter(item => {
-      if (item.name.toLowerCase().includes(q)) return true;
-      return (item.alias || []).some(a => a.toLowerCase().includes(q));
-    }).slice(0, 8);
-
+    const matches = this.searchRelatableFoods(q, 6, 'all');
     if (matches.length === 0) {
       dropdown.classList.remove('active');
       dropdown.innerHTML = '';
       return;
     }
 
-    dropdown.innerHTML = matches.map(item => `
-      <div class="food-suggestion-item" onclick="app.selectFoodSuggestion('${item.name.replace(/'/g, "\\'")}', '${context}')">
+    this._foodSuggestionResults = this._foodSuggestionResults || {};
+    this._foodSuggestionResults[context] = matches;
+
+    dropdown.innerHTML = matches.map((item, idx) => `
+      <div class="food-suggestion-item" onclick="app.selectFoodSuggestionByIdx('${context}', ${idx})">
         <div>
           <div class="food-suggestion-name">
             ${item.isGoTo ? '<span style="background:rgba(212,163,89,0.2);color:var(--gold-dark);font-size:0.65rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">GO-TO RECIPE</span>' : ''}
-            ${item.name}
+            ${item.kind === 'ingredient' ? '<span style="background:rgba(16,185,129,0.14);color:#047857;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">INGREDIENT</span>' : ''}
+            ${item._isRelatable ? '<span style="background:rgba(148,163,184,0.18);color:var(--text-muted);font-size:0.62rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:600;">RELATED</span>' : ''}
+            ${this.escapeHtmlSafe(item.name)}
           </div>
-          <div class="food-suggestion-notes">${item.notes || 'HealthifyMe Calibrated'}</div>
+          <div class="food-suggestion-notes">${this.escapeHtmlSafe(item.notes || 'Clinical IFCT / USDA Calibrated')}</div>
         </div>
         <div class="food-suggestion-macros">
           <span style="font-weight: 700; color: var(--gold-dark);">${item.cal} kcal</span>
@@ -7897,11 +8087,21 @@ class FYNApp {
     dropdown.classList.add('active');
   }
 
+  selectFoodSuggestionByIdx(context = 'quick', idx) {
+    const item = this._foodSuggestionResults?.[context]?.[idx];
+    if (!item) return;
+    this._applySelectedFoodItem(item, context);
+  }
+
   selectFoodSuggestion(foodName, context = 'quick') {
     const db = this.getHealthifyMeDatabase();
-    const item = db.find(x => x.name === foodName);
+    const item = db.find(x => x.name === foodName) || this.searchRelatableFoods(foodName, 1, 'all')[0];
     if (!item) return;
+    this._applySelectedFoodItem(item, context);
+  }
 
+  _applySelectedFoodItem(item, context = 'quick') {
+    if (!item) return;
     if (context === 'quick') {
       const nameInput = document.getElementById('qFoodName');
       const calInput = document.getElementById('qFoodCalories');
@@ -7919,7 +8119,7 @@ class FYNApp {
       if (typeSelect && item.type) typeSelect.value = item.type;
 
       if (noteEl) {
-        noteEl.textContent = `✓ Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes})`;
+        noteEl.textContent = `✓ Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes || ''})`;
         noteEl.style.display = 'block';
       }
 
@@ -7965,7 +8165,7 @@ class FYNApp {
       if (typeSelect && item.type) typeSelect.value = item.type;
 
       if (noteEl) {
-        noteEl.textContent = `✓ Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes})`;
+        noteEl.textContent = `✓ Auto-Filled: ${item.cal} kcal | ${item.p}g P | ${item.c}g C | ${item.f}g F (${item.notes || ''})`;
         noteEl.style.display = 'block';
       }
 
@@ -7974,6 +8174,64 @@ class FYNApp {
     }
 
     this.showToast(`Loaded "${item.name}" (${item.cal} kcal, ${item.p}g P)!`);
+  }
+
+  onAddLabIngSearch(scope = 'main', query = '') {
+    const dropdown = document.getElementById(`addLabIngSuggestions_${scope}`);
+    if (!dropdown) return;
+    const q = String(query || '').trim();
+    if (!q) {
+      dropdown.classList.remove('active');
+      dropdown.innerHTML = '';
+      return;
+    }
+    const matches = this.searchRelatableFoods(q, 6, 'ingredient');
+    if (matches.length === 0) {
+      dropdown.classList.remove('active');
+      dropdown.innerHTML = '';
+      return;
+    }
+    this._addLabIngSuggestionResults = this._addLabIngSuggestionResults || {};
+    this._addLabIngSuggestionResults[scope] = matches;
+
+    dropdown.innerHTML = matches.map((item, idx) => `
+      <div class="food-suggestion-item" onclick="app.selectAddLabIngSuggestion('${scope}', ${idx})">
+        <div>
+          <div class="food-suggestion-name">
+            ${item.kind === 'ingredient' ? '<span style="background:rgba(16,185,129,0.14);color:#047857;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">INGREDIENT</span>' : ''}
+            ${item._isRelatable ? '<span style="background:rgba(148,163,184,0.18);color:var(--text-muted);font-size:0.62rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:600;">RELATED</span>' : ''}
+            ${this.escapeHtmlSafe(item.rawName || item.name)}
+          </div>
+          <div class="food-suggestion-notes">${this.escapeHtmlSafe(item.notes || '')}</div>
+        </div>
+        <div class="food-suggestion-macros">
+          <span style="font-weight: 700; color: var(--gold-dark);">${item.cal} kcal</span>
+          <span>P: ${item.p}g • C: ${item.c}g • F: ${item.f}g</span>
+        </div>
+      </div>
+    `).join('');
+    dropdown.classList.add('active');
+  }
+
+  selectAddLabIngSuggestion(scope = 'main', idx) {
+    const item = this._addLabIngSuggestionResults?.[scope]?.[idx];
+    if (!item) return;
+    const nameEl = document.getElementById(`addLabIngName_${scope}`);
+    const qtyEl = document.getElementById(`addLabIngQty_${scope}`);
+    const unitEl = document.getElementById(`addLabIngUnit_${scope}`);
+    const dropdown = document.getElementById(`addLabIngSuggestions_${scope}`);
+
+    if (nameEl) nameEl.value = item.rawName || item.name;
+    if (unitEl && item.defaultUnit && ['g', 'ml', 'tsp', 'tbsp', 'scoop', 'pcs'].includes(item.defaultUnit)) {
+      unitEl.value = item.defaultUnit;
+      if (qtyEl && (qtyEl.value === '50' || item.defaultUnit !== 'g')) {
+        qtyEl.value = item.defaultQty || 50;
+      }
+    } else if (qtyEl && !qtyEl.value) {
+      qtyEl.value = item.defaultQty || 50;
+    }
+    if (dropdown) dropdown.classList.remove('active');
+    nameEl?.focus();
   }
 
   async estimateFoodWithAI(context = 'quick') {
@@ -9017,7 +9275,7 @@ class FYNApp {
               <i data-lucide="list" style="width: 14px; height: 14px; color: var(--gold-dark);"></i>
               <span>Itemized Ingredient Contributions (Edit Weight / Qty Live)</span>
             </span>
-            <span style="font-size: 0.69rem; color: var(--text-muted);">Adjust weight/unit below to recalibrate macros</span>
+            <span style="font-size: 0.69rem; color: var(--text-muted);">Click weight, kcal, protein, carbs, fat, or fiber to edit live</span>
           </div>
           ${ingredients.length > 0 ? `
             <div style="overflow-x: auto;">
@@ -9030,6 +9288,7 @@ class FYNApp {
                     <th>Protein</th>
                     <th>Carbs</th>
                     <th>Fat</th>
+                    <th>Fiber</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -9073,21 +9332,48 @@ class FYNApp {
                     const curUnit = parsed.unit;
                     const unitOpts = ['g', 'ml', 'tsp', 'tbsp', 'scoop', 'pcs', 'slice', 'serving'];
                     if (!unitOpts.includes(curUnit)) unitOpts.unshift(curUnit);
+                    const safeIngName = this.escapeHtmlSafe(ing.ingredient);
                     return `
                       <tr>
-                        <td style="font-weight: 600; color: var(--text-primary);">${this.escapeHtmlSafe(ing.ingredient)}</td>
+                        <td style="font-weight: 600; color: var(--text-primary);">${safeIngName}</td>
                         <td>
                           <div class="recipe-ing-edit-wrap">
-                            <input type="number" step="0.5" min="0" value="${curNum}" class="recipe-ing-edit-input" aria-label="Weight or quantity for ${this.escapeHtmlSafe(ing.ingredient)}" onchange="app.updateRecipeLabIngredientQty('${scope}', ${idx}, this.value)">
-                            <select class="recipe-ing-unit-select" aria-label="Unit for ${this.escapeHtmlSafe(ing.ingredient)}" onchange="app.updateRecipeLabIngredientUnit('${scope}', ${idx}, this.value)">
+                            <input type="number" step="0.5" min="0" value="${curNum}" class="recipe-ing-edit-input" aria-label="Weight or quantity for ${safeIngName}" onchange="app.updateRecipeLabIngredientQty('${scope}', ${idx}, this.value)">
+                            <select class="recipe-ing-unit-select" aria-label="Unit for ${safeIngName}" onchange="app.updateRecipeLabIngredientUnit('${scope}', ${idx}, this.value)">
                               ${unitOpts.map(u => `<option value="${this.escapeHtmlSafe(u)}" ${u === curUnit ? 'selected' : ''}>${this.escapeHtmlSafe(u)}</option>`).join('')}
                             </select>
                           </div>
                         </td>
-                        <td><strong>${ing.calories || 0}</strong> kcal</td>
-                        <td>${ing.protein || 0}g</td>
-                        <td>${ing.carbs || 0}g</td>
-                        <td>${ing.fat || 0}g</td>
+                        <td>
+                          <div class="recipe-macro-edit-wrap">
+                            <input type="number" step="1" min="0" value="${Math.round(Number(ing.calories || 0))}" class="recipe-macro-edit-input kcal" aria-label="Edit calories for ${safeIngName}" onchange="app.updateRecipeLabIngredientMacro('${scope}', ${idx}, 'calories', this.value)" onfocus="this.select()">
+                            <span class="recipe-macro-unit">kcal</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="recipe-macro-edit-wrap">
+                            <input type="number" step="0.1" min="0" value="${ing.protein || 0}" class="recipe-macro-edit-input" aria-label="Edit protein for ${safeIngName}" onchange="app.updateRecipeLabIngredientMacro('${scope}', ${idx}, 'protein', this.value)" onfocus="this.select()">
+                            <span class="recipe-macro-unit">g</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="recipe-macro-edit-wrap">
+                            <input type="number" step="0.1" min="0" value="${ing.carbs || 0}" class="recipe-macro-edit-input" aria-label="Edit carbs for ${safeIngName}" onchange="app.updateRecipeLabIngredientMacro('${scope}', ${idx}, 'carbs', this.value)" onfocus="this.select()">
+                            <span class="recipe-macro-unit">g</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="recipe-macro-edit-wrap">
+                            <input type="number" step="0.1" min="0" value="${ing.fat || 0}" class="recipe-macro-edit-input" aria-label="Edit fat for ${safeIngName}" onchange="app.updateRecipeLabIngredientMacro('${scope}', ${idx}, 'fat', this.value)" onfocus="this.select()">
+                            <span class="recipe-macro-unit">g</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="recipe-macro-edit-wrap">
+                            <input type="number" step="0.1" min="0" value="${ing.fiber || 0}" class="recipe-macro-edit-input" aria-label="Edit fiber for ${safeIngName}" onchange="app.updateRecipeLabIngredientMacro('${scope}', ${idx}, 'fiber', this.value)" onfocus="this.select()">
+                            <span class="recipe-macro-unit">g</span>
+                          </div>
+                        </td>
                         <td style="text-align: right;">
                           <button type="button" class="timeline-delete-btn" onclick="app.removeRecipeLabIngredient('${scope}', ${idx})" title="Remove ingredient">✕</button>
                         </td>
@@ -9101,7 +9387,10 @@ class FYNApp {
 
           <!-- Add Any Ingredient Manually Post-Analysis -->
           <div class="recipe-add-ing-bar">
-            <input type="text" id="addLabIngName_${scope}" placeholder="+ Add ingredient (e.g. Paneer, Chia Seeds, Whey)..." style="flex: 2; min-width: 150px; font-size: 0.78rem; padding: 0.34rem 0.55rem;">
+            <div class="food-search-wrapper" style="flex: 2; min-width: 150px; position: relative;">
+              <input type="text" id="addLabIngName_${scope}" autocomplete="off" placeholder="+ Add ingredient (e.g. Skyr, Cucumber, Whey)..." style="width: 100%; font-size: 0.78rem; padding: 0.34rem 0.55rem;" oninput="app.onAddLabIngSearch('${scope}', this.value)" onfocus="app.onAddLabIngSearch('${scope}', this.value)">
+              <div id="addLabIngSuggestions_${scope}" class="food-suggestions-dropdown recipe-lab-suggestions-dropdown"></div>
+            </div>
             <input type="number" step="0.5" min="0" id="addLabIngQty_${scope}" value="50" style="width: 70px; font-size: 0.78rem; padding: 0.34rem 0.45rem;">
             <select id="addLabIngUnit_${scope}" style="width: auto; font-size: 0.76rem; padding: 0.34rem 0.45rem;">
               <option value="g" selected>g</option>
@@ -9229,6 +9518,48 @@ class FYNApp {
     this.recalculateRecipeLabTotals(scope);
   }
 
+  updateRecipeLabIngredientMacro(scope = 'main', idx, field, rawVal) {
+    const data = this.lastAnalyzedRecipe[scope];
+    const ing = data?.ingredients_breakdown?.[idx];
+    if (!ing || !['calories', 'protein', 'carbs', 'fat', 'fiber'].includes(field)) return;
+
+    const cleanVal = Math.max(0, Number(rawVal) || 0);
+    const roundedVal = field === 'calories' ? Math.round(cleanVal) : +cleanVal.toFixed(1);
+    ing[field] = roundedVal;
+    ing._manualEdited = true;
+    ing.source = ing.source && String(ing.source).includes('Edited') ? ing.source : `${ing.source || 'Clinical'} (Edited)`;
+
+    const baseKeyMap = { calories: '_baseCal', protein: '_baseP', carbs: '_baseC', fat: '_baseF', fiber: '_baseFib' };
+    ing[baseKeyMap[field]] = roundedVal;
+
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const { num, unit } = this.parseRecipeQtyParts(ing.quantity);
+    const matched = eng ? eng.matchLocalClinicalFood(ing.ingredient) : null;
+    const grams = Number(ing.weight_g || (eng ? eng.resolveGramWeight(matched || { unitG: {} }, num, unit) : ((unit === 'g' || unit === 'ml') ? num : num * 50)));
+    if (grams > 0) {
+      ing.weight_g = grams;
+      if (!ing.per100) {
+        const s100 = 100 / grams;
+        ing.per100 = {
+          ...(matched?.per100 || {}),
+          cal: Math.round(Number(ing.calories || 0) * s100),
+          p: +((Number(ing.protein || 0) * s100)).toFixed(1),
+          c: +((Number(ing.carbs || 0) * s100)).toFixed(1),
+          f: +((Number(ing.fat || 0) * s100)).toFixed(1),
+          fib: +((Number(ing.fiber || 0) * s100)).toFixed(1)
+        };
+      } else {
+        const p100Map = { calories: 'cal', protein: 'p', carbs: 'c', fat: 'f', fiber: 'fib' };
+        ing.per100[p100Map[field]] = field === 'calories'
+          ? Math.round((roundedVal * 100) / grams)
+          : +((roundedVal * 100) / grams).toFixed(1);
+      }
+    }
+
+    this.recalculateRecipeLabTotals(scope);
+    this.showToast(`Updated ${ing.ingredient} ${field} to ${roundedVal}${field === 'calories' ? ' kcal' : 'g'}`);
+  }
+
   removeRecipeLabIngredient(scope = 'main', idx) {
     const data = this.lastAnalyzedRecipe[scope];
     if (!data || !Array.isArray(data.ingredients_breakdown)) return;
@@ -9251,18 +9582,32 @@ class FYNApp {
     if (!data) return;
     if (!Array.isArray(data.ingredients_breakdown)) data.ingredients_breakdown = [];
 
+    const addDrop = document.getElementById(`addLabIngSuggestions_${scope}`);
+    if (addDrop) addDrop.classList.remove('active');
+
     const queryStr = `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit} ${name}`;
     let parsedItem = null;
-    try {
-      const res = await this.apiFetch('/api/ai/recipe-voice-analyze', {
-        method: 'POST',
-        body: { images: [], voice_text: queryStr, meal_type: data.meal_type || 'Lunch' }
-      });
-      const cand = res?.result?.ingredients_breakdown?.[0];
-      if (cand && cand.ingredient !== 'Custom Prepared Ingredients' && cand.ingredient !== 'Custom Prepared Dish Ingredients') {
-        parsedItem = cand;
+    const eng = window.FYN_NUTRITION_ENGINE;
+    if (eng?.matchLocalClinicalFood) {
+      const localMatch = eng.matchLocalClinicalFood(name);
+      if (localMatch) {
+        const grams = eng.resolveGramWeight(localMatch, qty, unit);
+        const qStr = `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit}`;
+        parsedItem = eng.scalePer100(localMatch.per100, grams, localMatch.name, qStr);
       }
-    } catch (_) {}
+    }
+    if (!parsedItem) {
+      try {
+        const res = await this.apiFetch('/api/ai/recipe-voice-analyze', {
+          method: 'POST',
+          body: { images: [], voice_text: queryStr, meal_type: data.meal_type || 'Lunch' }
+        });
+        const cand = res?.result?.ingredients_breakdown?.[0];
+        if (cand && cand.ingredient !== 'Custom Prepared Ingredients' && cand.ingredient !== 'Custom Prepared Dish Ingredients' && cand.ingredient !== 'Custom Prepared Dish') {
+          parsedItem = cand;
+        }
+      } catch (_) {}
+    }
 
     if (!parsedItem) {
       try {

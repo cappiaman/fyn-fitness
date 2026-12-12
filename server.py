@@ -1184,7 +1184,9 @@ _ONLINE_FOOD_CACHE_PY = {}
 CLINICAL_FOODS_PY = [
     {"id": "paneer", "name": "Paneer (Fresh)", "cat": "Protein & Dairy", "kw": ["low fat paneer", "low-fat paneer", "fresh paneer", "raw paneer", "paneer", "panner", "paner", "cottage cheese"], "unit_g": {"g": 1, "pcs": 30, "cube": 15, "cup": 150, "katori": 150, "serving": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "na": 22, "k": 130, "ca": 480, "phos": 330, "fe": 0.2, "mg": 22, "zn": 2.7, "chol": 60, "b12": 0.8, "vitd": 10, "sat": 13.0, "unsat": 7.8, "omega3": 0.1}},
     {"id": "chaas", "name": "Homemade Chaas (Buttermilk)", "cat": "Protein & Dairy", "kw": ["homemade chaas", "spiced chaas", "masala chaas", "chaas", "chhaas", "chach", "buttermilk", "mattha"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "serving": 200}, "default_qty": 200, "default_unit": "ml", "per100": {"cal": 20, "p": 1.1, "c": 1.6, "f": 0.9, "fib": 0.0, "na": 85, "k": 75, "ca": 52, "phos": 40, "fe": 0.05, "mg": 6, "zn": 0.2, "chol": 4, "b12": 0.15, "vitd": 1, "sat": 0.55, "unsat": 0.35, "omega3": 0.01}},
-    {"id": "curd", "name": "Curd / Dahi", "cat": "Protein & Dairy", "kw": ["hung curd", "plain curd", "greek yogurt", "skyr", "curd", "dahi", "yogurt"], "unit_g": {"g": 1, "ml": 1, "katori": 150, "bowl": 150, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "na": 46, "k": 155, "ca": 149, "phos": 93, "fe": 0.1, "mg": 12, "zn": 0.59, "chol": 13, "b12": 0.4, "vitd": 2, "sat": 1.9, "unsat": 1.0, "omega3": 0.02}},
+    {"id": "skyr", "name": "Skyr / High-Protein Yogurt", "cat": "Protein & Dairy", "kw": ["non-fat icelandic yogurt", "icelandic yogurt", "icelandic skyr", "milky mist skyr", "skyr yogurt", "skyr yoghurt", "skyr curd", "skyr", "skir"], "unit_g": {"g": 1, "ml": 1, "cup": 240, "bowl": 150, "tbsp": 15, "serving": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 63, "p": 11.0, "c": 4.0, "f": 0.2, "fib": 0.0, "na": 45, "k": 150, "ca": 110, "phos": 150, "fe": 0.1, "mg": 11, "zn": 0.5, "chol": 5, "b12": 0.5, "vitd": 0, "sat": 0.1, "unsat": 0.1, "omega3": 0.0}},
+    {"id": "greek_yogurt", "name": "Greek Yogurt / Hung Curd", "cat": "Protein & Dairy", "kw": ["greek yogurt", "greek yoghurt", "greek dahi", "hung curd", "strained yogurt", "chakka dahi"], "unit_g": {"g": 1, "ml": 1, "cup": 240, "bowl": 150, "tbsp": 15, "serving": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 97, "p": 10.0, "c": 4.0, "f": 4.5, "fib": 0.0, "na": 40, "k": 141, "ca": 115, "phos": 135, "fe": 0.1, "mg": 11, "zn": 0.52, "chol": 15, "b12": 0.5, "vitd": 2, "sat": 2.8, "unsat": 1.4, "omega3": 0.02}},
+    {"id": "curd", "name": "Curd / Dahi", "cat": "Protein & Dairy", "kw": ["plain curd", "homemade curd", "curd", "dahi", "yogurt", "yoghurt"], "unit_g": {"g": 1, "ml": 1, "katori": 150, "bowl": 150, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "na": 46, "k": 155, "ca": 149, "phos": 93, "fe": 0.1, "mg": 12, "zn": 0.59, "chol": 13, "b12": 0.4, "vitd": 2, "sat": 1.9, "unsat": 1.0, "omega3": 0.02}},
     {"id": "toned_milk", "name": "Toned Milk (3% Fat)", "cat": "Protein & Dairy", "kw": ["double toned milk", "amul taaza", "amul toned milk", "toned milk", "low fat milk", "skim milk", "slim milk"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 59, "p": 3.0, "c": 4.8, "f": 3.0, "fib": 0.0, "na": 44, "k": 145, "ca": 120, "phos": 93, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 10, "b12": 0.45, "vitd": 40, "sat": 1.9, "unsat": 1.0, "omega3": 0.03}},
     {"id": "full_cream_milk", "name": "Full-Cream Milk", "cat": "Protein & Dairy", "kw": ["full cream milk", "full-cream milk", "amul gold", "buffalo milk"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 87, "p": 3.4, "c": 4.9, "f": 6.0, "fib": 0.0, "na": 44, "k": 143, "ca": 122, "phos": 95, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 18, "b12": 0.45, "vitd": 40, "sat": 3.8, "unsat": 1.9, "omega3": 0.04}},
     {"id": "milk", "name": "Whole / Cow Milk", "cat": "Protein & Dairy", "kw": ["cow milk", "whole milk", "milk", "doodh"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "na": 44, "k": 143, "ca": 120, "phos": 93, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 12, "b12": 0.45, "vitd": 40, "sat": 2.1, "unsat": 1.2, "omega3": 0.03}},
@@ -1234,6 +1236,9 @@ CLINICAL_FOODS_PY = [
     {"id": "green_beans", "name": "Green Beans", "cat": "Vegetables", "kw": ["french beans", "green beans", "beans", "bean"], "unit_g": {"g": 1, "cup": 110, "bowl": 100}, "default_qty": 50, "default_unit": "g", "per100": {"cal": 31, "p": 1.8, "c": 7.0, "f": 0.2, "fib": 2.7, "na": 6, "k": 211, "ca": 37, "phos": 38, "fe": 1.03, "mg": 25, "zn": 0.24, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.05, "unsat": 0.12, "omega3": 0.04}},
     {"id": "broccoli", "name": "Broccoli", "cat": "Vegetables", "kw": ["broccoli"], "unit_g": {"g": 1, "cup": 90, "floret": 20, "pcs": 25}, "default_qty": 80, "default_unit": "g", "per100": {"cal": 34, "p": 2.8, "c": 6.6, "f": 0.4, "fib": 2.6, "na": 33, "k": 316, "ca": 47, "phos": 66, "fe": 0.73, "mg": 21, "zn": 0.41, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.04, "unsat": 0.2, "omega3": 0.02}},
     {"id": "spinach", "name": "Spinach (Palak)", "cat": "Vegetables", "kw": ["spinach", "palak"], "unit_g": {"g": 1, "cup": 30, "bowl": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 23, "p": 2.9, "c": 3.6, "f": 0.4, "fib": 2.2, "na": 79, "k": 558, "ca": 99, "phos": 49, "fe": 2.71, "mg": 79, "zn": 0.53, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.06, "unsat": 0.2, "omega3": 0.14}},
+    {"id": "beetroot", "name": "Beetroot", "cat": "Vegetables", "kw": ["beetroot", "beet"], "unit_g": {"g": 1, "pcs": 85, "medium": 85}, "default_qty": 80, "default_unit": "g", "per100": {"cal": 43, "p": 1.6, "c": 9.6, "f": 0.2, "fib": 2.8, "na": 78, "k": 325, "ca": 16, "phos": 40, "fe": 0.8, "mg": 23, "zn": 0.35, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.03, "unsat": 0.1, "omega3": 0.0}},
+    {"id": "lauki", "name": "Lauki (Bottle Gourd)", "cat": "Vegetables", "kw": ["bottle gourd", "lauki", "dudhi", "ghiya"], "unit_g": {"g": 1, "bowl": 150, "katori": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 15, "p": 0.6, "c": 3.4, "f": 0.0, "fib": 1.1, "na": 2, "k": 150, "ca": 26, "phos": 13, "fe": 0.2, "mg": 11, "zn": 0.7, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.0, "unsat": 0.0, "omega3": 0.0}},
+    {"id": "salad", "name": "Fresh Green Salad", "cat": "Vegetables", "kw": ["green salad", "kachumber", "salad"], "unit_g": {"g": 1, "bowl": 150, "plate": 150}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 20, "p": 1.1, "c": 4.0, "f": 0.2, "fib": 1.8, "na": 12, "k": 220, "ca": 24, "phos": 28, "fe": 0.55, "mg": 16, "zn": 0.22, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.03, "unsat": 0.1, "omega3": 0.02}},
     {"id": "chia", "name": "Chia Seeds", "cat": "Nuts & Seeds", "kw": ["black chia seeds", "chia seeds", "chia seed", "chia"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 12}, "default_qty": 5, "default_unit": "g", "per100": {"cal": 486, "p": 16.5, "c": 42.1, "f": 30.7, "fib": 34.4, "na": 16, "k": 407, "ca": 631, "phos": 860, "fe": 7.72, "mg": 335, "zn": 4.58, "chol": 0, "b12": 0, "vitd": 0, "sat": 3.33, "unsat": 27.37, "omega3": 17.83}},
     {"id": "sesame", "name": "Sesame Seeds (Til)", "cat": "Nuts & Seeds", "kw": ["white sesame seeds", "sesame seeds", "sesame seed", "sesame", "til"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 12}, "default_qty": 5, "default_unit": "g", "per100": {"cal": 573, "p": 17.7, "c": 23.4, "f": 49.7, "fib": 11.8, "na": 11, "k": 468, "ca": 975, "phos": 629, "fe": 14.55, "mg": 351, "zn": 7.75, "chol": 0, "b12": 0, "vitd": 0, "sat": 6.96, "unsat": 40.5, "omega3": 0.38}},
     {"id": "flax", "name": "Flaxseeds (Alsi)", "cat": "Nuts & Seeds", "kw": ["flax seeds", "flaxseeds", "flaxseed", "alsi"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 10}, "default_qty": 10, "default_unit": "g", "per100": {"cal": 534, "p": 18.3, "c": 28.9, "f": 42.2, "fib": 27.3, "na": 30, "k": 813, "ca": 255, "phos": 642, "fe": 5.73, "mg": 392, "zn": 4.34, "chol": 0, "b12": 0, "vitd": 0, "sat": 3.7, "unsat": 36.6, "omega3": 22.8}},
@@ -1247,18 +1252,103 @@ CLINICAL_FOODS_PY = [
     {"id": "water", "name": "Plain Drinking Water", "cat": "Hydration", "kw": ["plain drinking water", "drinking water", "plain water", "water"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 0, "p": 0, "c": 0, "f": 0, "fib": 0, "na": 0, "k": 0, "ca": 0, "phos": 0, "fe": 0, "mg": 0, "zn": 0, "chol": 0, "b12": 0, "vitd": 0, "sat": 0, "unsat": 0, "omega3": 0}},
 ]
 
+_FUZZY_SKIP_PY = {
+    "with", "and", "for", "from", "into", "some", "gram", "grams", "milligram", "bowl", "plate",
+    "cup", "glass", "made", "cooked", "boiled", "fresh", "raw", "chopped", "sliced", "mixed",
+    "plain", "lunch", "dinner", "breakfast", "snack", "meal", "dish", "water", "food", "plus",
+    "also", "very", "then", "about", "weighing", "using", "only", "half", "quarter"
+}
+
+def _damerau_levenshtein_py(a: str, b: str) -> int:
+    s, t = (a or "").lower(), (b or "").lower()
+    m, n = len(s), len(t)
+    if m == 0: return n
+    if n == 0: return m
+    d = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(m + 1): d[i][0] = i
+    for j in range(n + 1): d[0][j] = j
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            cost = 0 if s[i - 1] == t[j - 1] else 1
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if i > 1 and j > 1 and s[i - 1] == t[j - 2] and s[i - 2] == t[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[m][n]
+
+def _normalize_typo_tok_py(tok: str) -> str:
+    return re.sub(r'(.)\1+', r'\1', (tok or "").lower().replace("yoghurt", "yogurt").replace("ph", "f")).strip()
+
+def _score_food_py(food: dict, raw_query: str) -> float:
+    q = (raw_query or "").strip().lower()
+    if not q or not food:
+        return 0.0
+    best = 0.0
+    q_tokens = [t for t in re.sub(r'[^a-z\s]', ' ', q).split() if t]
+    q_norm = _normalize_typo_tok_py(q)
+    for k in food.get("kw", []):
+        kl = k.lower()
+        if q == kl:
+            return 1000.0 + len(kl)
+        if re.search(rf'\b{re.escape(kl)}\b', q):
+            best = max(best, 500.0 + len(kl))
+            continue
+        if kl.find(q) >= 0 and len(q) >= 3:
+            best = max(best, 320.0 + (len(q) / len(kl)) * 80.0 + (45.0 if kl.startswith(q) else 0.0))
+        k_tokens = kl.split()
+        for qt in q_tokens:
+            if len(qt) < 3 or qt in _FUZZY_SKIP_PY:
+                continue
+            qt_norm = _normalize_typo_tok_py(qt)
+            for kt in k_tokens:
+                if len(kt) < 3:
+                    continue
+                if kt.startswith(qt) and len(qt) >= 3:
+                    best = max(best, 260.0 + len(qt) * 10.0)
+                max_ed = 2 if len(qt) >= 7 else (1 if len(qt) >= 4 else 0)
+                ed = min(_damerau_levenshtein_py(qt, kt), _damerau_levenshtein_py(qt_norm, _normalize_typo_tok_py(kt)))
+                if max_ed > 0 and ed <= max_ed and abs(len(qt) - len(kt)) <= 2:
+                    best = max(best, 220.0 - ed * 45.0 + min(len(kt), 12))
+        if len(q) >= 4 and len(kl) >= 4 and abs(len(q) - len(kl)) <= 3:
+            med = min(_damerau_levenshtein_py(q, kl), _damerau_levenshtein_py(q_norm, _normalize_typo_tok_py(kl)))
+            lim = 2 if len(kl) >= 8 else 1
+            if med <= lim:
+                best = max(best, 240.0 - med * 40.0 + len(kl))
+    return best
+
+def _fuzzy_match_clinical_food_py(query: str):
+    q = (query or "").strip().lower()
+    if len(q) < 3:
+        return None
+    is_specialized_dairy = bool(re.search(r'\b(skyr|skir|icelandic|greek|hung|strained)\b', q))
+    best, best_score = None, 175.0
+    for f in CLINICAL_FOODS_PY:
+        if f["id"] == "curd" and is_specialized_dairy:
+            continue
+        sc = _score_food_py(f, q)
+        if sc > 175.0 and f["id"] in ("skyr", "greek_yogurt"):
+            sc += 40.0
+        if sc > best_score:
+            best, best_score = f, sc
+    return best
+
 def _match_clinical_food_py(query: str):
     q = (query or "").strip().lower()
     if not q:
         return None
+    is_specialized_dairy = bool(re.search(r'\b(skyr|skir|icelandic|greek|hung|strained)\b', q))
     best, best_score = None, 0
     for f in CLINICAL_FOODS_PY:
+        if f["id"] == "curd" and is_specialized_dairy:
+            continue
         for k in f["kw"]:
             if re.search(rf'\b{re.escape(k)}\b', q):
-                sc = len(k) + (100 if q == k else 0)
+                spec_boost = 40 if f["id"] in ("skyr", "greek_yogurt") else 0
+                sc = len(k) + spec_boost + (100 if q == k else 0)
                 if sc > best_score:
                     best, best_score = f, sc
-    return best
+    if best:
+        return best
+    return _fuzzy_match_clinical_food_py(q)
 
 def _resolve_grams_py(food: dict, num_val: float, unit_tok: str) -> float:
     num = max(0.0, float(num_val or 0))
@@ -1538,6 +1628,8 @@ def _parse_voice_clinical_py(voice_clean: str, default_meal_type: str = "Lunch")
         for hit_kw, cf in kw_pairs:
             if cf["id"] in seen_food_ids:
                 continue
+            if cf["id"] == "curd" and ("skyr" in seen_food_ids or "greek_yogurt" in seen_food_ids):
+                continue
             if not re.search(rf'\b{re.escape(hit_kw)}\b', rem_txt, flags=re.IGNORECASE):
                 continue
             seen_food_ids.add(cf["id"])
@@ -1573,6 +1665,40 @@ def _parse_voice_clinical_py(voice_clean: str, default_meal_type: str = "Lunch")
             du = cunit if cunit in ('g', 'ml') else f' {cunit}'
             qstr = f"{int(cnum) if float(cnum).is_integer() else round(cnum, 1)}{du}"
             _add_item({**_scale_per100_py(cf["per100"], grams, cf["name"], qstr), "_explicit": bool(espan)})
+
+        # Spelling-mistake recovery pass on leftover tokens before remote lookup
+        clean_left = re.sub(r'\s+', ' ', rem_txt).strip()
+        if len(clean_left) >= 4:
+            for sm in re.finditer(r'(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets)?\s*(?:of\s+)?([a-zA-Z][a-zA-Z\s-]{2,28}?)(?=\s+\d|\s*,|\s+and\b|\s+with\b|$)', clean_left, flags=re.IGNORECASE):
+                cand_txt = re.sub(r'\b(and|with|of|in|fresh|raw|boiled|cooked|chopped)\b', ' ', sm.group(3), flags=re.IGNORECASE).strip()
+                if len(cand_txt) < 4:
+                    continue
+                fuzzy_cf = _fuzzy_match_clinical_food_py(cand_txt)
+                if not fuzzy_cf or fuzzy_cf["id"] in seen_food_ids:
+                    continue
+                seen_food_ids.add(fuzzy_cf["id"])
+                found_any = True
+                cnum = float(sm.group(1)) or fuzzy_cf["default_qty"]
+                cunit = (sm.group(2) or '').lower()
+                if cunit in ('gm', 'gms', 'gram', 'grams'): cunit = 'g'
+                if not cunit:
+                    cunit = 'g' if (cnum > 8 and 'g' in fuzzy_cf['unit_g'] and 'pcs' not in fuzzy_cf['unit_g']) else fuzzy_cf['default_unit']
+                if cunit in ('piece', 'pieces', 'pc', 'chapati', 'roti'): cunit = 'pcs'
+                grams = _resolve_grams_py(fuzzy_cf, cnum, cunit)
+                du = cunit if cunit in ('g', 'ml') else f' {cunit}'
+                qstr = f"{int(cnum) if float(cnum).is_integer() else round(cnum, 1)}{du}"
+                _add_item({**_scale_per100_py(fuzzy_cf["per100"], grams, fuzzy_cf["name"], qstr), "_explicit": True})
+                rem_txt = rem_txt.replace(sm.group(0), ' ', 1)
+
+            if not found_any and not re.search(r'\d', clean_left):
+                fuzzy_solo = _fuzzy_match_clinical_food_py(clean_left)
+                if fuzzy_solo and fuzzy_solo["id"] not in seen_food_ids:
+                    seen_food_ids.add(fuzzy_solo["id"])
+                    found_any = True
+                    cnum, cunit = fuzzy_solo["default_qty"], fuzzy_solo["default_unit"]
+                    grams = _resolve_grams_py(fuzzy_solo, cnum, cunit)
+                    du = cunit if cunit in ('g', 'ml') else f' {cunit}'
+                    _add_item({**_scale_per100_py(fuzzy_solo["per100"], grams, fuzzy_solo["name"], f"{cnum}{du}"), "_explicit": False})
 
         if not found_any and len(ptxt) > 2 and not _is_non_food_fragment_py(ptxt):
             qm = re.match(r'(\d+(?:\.\d+)?)\s*(g|ml|tsp|tbsp|scoop|pcs?)?\s*(?:of\s+)?(.+)', ptxt, flags=re.IGNORECASE)

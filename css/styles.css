@@ -3849,14 +3849,18 @@ body.light-theme .garmin-brand-pill {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-white);
+  background: var(--bg-elevated, #ffffff);
+  border: 1px solid var(--border-medium, rgba(0, 0, 0, 0.14));
   border-radius: var(--radius-md);
-  max-height: 280px;
+  max-height: 310px;
   overflow-y: auto;
-  z-index: 999;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  z-index: 9999;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2);
   display: none;
+}
+
+.food-suggestions-dropdown.active {
+  display: block;
 }
 
 .food-suggestion-item {
@@ -3875,26 +3879,38 @@ body.light-theme .garmin-brand-pill {
 }
 
 .food-suggestion-item:hover, .food-suggestion-item.active {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(212, 163, 89, 0.12);
 }
 
+.food-suggestion-name,
 .food-sugg-name {
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--text-primary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
 }
 
+.food-suggestion-notes,
 .food-sugg-portion {
   font-size: 0.72rem;
   color: var(--text-muted);
+  margin-top: 2px;
 }
 
+.food-suggestion-macros,
 .food-sugg-macros {
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  color: var(--gold-dark);
+  color: var(--text-secondary);
   white-space: nowrap;
   text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
 .food-ai-badge {
@@ -6451,6 +6467,77 @@ body.light-theme .garmin-brand-pill {
   padding: 0.25rem 0.35rem !important;
   font-size: 0.74rem !important;
   border-radius: 6px;
+}
+
+.recipe-macro-edit-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 6px;
+  padding: 1px 2px;
+  transition: background var(--transition-fast);
+}
+
+.recipe-macro-edit-wrap:hover {
+  background: rgba(212, 163, 89, 0.12);
+}
+
+.recipe-macro-edit-input {
+  width: 54px !important;
+  padding: 0.22rem 0.3rem !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  font-family: var(--font-mono);
+  text-align: right;
+  border-radius: 6px;
+  border: 1px dashed rgba(212, 163, 89, 0.45) !important;
+  background: transparent !important;
+  color: var(--text-primary) !important;
+  cursor: pointer;
+}
+
+.recipe-macro-edit-input.kcal {
+  width: 60px !important;
+  color: var(--gold-dark) !important;
+}
+
+.recipe-macro-edit-input:focus {
+  outline: none;
+  border-style: solid !important;
+  border-color: var(--gold-dark) !important;
+  background: var(--bg-card) !important;
+  cursor: text;
+}
+
+.recipe-macro-unit {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.recipe-lab-suggestions-dropdown {
+  min-width: min(360px, 85vw);
+}
+
+@media (max-width: 600px) {
+  .recipe-add-ing-bar .food-search-wrapper {
+    flex: 1 1 100% !important;
+  }
+  .recipe-lab-suggestions-dropdown {
+    left: 0;
+    right: 0;
+    min-width: 0;
+    width: 100%;
+  }
+  .food-suggestion-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .food-suggestion-macros,
+  .food-sugg-macros {
+    align-items: flex-start;
+    text-align: left;
+    white-space: normal;
+  }
 }
 
 .recipe-add-ing-bar {
