@@ -1440,12 +1440,14 @@ def _extract_container_dish_meta_py(raw_text: str):
     san = re.sub(r'\s+', ' ', san).strip()
 
     det_title, det_serving, cleaned_body = '', '', san
+    exp_wt_rx = r'\d+(?:\.\d+)?\s*(?:g|ml|kg|tsp|tbsp|scoop|scoops|slice|slices|pcs?|piece|pieces|katori|bowl|cup|glass|egg|roti|chapati)\b'
+    cont_vol_rx = r'\b\d+(?:\.\d+)?\s*(?:ml|l|g|oz)?\s*(?:sized\s+|size\s+)?(?:bowl|katori|plate|cup|mug|glass|dabba|tiffin|container|box|pot|pan|kadhai|kadai|skillet|platter|serving)\b(?:\s+of\b)?'
     pre_rx = r'^(?:(?:today|yesterday|this\s+morning|tonight|for\s+(?:breakfast|lunch|dinner|post-workout|pre-workout|snack))\s*,?\s*)*(?:(?:i\s+just|i\s+also|i|we)\s+)?(?:(?:had|ate|eat|eaten|took|drank|made|cooked|prepared|consumed)\s+)*(?:a|an|some|the|my)?\s*(?:(\d+(?:\.\d+)?)\s*(ml|g|katori|bowl|plate|cup|glass|serving)(?:\s+(?:bowl|plate|cup|katori|glass|serving))?\s+(?:of\s+)?)?([a-z0-9\s\-\']+?)\s+\b(?:made\s+with|made\s+from|prepared\s+with|prepared\s+using|cooked\s+with|cooked\s+using|using|containing|with\s+ingredients)\b[:\s]*(.+)$'
     pm = re.match(pre_rx, san, flags=re.IGNORECASE)
     if pm:
         cqty, cunit, raw_t, rest_ing = pm.group(1) or '', (pm.group(2) or '').lower(), (pm.group(3) or '').strip(), (pm.group(4) or '').strip()
         has_comma = bool(re.search(r',\s*\d', raw_t))
-        has_sub_wts = bool(re.search(r'\d+(?:\.\d+)?\s*(?:g|ml|kg|tsp|tbsp|scoop|scoops|slice|slices|pcs?|piece|pieces|katori|bowl|cup|glass|egg|roti|chapati)\b', rest_ing, flags=re.IGNORECASE))
+        has_sub_wts = bool(re.search(exp_wt_rx, rest_ing, flags=re.IGNORECASE))
         if not has_comma and has_sub_wts and len(raw_t) >= 3:
             clean_t = re.sub(r'^(?:of|a|an|my)\s+', '', raw_t, flags=re.IGNORECASE)
             det_title = ' '.join(w[0].upper() + w[1:] for w in clean_t.split() if w)
@@ -1454,6 +1456,15 @@ def _extract_container_dish_meta_py(raw_text: str):
                 cword = 'bowl' if re.search(r'\bbowl\b', head_slice, re.I) else ('plate' if re.search(r'\bplate\b', head_slice, re.I) else ('cup' if re.search(r'\bcup\b', head_slice, re.I) else ('glass' if re.search(r'\bglass\b', head_slice, re.I) else 'serving')))
                 det_serving = f"1 {cword} ({cqty} {cunit})" if cunit in ('ml', 'g') else f"{cqty} {cunit}"
             cleaned_body = rest_ing
+
+    body_no_cont = re.sub(r'\s+', ' ', re.sub(cont_vol_rx, ' ', cleaned_body, flags=re.IGNORECASE)).strip()
+    if re.search(exp_wt_rx, body_no_cont, flags=re.IGNORECASE) and body_no_cont != cleaned_body:
+        if not det_serving:
+            cm = re.search(cont_vol_rx, cleaned_body, flags=re.IGNORECASE)
+            if cm:
+                det_serving = re.sub(r'\s+of\b', '', cm.group(0), flags=re.IGNORECASE).strip()
+        cleaned_body = body_no_cont
+
     return det_title, det_serving, cleaned_body
 
 def _fetch_online_nutrition_py(food_query: str):
@@ -1712,58 +1723,223 @@ def _parse_voice_clinical_py(voice_clean: str, default_meal_type: str = "Lunch")
                     _add_item({**_scale_per100_py(online["per100"], grams, online["name"], f"{int(qn) if qn.is_integer() else qn}{qu}", online["source"]), "_explicit": bool(qm)})
 
     non_water = [n for n in order if n != "Plain Drinking Water"]
-    final_items = []
-    tot_cal, tot_p, tot_c, tot_f, tot_fib = 0, 0.0, 0.0, 0.0, 0.0
-    msum = {"sodium_mg": 0.0, "potassium_mg": 0.0, "calcium_mg": 0.0, "phosphorus_mg": 0.0, "iron_mg": 0.0, "magnesium_mg": 0.0, "zinc_mg": 0.0, "cholesterol_mg": 0.0, "vitamin_b12_mcg": 0.0, "vitamin_d_iu": 0.0, "saturated_fat_g": 0.0, "unsaturated_fat_g": 0.0, "omega3_g": 0.0}
-
+    raw_line_items = []
     for key in order:
         if key == "Plain Drinking Water" and non_water:
             continue
         it = entry_map.get(key)
         if not it:
             continue
-        tot_cal += int(it.get("calories", 0))
-        tot_p += float(it.get("protein", 0))
-        tot_c += float(it.get("carbs", 0))
-        tot_f += float(it.get("fat", 0))
-        tot_fib += float(it.get("fiber", 0))
+        p100 = it.get("per100") or {}
+        raw_line_items.append({
+            "name": it.get("ingredient"),
+            "grams": float(it.get("weight_g") or 0),
+            "kcal_per_100g": float(p100.get("cal", 0)),
+            "protein_per_100g": float(p100.get("p", 0)),
+            "carbs_per_100g": float(p100.get("c", 0)),
+            "fat_per_100g": float(p100.get("f", 0)),
+            "fiber_per_100g": float(p100.get("fib", 0)),
+            "per100": p100,
+            "quantity": it.get("quantity"),
+            "source": it.get("source")
+        })
+
+    return _compute_deterministic_meal_from_line_items_py(
+        raw_line_items,
+        voice_text=voice_clean,
+        default_meal_type=default_meal_type,
+        has_label_images=False,
+        source="ifct-usda-clinical-engine"
+    )
+
+def _is_protein_concentrate_or_dry_soya_py(name: str) -> bool:
+    s = (name or "").lower()
+    is_powder = bool(re.search(r'\b(whey|casein|protein\s*(?:isolate|concentrate|powder|hydrolysate|blend)|avvatar|isopure|myprotein|optimum\s*nutrition|muscleblaze)\b', s))
+    is_dry_soya = (
+        (bool(re.search(r'\b(?:dry|raw|uncooked|dehydrated)\b', s)) and bool(re.search(r'\bsoya?\b', s)))
+        or (bool(re.search(r'\bsoya?\s*(?:chunks?|granules?|protein\s*isolate|isolate|tvp|flour)\b', s)) and not bool(re.search(r'\b(boiled|cooked|soaked)\b', s)))
+    )
+    return is_powder or is_dry_soya
+
+def _validate_line_item_per100_py(raw_item: dict) -> dict:
+    item = dict(raw_item or {})
+    name = str(item.get("name") or item.get("ingredient") or "Ingredient").strip()
+    grams = max(0.0, float(item.get("grams") if item.get("grams") is not None else (item.get("weight_g") or 0)))
+    kcal = max(0.0, float(item.get("kcal_per_100g") if item.get("kcal_per_100g") is not None else (item.get("cal") or 0)))
+    protein = max(0.0, float(item.get("protein_per_100g") if item.get("protein_per_100g") is not None else (item.get("p") or 0)))
+    carbs = max(0.0, float(item.get("carbs_per_100g") if item.get("carbs_per_100g") is not None else (item.get("c") or 0)))
+    fat = max(0.0, float(item.get("fat_per_100g") if item.get("fat_per_100g") is not None else (item.get("f") or 0)))
+    fiber = max(0.0, float(item.get("fiber_per_100g") if item.get("fiber_per_100g") is not None else (item.get("fib") or 0)))
+
+    # Requirement 5: cap protein_per_100g at 35g max unless whey protein isolate or dry soya chunks
+    if not _is_protein_concentrate_or_dry_soya_py(name) and protein > 35.0:
+        excess_p = protein - 35.0
+        protein = 35.0
+        max_sensible_kcal = round(protein * 4 + carbs * 4 + fat * 9 + 15)
+        if kcal > max_sensible_kcal:
+            kcal = max(0.0, min(kcal - round(excess_p * 4), max_sensible_kcal))
+
+    return {
+        "name": name,
+        "grams": round(grams, 1),
+        "kcal_per_100g": round(kcal, 1),
+        "protein_per_100g": round(protein, 1),
+        "carbs_per_100g": round(carbs, 1),
+        "fat_per_100g": round(fat, 1),
+        "fiber_per_100g": round(fiber, 1)
+    }
+
+def _compute_deterministic_meal_from_line_items_py(raw_items: list, voice_text: str = "", default_meal_type: str = "Lunch", has_label_images: bool = False, source: str = "ifct-usda-clinical-engine"):
+    voice_clean = (voice_text or "").strip()
+    det_title, det_serving, cleaned_body = _extract_container_dish_meta_py(voice_clean)
+
+    # Extract explicit spoken weights keyed by clinical food id from cleaned body
+    spoken_map = {}
+    if voice_clean:
+        san = re.sub(r'\b(ginger)\s+and\s+(garlic)\b', r'\1__AND__\2', cleaned_body, flags=re.IGNORECASE)
+        san = re.sub(r',?\s*\b(?:coated|marinated|tossed|sauteed|sautéed|roasted|baked|grilled|boiled|steamed|mixed|blended|topped|garnished|seasoned|drizzled|air[- ]?fried|pan[- ]?fried|stir[- ]?fried)\b(?:\s+and\s+\b(?:air[- ]?fried|tossed|coated|cooked|mixed|roasted|baked)\b)*\s+(?:with|in|using|into|over|on)\b', ', ', san, flags=re.IGNORECASE)
+        clauses = [s.replace('__AND__', ' and ').strip() for s in re.split(r'[\n;•—]+|,\s*(?:and\s+)?|\s+\band\b\s+(?=\d)|\s+\b(?:with|plus)\b\s+(?=\d)', san) if s.strip()]
+        kw_pairs = sorted([(k, cf) for cf in CLINICAL_FOODS_PY for k in cf["kw"]], key=lambda p: len(p[0]), reverse=True)
+        adj_rx = r'(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|air-fried|air fried|pan-fried|stir-fried|boneless|skinless|homestyle|spicy|crispy|shredded|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|dried|soaked|overnight|sprouted|toasted|crushed|ground|powdered|hulled|salted|unsalted|toned|double toned|skimmed|skim|full-cream|full cream|sweetened|unsweetened|warm|chilled|cold|hot|lukewarm|organic|mixed|drained|dark|light|black|white|green|red|yellow|drinking)\s+){0,6}'
+        for cl in clauses:
+            rem = cl
+            seen_ids = set()
+            for hit_kw, cf in kw_pairs:
+                if cf["id"] in seen_ids:
+                    continue
+                if not re.search(rf'\b{re.escape(hit_kw)}\b', rem, flags=re.IGNORECASE):
+                    continue
+                seen_ids.add(cf["id"])
+                for k in cf["kw"]:
+                    ek = re.escape(k)
+                    m = re.search(rf'(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets)?\s*(?:of\s+)?{adj_rx}\b{ek}\b', rem, flags=re.IGNORECASE)
+                    if m:
+                        cn = float(m.group(1))
+                        cu = (m.group(2) or '').lower()
+                        if cu in ('gm', 'gms', 'gram', 'grams'): cu = 'g'
+                        cu = cu or ('g' if cn > 8 and 'g' in cf['unit_g'] and 'pcs' not in cf['unit_g'] else cf['default_unit'])
+                        if cu in ('piece', 'pieces', 'pc', 'chapati', 'roti'): cu = 'pcs'
+                        g = _resolve_grams_py(cf, cn, cu)
+                        du = cu if cu in ('g', 'ml') else f' {cu}'
+                        spoken_map[cf["id"]] = (g, f"{int(cn) if float(cn).is_integer() else round(cn, 1)}{du}")
+                        rem = rem.replace(m.group(0), ' ', 1)
+                        break
+
+    vt_low = voice_clean.lower()
+    has_chilli_sauce = bool(re.search(r'\bchill?i\s+(?:garlic\s+)?sauce\b|\bchill?i\s+sauce\s+with\s+ginger', vt_low))
+
+    line_items = []
+    final_items = []
+    msum = {"sodium_mg": 0.0, "potassium_mg": 0.0, "calcium_mg": 0.0, "phosphorus_mg": 0.0, "iron_mg": 0.0, "magnesium_mg": 0.0, "zinc_mg": 0.0, "cholesterol_mg": 0.0, "vitamin_b12_mcg": 0.0, "vitamin_d_iu": 0.0, "saturated_fat_g": 0.0, "unsaturated_fat_g": 0.0, "omega3_g": 0.0}
+    raw_cal, raw_p, raw_c, raw_f, raw_fib = 0.0, 0.0, 0.0, 0.0, 0.0
+
+    for raw_it in (raw_items or []):
+        orig_name = str(raw_it.get("name") or raw_it.get("ingredient") or "").strip()
+        if not orig_name or _is_non_food_fragment_py(orig_name):
+            continue
+        if re.match(r'^(?:\d+\s*(?:ml|l|g)?\s*)?(?:bowl|katori|plate|cup|container|serving)$', orig_name, flags=re.IGNORECASE):
+            continue
+        matched = _match_clinical_food_py(orig_name)
+        if has_chilli_sauce and re.search(r'\bgarlic\s+sauce\b', orig_name, flags=re.IGNORECASE):
+            matched = next((f for f in CLINICAL_FOODS_PY if f["id"] == "chilli_sauce"), matched)
+
+        spoken_hit = spoken_map.get(matched["id"]) if matched else None
+        grams = float(raw_it.get("grams") if raw_it.get("grams") is not None else (raw_it.get("weight_g") or 0))
+        if spoken_hit and spoken_hit[0] > 0:
+            grams = spoken_hit[0]
+        elif grams <= 0:
+            grams = float(matched["default_qty"] * matched["unit_g"].get(matched["default_unit"], 100)) if matched else 100.0
+
+        use_local = bool(matched) and not has_label_images and not re.search(r'label|packag|ocr', str(raw_it.get("source") or ""), flags=re.IGNORECASE)
+        if use_local:
+            raw_p100 = {
+                "name": orig_name or matched["name"],
+                "grams": grams,
+                "kcal_per_100g": matched["per100"]["cal"],
+                "protein_per_100g": matched["per100"]["p"],
+                "carbs_per_100g": matched["per100"]["c"],
+                "fat_per_100g": matched["per100"]["f"],
+                "fiber_per_100g": matched["per100"]["fib"],
+            }
+        else:
+            p100_d = raw_it.get("per100") or {}
+            raw_p100 = {
+                "name": orig_name,
+                "grams": grams,
+                "kcal_per_100g": raw_it.get("kcal_per_100g") if raw_it.get("kcal_per_100g") is not None else p100_d.get("cal", 0),
+                "protein_per_100g": raw_it.get("protein_per_100g") if raw_it.get("protein_per_100g") is not None else p100_d.get("p", 0),
+                "carbs_per_100g": raw_it.get("carbs_per_100g") if raw_it.get("carbs_per_100g") is not None else p100_d.get("c", 0),
+                "fat_per_100g": raw_it.get("fat_per_100g") if raw_it.get("fat_per_100g") is not None else p100_d.get("f", 0),
+                "fiber_per_100g": raw_it.get("fiber_per_100g") if raw_it.get("fiber_per_100g") is not None else p100_d.get("fib", 0),
+            }
+
+        capped = _validate_line_item_per100_py(raw_p100)
+        line_items.append(capped)
+
+        merged_p100 = dict((matched or {}).get("per100") or {})
+        merged_p100.update({
+            "cal": capped["kcal_per_100g"],
+            "p": capped["protein_per_100g"],
+            "c": capped["carbs_per_100g"],
+            "f": capped["fat_per_100g"],
+            "fib": capped["fiber_per_100g"],
+        })
+
+        fac = capped["grams"] / 100.0
+        raw_cal += fac * capped["kcal_per_100g"]
+        raw_p += fac * capped["protein_per_100g"]
+        raw_c += fac * capped["carbs_per_100g"]
+        raw_f += fac * capped["fat_per_100g"]
+        raw_fib += fac * capped["fiber_per_100g"]
+
+        disp_name = matched["name"] if (matched and matched["id"] in ("toned_milk", "full_cream_milk")) else (orig_name or (matched["name"] if matched else "Ingredient"))
+        qstr = spoken_hit[1] if spoken_hit else (raw_it.get("quantity") or f"{int(capped['grams']) if float(capped['grams']).is_integer() else capped['grams']}g")
+        sc = _scale_per100_py(merged_p100, capped["grams"], disp_name, qstr, "IFCT & USDA Clinical DB" if use_local else (raw_it.get("source") or "AI Line-Item Calculation"))
         for mk in msum:
-            msum[mk] += float((it.get("micros") or {}).get(mk, 0))
-        final_items.append({k: v for k, v in it.items() if not k.startswith("_")})
+            msum[mk] += float((sc.get("micros") or {}).get(mk, 0))
+        final_items.append(sc)
 
     if not final_items:
-        p100_fb = {"cal": 220, "p": 10, "c": 26, "f": 8, "fib": 3, "na": 180, "k": 220, "ca": 45, "phos": 120, "fe": 1.4, "mg": 28, "zn": 1.0, "chol": 10, "b12": 0.2, "vitd": 0, "sat": 2.5, "unsat": 5.0, "omega3": 0.1}
-        final_items.append(_scale_per100_py(p100_fb, 100.0, "Custom Prepared Dish", "100g", "Voice Instructions"))
-        tot_cal, tot_p, tot_c, tot_f, tot_fib = 220, 10.0, 26.0, 8.0, 3.0
+        fb_p100 = {"cal": 220, "p": 10, "c": 26, "f": 8, "fib": 3, "na": 180, "k": 220, "ca": 45, "phos": 120, "fe": 1.4, "mg": 28, "zn": 1.0, "chol": 10, "b12": 0.2, "vitd": 0, "sat": 2.5, "unsat": 5.0, "omega3": 0.1}
+        line_items.append(_validate_line_item_per100_py({"name": "Custom Prepared Dish", "grams": 100, "kcal_per_100g": 220, "protein_per_100g": 10, "carbs_per_100g": 26, "fat_per_100g": 8, "fiber_per_100g": 3}))
+        final_items.append(_scale_per100_py(fb_p100, 100.0, "Custom Prepared Dish", "100g", "Voice Instructions"))
+        raw_cal, raw_p, raw_c, raw_f, raw_fib = 220.0, 10.0, 26.0, 8.0, 3.0
         msum.update({"sodium_mg": 180, "potassium_mg": 220, "calcium_mg": 45, "phosphorus_mg": 120, "iron_mg": 1.4, "magnesium_mg": 28, "zinc_mg": 1.0})
 
-    vt_low = (voice_clean or "").lower()
     m_type = "Breakfast" if re.search(r'\bbreakfast\b', vt_low) else ("Snack" if re.search(r'\bsnack\b', vt_low) else ("Dinner" if re.search(r'\bdinner\b', vt_low) else ("Lunch" if re.search(r'\blunch\b', vt_low) else default_meal_type)))
+    non_w_names = [x["ingredient"] for x in final_items if x["ingredient"] != "Plain Drinking Water"]
     dish_title = det_title or "Homestyle Balanced Meal"
     if not det_title:
-        if len(non_water) == 1:
-            dish_title = f"{non_water[0]} Water" if "Plain Drinking Water" in order else f"{non_water[0]} Portion"
-        elif len(non_water) >= 2:
-            dish_title = f"{' & '.join(non_water[:2])}{' Balanced Meal' if len(non_water) > 2 else ''}"
+        if len(non_w_names) == 1:
+            dish_title = f"{non_w_names[0]} Water" if any(x["ingredient"] == "Plain Drinking Water" for x in final_items) else f"{non_w_names[0]} Portion"
+        elif len(non_w_names) >= 2:
+            dish_title = f"{' & '.join(non_w_names[:2])}{' Balanced Meal' if len(non_w_names) > 2 else ''}"
 
     for mk in msum:
         msum[mk] = int(round(msum[mk])) if mk.endswith("_mg") and mk not in ("iron_mg", "zinc_mg") else round(msum[mk], 2)
+
+    tot_cal = int(round(raw_cal))
+    tot_p = round(raw_p, 1)
+    tot_c = round(raw_c, 1)
+    tot_f = round(raw_f, 1)
+    tot_fib = round(raw_fib, 1)
 
     return {
         "dish_name": dish_title,
         "meal_type": m_type,
         "serving_size": det_serving or "1 complete prepared serving",
-        "calories": int(round(tot_cal)),
-        "protein": round(tot_p, 1),
-        "carbs": round(tot_c, 1),
-        "fat": round(tot_f, 1),
-        "fiber": round(tot_fib, 1),
+        "calories": tot_cal,
+        "protein": tot_p,
+        "carbs": tot_c,
+        "fat": tot_f,
+        "fiber": tot_fib,
         "micros": msum,
+        "line_items": line_items,
         "ingredients_breakdown": final_items,
         "cooking_method_notes": voice_clean or "Prepared according to user narration.",
-        "clinical_dietitian_summary": f"Clinical total: {int(round(tot_cal))} kcal • {round(tot_p, 1)}g Protein • {round(tot_c, 1)}g Carbs • {round(tot_f, 1)}g Fat • {round(tot_fib, 1)}g Dietary Fiber.",
+        "clinical_dietitian_summary": f"Clinical total: {tot_cal} kcal • {tot_p}g Protein • {tot_c}g Carbs • {tot_f}g Fat • {tot_fib}g Dietary Fiber.",
         "health_score": 9 if tot_p >= 25 or tot_fib >= 5 else 8,
-        "_source": "ifct-usda-clinical-engine"
+        "_source": source
     }
 
 # -------------------------------------------------------------
@@ -1772,8 +1948,9 @@ def _parse_voice_clinical_py(voice_clean: str, default_meal_type: str = "Lunch")
 def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key: str = "", default_meal_type: str = "Lunch"):
     key = api_key or os.environ.get("GEMINI_API_KEY", "")
     voice_clean = (voice_text or "").strip()
-    
-    # 1. Try Gemini 1.5/2.0/2.5 Flash Multimodal Analysis
+    has_label_images = bool(images)
+
+    # 1. Try Gemini Flash: LLM MUST output ONLY a JSON array of decomposed line items (no summed meal totals)
     if key and (images or voice_clean):
         try:
             parts = []
@@ -1782,42 +1959,23 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                 "Analyze the user's packaging images and spoken/typed meal narration:\n"
                 f"\"{voice_clean or 'Ingredients used as shown in packaging labels.'}\"\n\n"
                 "CRITICAL RULES:\n"
-                "1. Extract exact weight in grams (g) or ml for EVERY ingredient actually eaten (e.g., '140g chicken breast' = 140g, '10g soaked chia seeds' = 10g).\n"
-                "2. If the user states a container volume/size (e.g. '300 ml bowl of chilli chicken made with 140g chicken...'), treat '300 ml bowl' ONLY as serving_size — NEVER replace ingredient weights with 300g! Never create ingredients out of verbs like 'HAD SALAD' or 'I had'.\n"
-                "3. Preserve coating starches like cornflour/cornstarch (~381 kcal, 91g carbs/100g). Treat Indian/Asian chilli sauce and ginger garlic paste as low-fat (~95 kcal, <1g fat/100g), NEVER high-fat mayo garlic toum. Distinguish Toned Milk (3% fat ~59 kcal/100ml) from Full-Cream Milk (~87 kcal/100ml).\n"
-                "4. Break down every ingredient with realistic calories, protein, carbs, fat, fiber and complete micros.\n\n"
-                "Respond ONLY with a valid JSON object matching this schema (no markdown, no backticks):\n"
-                "{\n"
-                "  \"dish_name\": string,\n"
-                "  \"meal_type\": \"Breakfast\" | \"Lunch\" | \"Dinner\" | \"Snack\",\n"
-                "  \"serving_size\": string,\n"
-                "  \"calories\": int,\n"
-                "  \"protein\": float,\n"
-                "  \"carbs\": float,\n"
-                "  \"fat\": float,\n"
-                "  \"fiber\": float,\n"
-                "  \"micros\": {\n"
-                "    \"sodium_mg\": float,\n"
-                "    \"potassium_mg\": float,\n"
-                "    \"calcium_mg\": float,\n"
-                "    \"phosphorus_mg\": float,\n"
-                "    \"iron_mg\": float,\n"
-                "    \"magnesium_mg\": float,\n"
-                "    \"zinc_mg\": float,\n"
-                "    \"cholesterol_mg\": float,\n"
-                "    \"vitamin_b12_mcg\": float,\n"
-                "    \"vitamin_d_iu\": float,\n"
-                "    \"saturated_fat_g\": float,\n"
-                "    \"unsaturated_fat_g\": float,\n"
-                "    \"omega3_g\": float\n"
-                "  },\n"
-                "  \"ingredients_breakdown\": [\n"
-                "    {\"ingredient\": string, \"quantity\": string, \"calories\": int, \"protein\": float, \"carbs\": float, \"fat\": float, \"fiber\": float, \"source\": string}\n"
-                "  ],\n"
-                "  \"cooking_method_notes\": string,\n"
-                "  \"clinical_dietitian_summary\": string,\n"
-                "  \"health_score\": int\n"
-                "}"
+                "1. Decompose the meal into individual base ingredients with exact weight in grams (\"grams\") actually eaten.\n"
+                "2. IGNORE container/bowl volumes (e.g. '300 ml bowl', '1 katori', '1 cup') whenever explicit gram/ml ingredient weights (e.g. '140g chicken', '15g cornflour', '5g oil') are provided — NEVER replace ingredient weights with 300g.\n"
+                "3. For cooked meats, paneer, eggs, and grains, protein_per_100g MUST NEVER exceed 35g (unless the item is whey protein isolate/powder or dry soya chunks).\n"
+                "4. Never turn verbs or sentence fragments ('HAD SALAD', 'I had', 'coated in') into ingredients.\n"
+                "5. Preserve coating starches like cornflour (~381 kcal, 91.3g carbs/100g). Treat Indian/Asian chilli sauce and ginger garlic paste as low-fat (~95 kcal, 0.6g fat/100g), NEVER high-fat mayo garlic toum.\n\n"
+                "Respond ONLY with a valid JSON array matching this exact schema (no wrapper object, no meal totals, no markdown):\n"
+                "[\n"
+                "  {\n"
+                "    \"name\": string,\n"
+                "    \"grams\": number,\n"
+                "    \"kcal_per_100g\": number,\n"
+                "    \"protein_per_100g\": number,\n"
+                "    \"carbs_per_100g\": number,\n"
+                "    \"fat_per_100g\": number,\n"
+                "    \"fiber_per_100g\": number\n"
+                "  }\n"
+                "]"
             )
             parts.append({"text": prompt})
 
@@ -1858,10 +2016,18 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                         res_json = json.loads(res_body)
                         raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
                         clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
-                        data = json.loads(clean_text)
-                        if isinstance(data.get('ingredients_breakdown'), list) and data['ingredients_breakdown'] and float(data.get('calories') or 0) < 3500:
-                            data['_source'] = f'gemini-recipe-ai ({model_name})'
-                            return data
+                        parsed = json.loads(clean_text)
+                        raw_array = parsed if isinstance(parsed, list) else (parsed.get('line_items') or parsed.get('ingredients_breakdown') if isinstance(parsed, dict) else None)
+                        if isinstance(raw_array, list) and len(raw_array) > 0:
+                            det = _compute_deterministic_meal_from_line_items_py(
+                                raw_array,
+                                voice_text=voice_clean,
+                                default_meal_type=default_meal_type,
+                                has_label_images=has_label_images,
+                                source=f"gemini-recipe-ai ({model_name})"
+                            )
+                            if det.get("calories", 0) < 3500:
+                                return det
                 except Exception:
                     continue
         except Exception as e:
@@ -2530,13 +2696,36 @@ def analyze_grocery_photo(image_path: str = "", image_base64: str = "", mime_typ
     }
 
 def estimate_indian_food_macros(query: str, api_key: str = ""):
-    q = (query or "").strip().lower()
+    raw_q = (query or "").strip()
+    q = raw_q.lower()
     if not q:
-        return {"dish_name": "Indian Meal", "meal_type": "Lunch", "calories": 450, "protein": 20.0, "carbs": 50.0, "fat": 15.0, "fiber": 5.0, "notes": "HealthifyMe Standard Benchmark"}
+        return {"dish_name": "Indian Meal", "meal_type": "Lunch", "calories": 450, "protein": 20.0, "carbs": 50.0, "fat": 15.0, "fiber": 5.0, "notes": "Clinical Nutrition Standard"}
 
-    # 0. Exact or Fuzzy Match against User's Go-To Recipes PDF Catalog
+    # Requirement 1 & 2: Whenever user enters an Ingredients/Prep description or multiple weighted items, NEVER use hardcoded presets or container volume
+    is_ingredient_prep = bool(
+        re.search(r'\b(?:made\s+with|made\s+from|prepared\s+with|cooked\s+with|coated\s+in|tossed\s+with|using)\b|[,+]|\d+(?:\.\d+)?\s*(?:g|gm|gms|grams?|ml|kg|tsp|tbsp)\b.*\d+(?:\.\d+)?\s*(?:g|gm|gms|grams?|ml|kg|tsp|tbsp)\b', q)
+        or (re.search(r'\b\d+(?:\.\d+)?\s*(?:ml|l|oz)?\s*(?:bowl|katori|plate|cup|glass|serving)\b', q) and re.search(r'\b\d+(?:\.\d+)?\s*(?:g|gm|gms|grams?|ml|kg|tsp|tbsp)\b', re.sub(r'\b\d+(?:\.\d+)?\s*(?:ml|l|oz)?\s*(?:bowl|katori|plate|cup|glass|serving)\b', ' ', q)))
+    )
+    if is_ingredient_prep:
+        det = analyze_recipe_from_voice_and_labels([], raw_q, api_key=api_key, default_meal_type="Lunch")
+        return {
+            "dish_name": det.get("dish_name", raw_q),
+            "meal_type": det.get("meal_type", "Lunch"),
+            "calories": det.get("calories", 0),
+            "protein": det.get("protein", 0),
+            "carbs": det.get("carbs", 0),
+            "fat": det.get("fat", 0),
+            "fiber": det.get("fiber", 0),
+            "line_items": det.get("line_items", []),
+            "ingredients_breakdown": det.get("ingredients_breakdown", []),
+            "micros": det.get("micros", {}),
+            "notes": det.get("clinical_dietitian_summary", "Deterministic Ingredient Sum"),
+            "source": det.get("_source", "Deterministic Ingredient Parser")
+        }
+
+    # 0. Exact Match against User's Go-To Recipes PDF Catalog only when searching a standalone dish title (not Ingredients/Prep)
     for r in GO_TO_RECIPES_DB:
-        if r["name"].lower() == q or q in r["name"].lower() or any(a in q for a in r["alias"]):
+        if r["name"].lower() == q or (len(q) >= 4 and (q in r["name"].lower() or any(a == q for a in r["alias"]))):
             return {
                 "dish_name": r["name"],
                 "meal_type": r["type"],
@@ -2550,41 +2739,14 @@ def estimate_indian_food_macros(query: str, api_key: str = ""):
                 "source": "Your Go-To Recipes PDF"
             }
 
-    # 1. Try Gemini API first if key is available
+    # 1. Try Gemini API via decomposed line-item JSON array + deterministic sum
     key = api_key or os.environ.get("GEMINI_API_KEY", "")
     if key:
-        try:
-            prompt = (
-                f"You are an expert Indian clinical nutritionist calibrated to HealthifyMe and National Institute of Nutrition (NIN) standards.\n"
-                f"The user entered this Indian meal or food description: '{query}'.\n"
-                f"Estimate exact portion sizes, total calories (kcal, integer), protein (g, float), carbs (g, float), fat (g, float), and fiber (g, float).\n"
-                f"Determine the most fitting meal_type: 'Breakfast', 'Lunch', 'Dinner', or 'Snack'.\n"
-                f"Respond ONLY with a JSON object in this exact schema without markdown:\n"
-                f"{{\"dish_name\": string, \"meal_type\": string, \"calories\": int, \"protein\": float, \"carbs\": float, \"fat\": float, \"fiber\": float, \"notes\": string, \"source\": \"HealthifyMe AI Engine\"}}"
-            )
-            for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
-                try:
-                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
-                    payload = {
-                        "contents": [{"parts": [{"text": prompt}]}],
-                        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
-                    }
-                    req = urllib.request.Request(
-                        url, data=json.dumps(payload).encode('utf-8'),
-                        headers={"Content-Type": "application/json"}, method="POST"
-                    )
-                    with urllib.request.urlopen(req, timeout=10) as response:
-                        res_body = response.read().decode('utf-8')
-                        res_json = json.loads(res_body)
-                        raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
-                        clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
-                        data = json.loads(clean_text)
-                        data['healthifyme_source'] = True
-                        return data
-                except Exception:
-                    continue
-        except Exception as e:
-            print(f"[Gemini Food AI Warning]: {e}. Falling back to HealthifyMe Local Database.")
+        det = analyze_recipe_from_voice_and_labels([], raw_q, api_key=key, default_meal_type="Lunch")
+        if det and det.get("line_items") and det["line_items"][0].get("name") != "Custom Prepared Dish":
+            det["healthifyme_source"] = True
+            det["notes"] = det.get("clinical_dietitian_summary", "")
+            return det
 
     # 2. Clinical Per-100g Food Match + Live USDA/OpenFoodFacts Online Fallback
     qty_m = re.match(r'^(\d+(?:\.\d+)?)\s*(g|gm|gms|grams|ml|kg|pc|pcs|piece|pieces|roti|chapati|eggs?|slice|slices|tsp|tbsp|scoop|scoops|plate|plates|bowl|bowls|katori|cup|cups)?\s*(.*)$', q)

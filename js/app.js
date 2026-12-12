@@ -2186,10 +2186,13 @@ class FYNApp {
       if (!item) continue;
       const itemDate = String(item.logged_date || this.selectedDate).slice(0, 10);
       if (itemDate !== this.selectedDate) continue;
-      const sig = item.id ? `id:${item.id}` : `${item.dish_name}_${item.calories}_${item.logged_time || ''}`;
+      const resolvedItem = typeof this._resolveDeterministicMealMacros === 'function'
+        ? this._resolveDeterministicMealMacros(item)
+        : item;
+      const sig = resolvedItem.id ? `id:${resolvedItem.id}` : `${resolvedItem.dish_name}_${resolvedItem.calories}_${resolvedItem.logged_time || ''}`;
       if (seenFood.has(sig)) continue;
       seenFood.add(sig);
-      mergedFoods.push(item);
+      mergedFoods.push(resolvedItem);
     }
 
     const totalCalories = mergedFoods.length > 0
@@ -2256,6 +2259,94 @@ class FYNApp {
       protocol: data.protocol || {},
       medical: { active_illnesses: activeIllnesses, active_medications: activeMeds, latest_blood_test: latestBlood }
     };
+  }
+
+  _resolveDeterministicMealMacros(item) {
+    if (!item || typeof item !== 'object') return item;
+    const eng = window.FYN_NUTRITION_ENGINE;
+    if (!eng || typeof eng.sumLineItemsDeterministically !== 'function') return item;
+
+    let rawArr = Array.isArray(item.line_items) ? item.line_items : (Array.isArray(item.items) ? item.items : (Array.isArray(item.ingredients_breakdown) ? item.ingredients_breakdown : null));
+    if (!rawArr && typeof item.items === 'string' && item.items.trim().startsWith('[')) {
+      try { rawArr = JSON.parse(item.items); } catch (_) {}
+    }
+    if (Array.isArray(rawArr) && rawArr.length > 0) {
+      const lineItems = rawArr.map(it => {
+        const g = Math.max(0, Number(it.grams ?? it.weight_g ?? 0) || 0);
+        const p100 = it.per100 || {};
+        return {
+          name: it.name || it.ingredient || 'Ingredient',
+          grams: g,
+          kcal_per_100g: it.kcal_per_100g ?? p100.cal ?? (g > 0 ? (Number(it.calories || 0) * 100) / g : 0),
+          protein_per_100g: it.protein_per_100g ?? p100.p ?? (g > 0 ? (Number(it.protein || 0) * 100) / g : 0),
+          carbs_per_100g: it.carbs_per_100g ?? p100.c ?? (g > 0 ? (Number(it.carbs || 0) * 100) / g : 0),
+          fat_per_100g: it.fat_per_100g ?? p100.f ?? (g > 0 ? (Number(it.fat || 0) * 100) / g : 0),
+          fiber_per_100g: it.fiber_per_100g ?? p100.fib ?? (g > 0 ? (Number(it.fiber || 0) * 100) / g : 0)
+        };
+      }).filter(x => x.grams > 0);
+
+      if (lineItems.length > 0) {
+        const summed = eng.sumLineItemsDeterministically(lineItems);
+        return {
+          ...item,
+          line_items: summed.line_items,
+          calories: summed.calories,
+          protein: summed.protein,
+          protein_g: summed.protein,
+          carbs: summed.carbs,
+          carbs_g: summed.carbs,
+          fat: summed.fat,
+          fat_g: summed.fat,
+          fiber: summed.fiber,
+          fiber_g: summed.fiber
+        };
+      }
+    }
+
+    // Detect legacy stale cached entries (e.g. Chicken Breast 92g protein / 669 kcal) and recompute from Ingredients/Prep
+    const isCorruptedChickenCache = Number(item.calories || 0) === 669 && Number(item.protein_g ?? item.protein ?? 0) >= 90 && /chicken/i.test(String(item.dish_name || '') + String(item.notes || ''));
+    if (isCorruptedChickenCache && typeof this._parseMealNotesAndMicros === 'function' && typeof eng.splitNutritionClauses === 'function') {
+      const { cleanNarration } = this._parseMealNotesAndMicros(item.notes);
+      if (cleanNarration && /\d+(?:\.\d+)?\s*(?:g|ml)\b/i.test(cleanNarration)) {
+        const meta = eng.extractContainerDishMeta ? eng.extractContainerDishMeta(cleanNarration) : { cleanedBody: cleanNarration };
+        const clauses = eng.splitNutritionClauses(meta.cleanedBody || cleanNarration, true);
+        const recovered = [];
+        for (const cl of clauses) {
+          const hit = eng.matchLocalClinicalFood ? eng.matchLocalClinicalFood(cl.text) : null;
+          if (!hit) continue;
+          const wt = cl.text.match(/(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|tsp|tbsp|scoop|pcs?)?\b/i);
+          const nv = wt ? parseFloat(wt[1]) : (hit.defaultQty || 100);
+          const ut = wt && wt[2] ? wt[2].toLowerCase() : (nv > 8 ? 'g' : (hit.defaultUnit || 'g'));
+          recovered.push({
+            name: hit.name,
+            grams: eng.resolveGramWeight(hit, nv, ut),
+            kcal_per_100g: hit.per100.cal,
+            protein_per_100g: hit.per100.p,
+            carbs_per_100g: hit.per100.c,
+            fat_per_100g: hit.per100.f,
+            fiber_per_100g: hit.per100.fib
+          });
+        }
+        if (recovered.length > 0) {
+          const det = eng.computeDeterministicMealFromLineItems(recovered, cleanNarration, item.meal_type || 'Lunch');
+          return {
+            ...item,
+            dish_name: det.dish_name || item.dish_name,
+            line_items: det.line_items,
+            calories: det.calories,
+            protein: det.protein,
+            protein_g: det.protein,
+            carbs: det.carbs,
+            carbs_g: det.carbs,
+            fat: det.fat,
+            fat_g: det.fat,
+            fiber: det.fiber,
+            fiber_g: det.fiber
+          };
+        }
+      }
+    }
+    return item;
   }
 
   buildEndOfDayGeminiDossier(snap) {
@@ -9162,7 +9253,17 @@ class FYNApp {
         if (!analysis) throw reqErr;
       }
 
-      if (analysis && window.FYN_NUTRITION_ENGINE?.reconcileRecipeWithVoiceAndDb) {
+      if (analysis && window.FYN_NUTRITION_ENGINE?.computeDeterministicMealFromLineItems) {
+        const rawItems = Array.isArray(analysis.line_items) && analysis.line_items.length > 0
+          ? analysis.line_items
+          : (analysis.ingredients_breakdown || []);
+        analysis = window.FYN_NUTRITION_ENGINE.computeDeterministicMealFromLineItems(
+          rawItems,
+          voiceText,
+          mealType,
+          { hasLabelImages: images.length > 0, source: analysis._source || 'ifct-usda-clinical-engine' }
+        );
+      } else if (analysis && window.FYN_NUTRITION_ENGINE?.reconcileRecipeWithVoiceAndDb) {
         analysis = window.FYN_NUTRITION_ENGINE.reconcileRecipeWithVoiceAndDb(analysis, voiceText);
       }
 
@@ -9676,6 +9777,7 @@ class FYNApp {
     const prevCal = Number(data.calories || 0);
     const list = data.ingredients_breakdown || [];
     let cal = 0, p = 0, c = 0, f = 0, fib = 0;
+    const lineItems = [];
     const microSums = {
       sodium_mg: 0, potassium_mg: 0, calcium_mg: 0, phosphorus_mg: 0,
       iron_mg: 0, magnesium_mg: 0, zinc_mg: 0, cholesterol_mg: 0,
@@ -9685,19 +9787,43 @@ class FYNApp {
     const eng = window.FYN_NUTRITION_ENGINE;
 
     for (const ing of list) {
-      cal += Number(ing.calories || 0);
-      p += Number(ing.protein || 0);
-      c += Number(ing.carbs || 0);
-      f += Number(ing.fat || 0);
-      fib += Number(ing.fiber || 0);
-      if (!ing.micros && eng) {
-        const matched = eng.matchLocalClinicalFood(ing.ingredient);
-        if (matched) {
-          const parsed = this.parseRecipeQtyParts(ing.quantity);
-          const grams = eng.resolveGramWeight(matched, parsed.num, parsed.unit);
-          ing.per100 = matched.per100;
-          ing.micros = eng.scalePer100(matched.per100, grams, ing.ingredient, ing.quantity).micros;
-        }
+      const parsedQty = this.parseRecipeQtyParts(ing.quantity);
+      const matched = eng ? eng.matchLocalClinicalFood(ing.ingredient) : null;
+      const grams = Number(ing.weight_g || (eng ? eng.resolveGramWeight(matched || { unitG: {} }, parsedQty.num, parsedQty.unit) : ((parsedQty.unit === 'g' || parsedQty.unit === 'ml') ? parsedQty.num : parsedQty.num * 50))) || 0;
+      const hasPer100 = ing.per100 && Number(grams) > 0;
+      const rawPer100 = hasPer100 ? {
+        name: ing.ingredient,
+        grams,
+        kcal_per_100g: ing.per100.cal ?? 0,
+        protein_per_100g: ing.per100.p ?? 0,
+        carbs_per_100g: ing.per100.c ?? 0,
+        fat_per_100g: ing.per100.f ?? 0,
+        fiber_per_100g: ing.per100.fib ?? 0
+      } : {
+        name: ing.ingredient,
+        grams: grams > 0 ? grams : 100,
+        kcal_per_100g: grams > 0 ? (Number(ing.calories || 0) * 100) / grams : Number(ing.calories || 0),
+        protein_per_100g: grams > 0 ? (Number(ing.protein || 0) * 100) / grams : Number(ing.protein || 0),
+        carbs_per_100g: grams > 0 ? (Number(ing.carbs || 0) * 100) / grams : Number(ing.carbs || 0),
+        fat_per_100g: grams > 0 ? (Number(ing.fat || 0) * 100) / grams : Number(ing.fat || 0),
+        fiber_per_100g: grams > 0 ? (Number(ing.fiber || 0) * 100) / grams : Number(ing.fiber || 0)
+      };
+
+      const itemForSum = (eng?.validateLineItemPer100 && !ing._manualEdited)
+        ? eng.validateLineItemPer100(rawPer100)
+        : rawPer100;
+      lineItems.push(itemForSum);
+
+      const factor = itemForSum.grams / 100;
+      cal += ing._manualEdited ? Number(ing.calories || 0) : factor * Number(itemForSum.kcal_per_100g || 0);
+      p += ing._manualEdited ? Number(ing.protein || 0) : factor * Number(itemForSum.protein_per_100g || 0);
+      c += ing._manualEdited ? Number(ing.carbs || 0) : factor * Number(itemForSum.carbs_per_100g || 0);
+      f += ing._manualEdited ? Number(ing.fat || 0) : factor * Number(itemForSum.fat_per_100g || 0);
+      fib += ing._manualEdited ? Number(ing.fiber || 0) : factor * Number(itemForSum.fiber_per_100g || 0);
+
+      if (!ing.micros && eng && matched) {
+        ing.per100 = matched.per100;
+        ing.micros = eng.scalePer100(matched.per100, grams, ing.ingredient, ing.quantity).micros;
       }
       if (ing.micros) {
         countWithMicros++;
@@ -9706,6 +9832,7 @@ class FYNApp {
         });
       }
     }
+    data.line_items = lineItems;
     data.calories = Math.round(cal);
     data.protein = +p.toFixed(1);
     data.carbs = +c.toFixed(1);
@@ -10908,6 +11035,9 @@ class FYNApp {
 
     setV('editFoodId', f.id);
     setV('editFoodNarration', cleanNarration || f.dish_name || '');
+    this._editFoodInitialNarration = (cleanNarration || f.dish_name || '').trim();
+    this._editFoodNarrationDirty = false;
+    this._editFoodMacrosManuallyEdited = false;
     setV('editFoodName', f.dish_name || '');
     setV('editFoodType', f.meal_type || 'Lunch');
     setV('editFoodDate', f.logged_date || this.selectedDate || this.getTodayDateString());
@@ -10942,22 +11072,26 @@ class FYNApp {
     document.getElementById('editFoodModal').classList.add('open');
   }
 
-  async recalcEditFoodFromNarration() {
+  async recalcEditFoodFromNarration(silent = false) {
     const narration = (document.getElementById('editFoodNarration')?.value || '').trim();
     const mealType = document.getElementById('editFoodType')?.value || 'Lunch';
     if (!narration) {
-      alert('Enter your recipe ingredients or description above first.');
+      if (!silent) alert('Enter your recipe ingredients or description above first.');
       return;
     }
-    this.showToast('✨ Recalculating calories, macros & micronutrients...');
+    if (!silent) this.showToast('✨ Recalculating calories, macros & micronutrients from ingredients...');
     try {
       const geminiKey = ((typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') || this.currentUser?.gemini_api_key || '').trim();
       const res = await this.apiFetch('/api/ai/recipe-voice-analyze', {
         method: 'POST',
         body: { images: [], voice_text: narration, meal_type: mealType, gemini_api_key: geminiKey }
       });
-      const r = res?.result;
+      let r = res?.result;
       if (!r) throw new Error('No calculation returned');
+      if (window.FYN_NUTRITION_ENGINE?.computeDeterministicMealFromLineItems) {
+        const rawItems = Array.isArray(r.line_items) && r.line_items.length > 0 ? r.line_items : (r.ingredients_breakdown || []);
+        r = window.FYN_NUTRITION_ENGINE.computeDeterministicMealFromLineItems(rawItems, narration, mealType, { source: r._source });
+      }
       const m = r.micros || {};
       const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? 0; };
       if (r.dish_name) setV('editFoodName', r.dish_name);
@@ -10976,9 +11110,12 @@ class FYNApp {
       setV('editFoodChol', Math.round(m.cholesterol_mg || 0));
       setV('editFoodB12', Number((m.vitamin_b12_mcg || 0).toFixed(2)));
       setV('editFoodVitD', Math.round(m.vitamin_d_iu || 0));
-      this.showToast(`✓ Recalculated: ${Math.round(r.calories || 0)} kcal • ${r.protein}g P • ${r.fiber}g Fiber!`);
+      this._editFoodInitialNarration = narration;
+      this._editFoodNarrationDirty = false;
+      this._editFoodMacrosManuallyEdited = false;
+      this.showToast(`✓ Recalculated from ingredients: ${Math.round(r.calories || 0)} kcal • ${r.protein}g P • ${r.fiber}g Fiber!`);
     } catch (err) {
-      alert('Failed recalculating from text: ' + (err?.message || 'Error'));
+      if (!silent) alert('Failed recalculating from text: ' + (err?.message || 'Error'));
     }
   }
 
@@ -11036,7 +11173,10 @@ class FYNApp {
 
   async submitEditFoodModal(e) {
     e.preventDefault();
-    const narration = (document.getElementById('editFoodNarration')?.value || '').trim();
+    let narration = (document.getElementById('editFoodNarration')?.value || '').trim();
+    if (narration && (this._editFoodNarrationDirty || narration !== (this._editFoodInitialNarration || '').trim()) && !this._editFoodMacrosManuallyEdited) {
+      await this.recalcEditFoodFromNarration(true);
+    }
     const numVal = (id) => parseFloat(document.getElementById(id)?.value || 0) || 0;
     const micros = {
       sodium_mg: numVal('editFoodNa'),

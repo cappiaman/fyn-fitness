@@ -3168,8 +3168,19 @@ function extractTelemetryFromTextAndContext(ocrText = '', requestedCategory = 'a
 // ===================================================================
 // HEALTHIFYME-CALIBRATED INDIAN FOOD MACRO ESTIMATOR (CLIENT-SIDE)
 // ===================================================================
+function isIngredientsPrepDescriptionClient(query) {
+  const q = String(query || '').toLowerCase().trim();
+  if (!q) return false;
+  if (/\b(?:made\s+with|made\s+from|prepared\s+with|cooked\s+with|coated\s+in|tossed\s+with|using)\b|[,+]/.test(q)) return true;
+  if (/\d+(?:\.\d+)?\s*(?:g|gm|gms|grams?|ml|kg|tsp|tbsp)\b.*\d+(?:\.\d+)?\s*(?:g|gm|gms|grams?|ml|kg|tsp|tbsp)\b/.test(q)) return true;
+  const contRx = /\b\d+(?:\.\d+)?\s*(?:ml|l|oz)?\s*(?:bowl|katori|plate|cup|glass|serving)\b/gi;
+  if (contRx.test(q) && /\b\d+(?:\.\d+)?\s*(?:g|gm|gms|grams?|ml|kg|tsp|tbsp)\b/.test(q.replace(contRx, ' '))) return true;
+  return false;
+}
+
 function estimateFoodMacrosClient(query) {
-  const q = (query || '').toLowerCase().trim();
+  const rawQ = String(query || '').trim();
+  const q = rawQ.toLowerCase();
   if (!q) {
     return {
       dish_name: 'Custom Meal',
@@ -3183,21 +3194,52 @@ function estimateFoodMacrosClient(query) {
     };
   }
 
-  // 0. Check User's Go-To Recipes PDF Catalog first
-  for (const r of (window.FYN_GO_TO_RECIPES || [])) {
-    if (r.name.toLowerCase() === q || r.name.toLowerCase().includes(q) || (r.alias || []).some(a => q.includes(a))) {
-      return {
-        dish_name: r.name,
-        meal_type: r.type,
-        calories: r.cal,
-        protein: r.p,
-        carbs: r.c,
-        fat: r.f,
-        fiber: r.fib,
-        ingredients: r.ingredients,
-        notes: r.notes,
-        source: 'Your Go-To Recipes PDF'
-      };
+  const eng = (typeof window !== 'undefined' && window.FYN_NUTRITION_ENGINE) ? window.FYN_NUTRITION_ENGINE : null;
+
+  // Requirement 1 & 2: NEVER use hardcoded Go-To/DB preset macros when user enters an Ingredients/Prep description
+  if (!isIngredientsPrepDescriptionClient(q)) {
+    for (const r of (window.FYN_GO_TO_RECIPES || [])) {
+      if (r.name.toLowerCase() === q || (q.length >= 4 && (r.name.toLowerCase().includes(q) || (r.alias || []).some(a => a === q)))) {
+        return {
+          dish_name: r.name,
+          meal_type: r.type,
+          calories: r.cal,
+          protein: r.p,
+          carbs: r.c,
+          fat: r.f,
+          fiber: r.fib,
+          ingredients: r.ingredients,
+          notes: r.notes,
+          source: 'Your Go-To Recipes PDF'
+        };
+      }
+    }
+  } else if (eng && typeof eng.splitNutritionClauses === 'function' && typeof eng.computeDeterministicMealFromLineItems === 'function') {
+    const meta = eng.extractContainerDishMeta ? eng.extractContainerDishMeta(rawQ) : { cleanedBody: rawQ };
+    const clauses = eng.splitNutritionClauses(meta.cleanedBody || rawQ, true);
+    const items = [];
+    for (const cl of clauses) {
+      if (cl.type === 'single' && eng.matchLocalClinicalFood) {
+        const hit = eng.matchLocalClinicalFood(cl.text);
+        if (hit) {
+          const wtM = cl.text.match(/(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|tsp|tbsp|scoop|pcs?|pieces?)?\b/i);
+          const nV = wtM ? parseFloat(wtM[1]) : (hit.defaultQty || 100);
+          const uT = wtM && wtM[2] ? wtM[2].toLowerCase() : (nV > 8 ? 'g' : (hit.defaultUnit || 'g'));
+          const grams = eng.resolveGramWeight(hit, nV, uT);
+          items.push({
+            name: hit.name,
+            grams,
+            kcal_per_100g: hit.per100.cal,
+            protein_per_100g: hit.per100.p,
+            carbs_per_100g: hit.per100.c,
+            fat_per_100g: hit.per100.f,
+            fiber_per_100g: hit.per100.fib
+          });
+        }
+      }
+    }
+    if (items.length > 0) {
+      return eng.computeDeterministicMealFromLineItems(items, rawQ, 'Lunch', { source: 'Deterministic Ingredient Parser' });
     }
   }
 
@@ -3242,7 +3284,6 @@ function estimateFoodMacrosClient(query) {
     { name: 'Masala Dosa (1 piece)', match: ['masala dosa'], cal: 250, p: 5.0, c: 38.0, f: 9.0, fib: 3.0, type: 'Breakfast', notes: 'HealthifyMe: 1 masala dosa with potato filling' }
   ];
 
-  const eng = (typeof window !== 'undefined' && window.FYN_NUTRITION_ENGINE) ? window.FYN_NUTRITION_ENGINE : null;
   const qtyUnitM = q.match(/^(\d+(?:\.\d+)?)\s*(g|gm|gms|grams|ml|kg|pcs?|pieces?|roti|chapati|eggs?|slice|slices|tsp|tbsp|scoop|scoops|katori|bowl|cup|cups)?\s*(.*)$/i);
   if (eng) {
     const foodQueryText = (qtyUnitM && qtyUnitM[3]) ? qtyUnitM[3].trim() : q;
@@ -3321,6 +3362,24 @@ function estimateFoodMacrosClient(query) {
 async function estimateFoodMacrosWithOnlineClient(query) {
   const q = String(query || '').trim();
   const eng = (typeof window !== 'undefined' && window.FYN_NUTRITION_ENGINE) ? window.FYN_NUTRITION_ENGINE : null;
+  if (eng && isIngredientsPrepDescriptionClient(q) && typeof eng.parseVoiceAndLabelsClient === 'function') {
+    const geminiKey = (typeof localStorage !== 'undefined' ? (localStorage.getItem('fyn_gemini_key') || '') : '').trim();
+    const det = await eng.parseVoiceAndLabelsClient([], q, 'Lunch', geminiKey);
+    return {
+      dish_name: det.dish_name,
+      meal_type: det.meal_type || 'Lunch',
+      calories: det.calories,
+      protein: det.protein,
+      carbs: det.carbs,
+      fat: det.fat,
+      fiber: det.fiber,
+      line_items: det.line_items,
+      ingredients_breakdown: det.ingredients_breakdown,
+      micros: det.micros,
+      notes: det.clinical_dietitian_summary || '',
+      source: det._source || 'Deterministic Ingredient Parser'
+    };
+  }
   if (eng) {
     const qtyUnitM = q.match(/^(\d+(?:\.\d+)?)\s*(g|gm|gms|grams|ml|kg|pcs?|pieces?|roti|chapati|eggs?|slice|slices|tsp|tbsp|scoop|scoops|katori|bowl|cup|cups)?\s*(.*)$/i);
     const foodQueryText = (qtyUnitM && qtyUnitM[3]) ? qtyUnitM[3].trim() : q;
