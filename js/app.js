@@ -3505,6 +3505,12 @@ class FYNApp {
               <button type="button" class="hm-view-insight-btn" onclick="app.openMealBrainForIndex(${idx})">
                 ✨ View Insight
               </button>
+              <button type="button" class="grocery-mini-btn" onclick="app.openEditFoodModal('${f.id}')" style="border-color:var(--border-medium);font-size:0.72rem;" title="Edit Narration, Macros & Micros">
+                ✏️ Edit All Data
+              </button>
+              <button type="button" class="grocery-mini-btn" onclick="app.reopenMealInRecipeLab('${f.id}')" style="border-color:var(--gold-dark);color:var(--gold-dark);font-size:0.72rem;font-weight:700;" title="Re-open ingredients & quantities inside Recipe AI Lab">
+                🔄 Re-Edit Ingredients
+              </button>
               <button type="button" class="grocery-mini-btn" onclick="app.openDailyInsightsModal('${this.escapeJsSingleQuote(slot)}')" style="border-color:var(--border-medium);font-size:0.72rem;">
                 📊 ${this.escapeHtmlSafe(slot)} Insights →
               </button>
@@ -8303,11 +8309,11 @@ class FYNApp {
           </div>
         ` : ''}
 
-        <!-- 1-Click Save, Cookbook Folder & Cook Mode Buttons -->
+        <!-- 1-Click Save/Update, Cookbook Folder & Cook Mode Buttons -->
         <div style="margin-top: 1.25rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
           <button type="button" class="btn-primary" onclick="app.logAnalyzedRecipeToFood('${scope}')" style="flex: 2; min-width: 210px; padding: 0.72rem 1rem;">
             <i data-lucide="check" style="width: 17px; height: 17px;"></i>
-            <span>Save ${this.escapeHtmlSafe(dishName)} to Today's Log</span>
+            <span>${scope === 'main' && this.editingRecipeFoodId ? `✓ Update "${this.escapeHtmlSafe(dishName)}" in Food Log` : `Save ${this.escapeHtmlSafe(dishName)} to Today's Log`}</span>
           </button>
           <button type="button" class="btn-secondary" onclick="app.saveAnalyzedRecipeToFolder('${scope}')" style="flex: 1; min-width: 155px; padding: 0.7rem 0.9rem; border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">
             📁 Save to Folder
@@ -8573,10 +8579,12 @@ class FYNApp {
     const mealType = mealTypeEl && mealTypeEl.value ? mealTypeEl.value : (data.meal_type || 'Lunch');
 
     const micros = data.micros || {};
-    const microSummary = `Na: ${micros.sodium_mg || 0}mg, K: ${micros.potassium_mg || 0}mg, Ca: ${micros.calcium_mg || 0}mg, Fe: ${micros.iron_mg || 0}mg, Mg: ${micros.magnesium_mg || 0}mg, Zn: ${micros.zinc_mg || 0}mg, Chol: ${micros.cholesterol_mg || 0}mg, B12: ${micros.vitamin_b12_mcg || 0}mcg, D: ${micros.vitamin_d_iu || 0}IU`;
-    const notes = `[Recipe AI Lab & Packaging OCR] ${data.cooking_method_notes ? data.cooking_method_notes + '. ' : ''}${microSummary}`;
+    const microSummary = this._formatMealNotesMicros(micros);
+    const notes = this._composeMealNotes(data.cooking_method_notes || '', micros);
 
+    const isEditing = scope === 'main' && !!this.editingRecipeFoodId;
     const mealPayload = {
+      ...(isEditing ? { id: parseInt(this.editingRecipeFoodId, 10) } : {}),
       dish_name: dishName,
       meal_type: mealType,
       logged_time: loggedTime,
@@ -8596,12 +8604,18 @@ class FYNApp {
     };
 
     try {
-      const res = await this.apiFetch('/api/food', {
+      const endpoint = isEditing ? '/api/food/update' : '/api/food';
+      const res = await this.apiFetch(endpoint, {
         method: 'POST',
         body: mealPayload
       });
 
-      this.showToast(this.formatFoodLoggedMessage(`Logged "${dishName}" (${mealPayload.calories} kcal)!`, res?.grocery_deductions));
+      if (isEditing) {
+        this.cancelRecipeMealEdit();
+        this.showToast(`✓ Updated "${dishName}" (${mealPayload.calories} kcal, ${mealPayload.protein}g P, ${mealPayload.fiber}g Fiber)!`);
+      } else {
+        this.showToast(this.formatFoodLoggedMessage(`Logged "${dishName}" (${mealPayload.calories} kcal)!`, res?.grocery_deductions));
+      }
 
       await this.loadFoodList();
       await this.loadDashboard();
@@ -8619,12 +8633,16 @@ class FYNApp {
     } catch (err) {
       console.error('Error logging recipe dish, saving to fail-safe queue:', err);
       this.saveFailsafeFoodLocally(mealPayload);
-      this.deductLocalGroceryFallback(mealPayload.dish_name, mealPayload.ingredients_deduct);
+      if (!isEditing) {
+        this.deductLocalGroceryFallback(mealPayload.dish_name, mealPayload.ingredients_deduct);
+      } else {
+        this.cancelRecipeMealEdit();
+      }
       await this.loadFoodList();
       await this.loadDashboard();
       this.openPostMealBrainModal(mealPayload);
       if (scope === 'quick') this.closeQuickModal();
-      this.showToast(`Saved "${dishName}" locally (fail-safe) & deducted grocery!`);
+      this.showToast(`Saved "${dishName}" locally (fail-safe)!`);
     }
   }
 
@@ -9611,28 +9629,207 @@ class FYNApp {
     this.openPostMealBrainModal(payload);
   }
 
+  _findFoodRecordById(foodId) {
+    const remote = this.cachedFoodItems || [];
+    const local = typeof this.getFailsafeFoodsForDate === 'function'
+      ? this.getFailsafeFoodsForDate(this.selectedDate || this.getTodayDateString())
+      : [];
+    return remote.concat(local).find(x => String(x.id) === String(foodId)) || null;
+  }
+
+  _parseMealNotesAndMicros(rawNotes) {
+    const s = String(rawNotes || '').trim();
+    const numFrom = (rx) => {
+      const m = s.match(rx);
+      return m ? parseFloat(m[1]) : '';
+    };
+    const micros = {
+      sodium_mg: numFrom(/\bNa:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      potassium_mg: numFrom(/\bK:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      calcium_mg: numFrom(/\bCa:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      phosphorus_mg: numFrom(/\bPhos(?:phorus)?:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      iron_mg: numFrom(/\bFe:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      magnesium_mg: numFrom(/\bMg:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      zinc_mg: numFrom(/\bZn:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      cholesterol_mg: numFrom(/\bChol(?:esterol)?:?\s+(\d+(?:\.\d+)?)\s*mg/i),
+      vitamin_b12_mcg: numFrom(/\bB12:?\s+(\d+(?:\.\d+)?)\s*mcg/i),
+      vitamin_d_iu: numFrom(/\b(?:Vit\s*D|D):?\s+(\d+(?:\.\d+)?)\s*IU/i)
+    };
+    let cleanNarration = s
+      .replace(/^\[Recipe AI Lab[^\]]*\]\s*/i, '')
+      .replace(/\.?\s*\bNa:?\s+\d+(?:\.\d+)?\s*mg(?:,\s*(?:K|Ca|Phos(?:phorus)?|Fe|Mg|Zn|Chol(?:esterol)?|B12|Vit\s*D|D):?\s+\d+(?:\.\d+)?\s*(?:mg|mcg|IU))*\.?$/i, '')
+      .trim();
+    return { cleanNarration, micros };
+  }
+
+  _formatMealNotesMicros(m = {}) {
+    const v = (k, dec = 0) => {
+      const raw = Number(m[k] || 0);
+      return dec > 0 ? Number(raw.toFixed(dec)) : Math.round(raw);
+    };
+    return `Na: ${v('sodium_mg')}mg, K: ${v('potassium_mg')}mg, Ca: ${v('calcium_mg')}mg, Phos: ${v('phosphorus_mg')}mg, Fe: ${v('iron_mg', 2)}mg, Mg: ${v('magnesium_mg')}mg, Zn: ${v('zinc_mg', 2)}mg, Chol: ${v('cholesterol_mg')}mg, B12: ${v('vitamin_b12_mcg', 2)}mcg, D: ${v('vitamin_d_iu')}IU`;
+  }
+
+  _composeMealNotes(narration, micros = {}) {
+    const clean = String(narration || '').trim().replace(/\.+$/, '');
+    const microStr = this._formatMealNotesMicros(micros);
+    return `[Recipe AI Lab & Packaging OCR] ${clean ? clean + '. ' : ''}${microStr}`;
+  }
+
   openEditFoodModal(foodId) {
-    const f = (this.cachedFoodItems || []).find(x => String(x.id) === String(foodId));
+    const f = this._findFoodRecordById(foodId);
     if (!f) {
       alert('Food entry not loaded. Refresh food log first.');
       return;
     }
-    document.getElementById('editFoodId').value = f.id;
-    document.getElementById('editFoodName').value = f.dish_name || '';
-    document.getElementById('editFoodType').value = f.meal_type || 'Lunch';
-    document.getElementById('editFoodDate').value = f.logged_date || this.selectedDate || this.getTodayDateString();
-    document.getElementById('editFoodTime').value = f.logged_time || '';
-    document.getElementById('editFoodCal').value = f.calories || 0;
-    document.getElementById('editFoodP').value = f.protein || 0;
-    document.getElementById('editFoodC').value = f.carbs || 0;
-    document.getElementById('editFoodF').value = f.fat || 0;
-    document.getElementById('editFoodFib').value = f.fiber || 0;
-    document.getElementById('editFoodNotes').value = f.notes || '';
+    const { cleanNarration, micros } = this._parseMealNotesAndMicros(f.notes);
+    const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
+
+    setV('editFoodId', f.id);
+    setV('editFoodNarration', cleanNarration || f.dish_name || '');
+    setV('editFoodName', f.dish_name || '');
+    setV('editFoodType', f.meal_type || 'Lunch');
+    setV('editFoodDate', f.logged_date || this.selectedDate || this.getTodayDateString());
+    setV('editFoodTime', f.logged_time || '');
+    setV('editFoodCal', f.calories || 0);
+    setV('editFoodP', f.protein || 0);
+    setV('editFoodC', f.carbs || 0);
+    setV('editFoodF', f.fat || 0);
+    setV('editFoodFib', f.fiber || 0);
+    setV('editFoodNa', micros.sodium_mg === '' ? 0 : micros.sodium_mg);
+    setV('editFoodK', micros.potassium_mg === '' ? 0 : micros.potassium_mg);
+    setV('editFoodCa', micros.calcium_mg === '' ? 0 : micros.calcium_mg);
+    setV('editFoodPhos', micros.phosphorus_mg === '' ? 0 : micros.phosphorus_mg);
+    setV('editFoodFe', micros.iron_mg === '' ? 0 : micros.iron_mg);
+    setV('editFoodMg', micros.magnesium_mg === '' ? 0 : micros.magnesium_mg);
+    setV('editFoodZn', micros.zinc_mg === '' ? 0 : micros.zinc_mg);
+    setV('editFoodChol', micros.cholesterol_mg === '' ? 0 : micros.cholesterol_mg);
+    setV('editFoodB12', micros.vitamin_b12_mcg === '' ? 0 : micros.vitamin_b12_mcg);
+    setV('editFoodVitD', micros.vitamin_d_iu === '' ? 0 : micros.vitamin_d_iu);
+    setV('editFoodNotes', f.notes || '');
+
+    const imgWrap = document.getElementById('editFoodImageWrap');
+    const imgPrev = document.getElementById('editFoodImagePreview');
+    if (imgWrap && imgPrev) {
+      if (f.image_url) {
+        imgPrev.src = f.image_url;
+        imgWrap.style.display = 'flex';
+      } else {
+        imgWrap.style.display = 'none';
+      }
+    }
     document.getElementById('editFoodModal').classList.add('open');
+  }
+
+  async recalcEditFoodFromNarration() {
+    const narration = (document.getElementById('editFoodNarration')?.value || '').trim();
+    const mealType = document.getElementById('editFoodType')?.value || 'Lunch';
+    if (!narration) {
+      alert('Enter your recipe ingredients or description above first.');
+      return;
+    }
+    this.showToast('✨ Recalculating calories, macros & micronutrients...');
+    try {
+      const geminiKey = ((typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') || this.currentUser?.gemini_api_key || '').trim();
+      const res = await this.apiFetch('/api/ai/recipe-voice-analyze', {
+        method: 'POST',
+        body: { images: [], voice_text: narration, meal_type: mealType, gemini_api_key: geminiKey }
+      });
+      const r = res?.result;
+      if (!r) throw new Error('No calculation returned');
+      const m = r.micros || {};
+      const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? 0; };
+      if (r.dish_name) setV('editFoodName', r.dish_name);
+      setV('editFoodCal', Math.round(r.calories || 0));
+      setV('editFoodP', Number((r.protein || 0).toFixed(1)));
+      setV('editFoodC', Number((r.carbs || 0).toFixed(1)));
+      setV('editFoodF', Number((r.fat || 0).toFixed(1)));
+      setV('editFoodFib', Number((r.fiber || 0).toFixed(1)));
+      setV('editFoodNa', Math.round(m.sodium_mg || 0));
+      setV('editFoodK', Math.round(m.potassium_mg || 0));
+      setV('editFoodCa', Math.round(m.calcium_mg || 0));
+      setV('editFoodPhos', Math.round(m.phosphorus_mg || 0));
+      setV('editFoodFe', Number((m.iron_mg || 0).toFixed(2)));
+      setV('editFoodMg', Math.round(m.magnesium_mg || 0));
+      setV('editFoodZn', Number((m.zinc_mg || 0).toFixed(2)));
+      setV('editFoodChol', Math.round(m.cholesterol_mg || 0));
+      setV('editFoodB12', Number((m.vitamin_b12_mcg || 0).toFixed(2)));
+      setV('editFoodVitD', Math.round(m.vitamin_d_iu || 0));
+      this.showToast(`✓ Recalculated: ${Math.round(r.calories || 0)} kcal • ${r.protein}g P • ${r.fiber}g Fiber!`);
+    } catch (err) {
+      alert('Failed recalculating from text: ' + (err?.message || 'Error'));
+    }
+  }
+
+  reopenMealFromModalToRecipeLab() {
+    const foodId = document.getElementById('editFoodId')?.value;
+    const modalNarration = (document.getElementById('editFoodNarration')?.value || '').trim();
+    document.getElementById('editFoodModal')?.classList.remove('open');
+    if (foodId) this.reopenMealInRecipeLab(foodId, modalNarration);
+  }
+
+  async reopenMealInRecipeLab(foodId, overrideNarration = '') {
+    const f = this._findFoodRecordById(foodId);
+    if (!f) {
+      alert('Meal entry not found. Please refresh Food Log.');
+      return;
+    }
+    const { cleanNarration } = this._parseMealNotesAndMicros(f.notes);
+    const narrationText = overrideNarration || cleanNarration || f.dish_name || '';
+
+    this.editingRecipeFoodId = String(f.id);
+    this.navigate('food');
+
+    const banner = document.getElementById('recipeEditingBanner');
+    const label = document.getElementById('recipeEditingDishLabel');
+    if (banner) banner.style.display = 'flex';
+    if (label) label.textContent = f.dish_name || 'Logged Meal';
+
+    const tEl = document.getElementById('recipeVoiceTranscript');
+    const mtEl = document.getElementById('recipeLabMealType');
+    const dtEl = document.getElementById('recipeLabMealDate');
+    const tmEl = document.getElementById('recipeLabMealTime');
+    if (tEl) tEl.value = narrationText;
+    if (mtEl && f.meal_type) mtEl.value = f.meal_type;
+    if (dtEl && f.logged_date) dtEl.value = f.logged_date;
+    if (tmEl && f.logged_time) tmEl.value = f.logged_time;
+
+    if (f.image_url && (!this.recipeLabelImages.main || this.recipeLabelImages.main.length === 0)) {
+      this.recipeLabelImages.main = [f.image_url];
+      this.renderRecipeLabelsThumbnails('main');
+    }
+
+    const labCard = document.getElementById('recipeVoiceLabelsPanel');
+    if (labCard) labCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await this.analyzeRecipeWithVoiceAndLabels('main');
+  }
+
+  cancelRecipeMealEdit() {
+    this.editingRecipeFoodId = null;
+    const banner = document.getElementById('recipeEditingBanner');
+    if (banner) banner.style.display = 'none';
+    if (this.lastAnalyzedRecipe?.main) {
+      this.renderRecipeAnalysisResults(this.lastAnalyzedRecipe.main, 'main');
+    }
   }
 
   async submitEditFoodModal(e) {
     e.preventDefault();
+    const narration = (document.getElementById('editFoodNarration')?.value || '').trim();
+    const numVal = (id) => parseFloat(document.getElementById(id)?.value || 0) || 0;
+    const micros = {
+      sodium_mg: numVal('editFoodNa'),
+      potassium_mg: numVal('editFoodK'),
+      calcium_mg: numVal('editFoodCa'),
+      phosphorus_mg: numVal('editFoodPhos'),
+      iron_mg: numVal('editFoodFe'),
+      magnesium_mg: numVal('editFoodMg'),
+      zinc_mg: numVal('editFoodZn'),
+      cholesterol_mg: numVal('editFoodChol'),
+      vitamin_b12_mcg: numVal('editFoodB12'),
+      vitamin_d_iu: numVal('editFoodVitD')
+    };
+    const composedNotes = this._composeMealNotes(narration, micros);
     const payload = {
       id: parseInt(document.getElementById('editFoodId').value, 10),
       dish_name: document.getElementById('editFoodName').value.trim(),
@@ -9644,13 +9841,13 @@ class FYNApp {
       carbs: parseFloat(document.getElementById('editFoodC').value || 0),
       fat: parseFloat(document.getElementById('editFoodF').value || 0),
       fiber: parseFloat(document.getElementById('editFoodFib').value || 0),
-      notes: document.getElementById('editFoodNotes').value.trim()
+      notes: composedNotes
     };
 
     try {
       await this.apiFetch('/api/food/update', { method: 'POST', body: payload });
       document.getElementById('editFoodModal').classList.remove('open');
-      this.showToast(`Updated "${payload.dish_name}"!`);
+      this.showToast(`✓ Updated "${payload.dish_name}" (${payload.calories} kcal, Macros & All Micros)!`);
       await this.loadFoodList();
       await this.loadDashboard();
       this.openPostMealBrainModal(payload);
