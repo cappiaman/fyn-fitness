@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.9-pwa-fresh-fix">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.11-chia-dedupe-fix">
 </head>
 <body class="unauth-mode">
 
@@ -2932,15 +2932,44 @@
             </button>
           </div>
 
-          <div style="max-width: 860px; margin: 0 auto;">
+          <div style="max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem;">
             <div class="form-card">
-              <h2 style="font-size: 1.15rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
-                <i data-lucide="sliders" style="width: 18px; height: 18px;"></i>
-                <span>Caloric, Macro & Activity Goals</span>
-              </h2>
-              <p style="font-size: 0.82rem; margin-bottom: 1.5rem;">All metrics on your dashboard and AI audits calibrate against these target values.</p>
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                <div>
+                  <h2 style="font-size: 1.15rem; margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <i data-lucide="sliders" style="width: 18px; height: 18px;"></i>
+                    <span>Caloric, Macro &amp; Activity Goals</span>
+                  </h2>
+                  <p style="font-size: 0.82rem; margin: 0;">All metrics on your dashboard and AI audits calibrate against these target values.</p>
+                </div>
+                <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+                  <span class="dt-pill" id="tarActiveNameBadge">Default Targets</span>
+                  <button type="button" class="grocery-mini-btn" onclick="app.renameTargetHistoryItem('__active__')" title="Rename active target profile">✏️ Rename</button>
+                </div>
+              </div>
 
-              <form id="targetsDedicatedForm" onsubmit="app.saveTargetsDedicated(event)">
+              <form id="targetsDedicatedForm" onsubmit="app.saveTargetsDedicated(event)" style="margin-top: 1.15rem;">
+                <div class="form-grid-3" style="margin-bottom: 0.35rem;">
+                  <div class="form-group">
+                    <label class="form-label">Target Profile Name</label>
+                    <input type="text" id="tarProfileName" placeholder="e.g. Lean Cut 1800, High-Carb Refeed, Travel Day">
+                    <div class="form-hint">Name this preset to easily find &amp; reuse it later.</div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Apply As</label>
+                    <select id="tarApplyMode" onchange="app.onTarApplyModeChange()">
+                      <option value="default" selected>🌐 Default Daily Target (All Dates)</option>
+                      <option value="date">📅 Specific Date Only</option>
+                      <option value="both">🌐 + 📅 Default &amp; Set Selected Date</option>
+                    </select>
+                  </div>
+                  <div class="form-group" id="tarSpecificDateGroup" style="display: none;">
+                    <label class="form-label">Target Date</label>
+                    <input type="date" id="tarSpecificDate">
+                    <div class="form-hint">Dashboard &amp; AI Audit on this date use these targets.</div>
+                  </div>
+                </div>
+
                 <div class="form-grid-2">
                   <div class="form-group">
                     <label class="form-label">Daily Calorie Target (kcal)</label>
@@ -3005,6 +3034,24 @@
                   <span>Save Targets & Recalibrate Dashboard</span>
                 </button>
               </form>
+            </div>
+
+            <!-- Saved Targets History, Rename & Set for Any Specific Date -->
+            <div class="panel-box" id="targetHistoryCard">
+              <div class="panel-header" style="flex-wrap: wrap; gap: 0.55rem;">
+                <div class="panel-title">
+                  <i data-lucide="history" style="width: 18px; height: 18px; color: var(--gold-dark);"></i>
+                  <span>Saved Targets History &amp; Date Overrides</span>
+                  <span class="dt-pill" id="targetHistoryCountBadge">0 Saved</span>
+                </div>
+                <span style="font-size: 0.74rem; color: var(--text-muted);">Rename any saved preset or assign it to any specific date</span>
+              </div>
+
+              <!-- Active Date-Specific Overrides Strip -->
+              <div id="targetDateOverridesBar" class="target-overrides-bar" style="display: none;"></div>
+
+              <!-- Saved History Cards -->
+              <div id="targetHistoryList" class="target-history-list"></div>
             </div>
           </div>
         </section>
@@ -4836,7 +4883,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/supabase-client.js?v=5.9.9-pwa-fresh-fix"></script>
-  <script src="js/app.js?v=5.9.9-pwa-fresh-fix"></script>
+  <script src="js/supabase-client.js?v=5.9.11-chia-dedupe-fix"></script>
+  <script src="js/app.js?v=5.9.11-chia-dedupe-fix"></script>
 </body>
 </html>

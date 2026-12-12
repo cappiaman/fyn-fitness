@@ -2025,16 +2025,26 @@ class FYNApp {
   }
 
   // -------------------------------------------------------------
-  // DEDICATED TARGETS CUSTOMIZATION
+  // DEDICATED TARGETS CUSTOMIZATION, HISTORY, RENAME & DATE ASSIGN
   // -------------------------------------------------------------
   async loadTargetsDedicated() {
     try {
       const data = await this.apiFetch('/api/targets');
       const s = data.settings || {};
+      this.targetSettings = s;
+      this.targetHistory = s.target_history || s.target_history_json || [];
+      this.dateTargetsMap = s.date_targets || s.date_targets_json || {};
       this.populateTargetsForm(s);
+      this.renderTargetHistory();
     } catch (err) {
       console.error('Failed to load targets:', err);
     }
+  }
+
+  onTarApplyModeChange() {
+    const mode = document.getElementById('tarApplyMode')?.value || 'default';
+    const grp = document.getElementById('tarSpecificDateGroup');
+    if (grp) grp.style.display = (mode === 'date' || mode === 'both') ? 'block' : 'none';
   }
 
   populateTargetsForm(s) {
@@ -2049,6 +2059,9 @@ class FYNApp {
     const wtEl = document.getElementById('tarWater');
     const wEl = document.getElementById('tarWeight');
     const kEl = document.getElementById('tarGeminiKey');
+    const nEl = document.getElementById('tarProfileName');
+    const dEl = document.getElementById('tarSpecificDate');
+    const badge = document.getElementById('tarActiveNameBadge');
 
     if (cEl) cEl.value = s.calorie_target || 2150;
     if (stEl) stEl.value = s.step_target || 10000;
@@ -2060,29 +2073,197 @@ class FYNApp {
     if (wtEl) wtEl.value = s.water_target_ml || 3500;
     if (wEl) wEl.value = s.weight_target_kg || 74.0;
     if (kEl && s.gemini_api_key) kEl.value = s.gemini_api_key;
+    if (nEl) nEl.value = s.target_name || '';
+    if (dEl && !dEl.value) dEl.value = this.selectedDate || this.getTodayDateString();
+    if (badge) badge.textContent = s.target_name || `Active (${s.calorie_target || 2150} kcal)`;
   }
 
   async saveTargetsDedicated(e) {
     e.preventDefault();
+    const calVal = parseInt(document.getElementById('tarCalories').value || 2150, 10);
+    const customName = (document.getElementById('tarProfileName')?.value || '').trim();
+    const applyMode = document.getElementById('tarApplyMode')?.value || 'default';
+    const targetDate = (document.getElementById('tarSpecificDate')?.value || this.selectedDate || this.getTodayDateString()).trim();
     const payload = {
-      calorie_target: parseInt(document.getElementById('tarCalories').value || 2150),
-      step_target: parseInt(document.getElementById('tarSteps').value || 10000),
-      protein_target: parseInt(document.getElementById('tarProtein').value || 155),
-      carbs_target: parseInt(document.getElementById('tarCarbs').value || 175),
-      fat_target: parseInt(document.getElementById('tarFat').value || 75),
-      burn_target_kcal: parseInt(document.getElementById('tarBurn').value || 500),
+      calorie_target: calVal,
+      step_target: parseInt(document.getElementById('tarSteps').value || 10000, 10),
+      protein_target: parseInt(document.getElementById('tarProtein').value || 155, 10),
+      carbs_target: parseInt(document.getElementById('tarCarbs').value || 175, 10),
+      fat_target: parseInt(document.getElementById('tarFat').value || 75, 10),
+      burn_target_kcal: parseInt(document.getElementById('tarBurn').value || 500, 10),
       sleep_target_hours: parseFloat(document.getElementById('tarSleep').value || 8.0),
-      water_target_ml: parseInt(document.getElementById('tarWater').value || 3500),
+      water_target_ml: parseInt(document.getElementById('tarWater').value || 3500, 10),
       weight_target_kg: parseFloat(document.getElementById('tarWeight').value || 74.0),
-      gemini_api_key: document.getElementById('tarGeminiKey').value.trim()
+      gemini_api_key: document.getElementById('tarGeminiKey').value.trim(),
+      target_name: customName || `Targets (${calVal} kcal)`,
+      apply_mode: applyMode,
+      target_date: targetDate
     };
     try {
-      await this.apiFetch('/api/targets', { method: 'POST', body: payload });
-      this.showToast('Daily targets customized and updated!');
-      await this.checkAuth();
+      const res = await this.apiFetch('/api/targets', { method: 'POST', body: payload });
+      this.showToast(res?.message || 'Daily targets saved!');
+      await this.loadTargetsDedicated();
       this.loadDashboard();
     } catch (err) {
       alert('Failed saving targets: ' + err.message);
+    }
+  }
+
+  renderTargetHistory() {
+    const listEl = document.getElementById('targetHistoryList');
+    const overridesEl = document.getElementById('targetDateOverridesBar');
+    const badge = document.getElementById('targetHistoryCountBadge');
+    const hist = Array.isArray(this.targetHistory) ? this.targetHistory : [];
+    const dateMap = (this.dateTargetsMap && typeof this.dateTargetsMap === 'object') ? this.dateTargetsMap : {};
+
+    if (badge) badge.textContent = `${hist.length} Saved`;
+
+    if (overridesEl) {
+      const overrideDates = Object.keys(dateMap).sort();
+      if (overrideDates.length === 0) {
+        overridesEl.style.display = 'none';
+        overridesEl.innerHTML = '';
+      } else {
+        overridesEl.style.display = 'flex';
+        overridesEl.innerHTML = `<span style="font-size:0.74rem;font-weight:800;color:var(--gold-dark);">📅 Date-Specific Targets:</span>` + overrideDates.map(dt => {
+          const ov = dateMap[dt] || {};
+          return `
+            <span class="target-override-pill">
+              <span>${this.escapeHtmlSafe(dt)}: ${this.escapeHtmlSafe(ov.name || 'Custom')} (${ov.calorie_target || 0} kcal · ${ov.protein_target || 0}g P)</span>
+              <button type="button" onclick="app.clearTargetDateOverride('${this.escapeHtmlSafe(dt)}')" title="Clear date override" style="background:transparent;color:#ef4444;font-weight:800;padding:0 2px;">✕</button>
+            </span>
+          `;
+        }).join('');
+      }
+    }
+
+    if (!listEl) return;
+    if (hist.length === 0) {
+      listEl.innerHTML = `<div class="empty-state-box"><p>No target snapshots saved yet. Save your targets above to track history and assign presets to any date.</p></div>`;
+      return;
+    }
+
+    const defDate = this.selectedDate || this.getTodayDateString();
+    listEl.innerHTML = hist.map((item, idx) => {
+      const tid = String(item.id || `th_${idx}`);
+      const safeId = tid.replace(/'/g, "\\'");
+      const dateInputId = `thDateInput_${idx}`;
+      const assignedDates = Object.keys(dateMap).filter(dt => String(dateMap[dt]?.id) === tid);
+      const savedStr = item.saved_at ? new Date(item.saved_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+      return `
+        <div class="target-history-row" data-target-id="${this.escapeHtmlSafe(tid)}">
+          <div class="target-history-top">
+            <div>
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <strong style="font-size:0.92rem;color:var(--text-primary);">${this.escapeHtmlSafe(item.name || 'Saved Targets')}</strong>
+                ${idx === 0 ? `<span class="dt-pill" style="font-size:0.65rem;">Latest</span>` : ''}
+                ${assignedDates.map(d => `<span class="dt-pill" style="font-size:0.65rem;background:rgba(16,185,129,0.14);color:#10b981;">📅 ${this.escapeHtmlSafe(d)}</span>`).join('')}
+              </div>
+              <div style="font-size:0.71rem;color:var(--text-muted);margin-top:2px;">Saved ${this.escapeHtmlSafe(savedStr)}</div>
+            </div>
+            <button type="button" class="timeline-delete-btn" onclick="app.deleteTargetHistoryItem('${safeId}')" title="Delete from history">
+              <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+            </button>
+          </div>
+
+          <div class="timeline-metrics-strip">
+            <span><strong>${item.calorie_target || 0}</strong> kcal</span>
+            <span>P: ${item.protein_target || 0}g</span>
+            <span>C: ${item.carbs_target || 0}g</span>
+            <span>F: ${item.fat_target || 0}g</span>
+            <span>Steps: ${(item.step_target || 0).toLocaleString()}</span>
+            <span>Burn: ${item.burn_target_kcal || 0} kcal</span>
+            <span>Sleep: ${item.sleep_target_hours || 8}h</span>
+            <span>Water: ${item.water_target_ml || 3500}ml</span>
+          </div>
+
+          <div class="target-history-actions">
+            <button type="button" class="grocery-mini-btn" onclick="app.renameTargetHistoryItem('${safeId}')">✏️ Rename</button>
+            <button type="button" class="grocery-mini-btn" onclick="app.applyHistoryAsDefaultTarget('${safeId}')">↺ Use as Default</button>
+            <div style="display:inline-flex;align-items:center;gap:0.35rem;margin-left:auto;flex-wrap:wrap;">
+              <input type="date" id="${dateInputId}" value="${this.escapeHtmlSafe(defDate)}" class="th-date-input">
+              <button type="button" class="grocery-mini-btn" onclick="app.assignTargetToDate('${safeId}', '${dateInputId}')" style="border-color:var(--gold-dark);color:var(--gold-dark);font-weight:700;">📅 Set for Date</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    this.refreshIcons();
+  }
+
+  async renameTargetHistoryItem(tid) {
+    const existing = tid === '__active__'
+      ? (this.targetSettings?.target_name || 'Default Targets')
+      : ((this.targetHistory || []).find(x => String(x.id) === String(tid))?.name || '');
+    const newName = prompt('Enter a new name for this Target Profile:', existing);
+    if (!newName || !newName.trim()) return;
+    try {
+      const res = await this.apiFetch('/api/targets/history', {
+        method: 'POST',
+        body: { action: 'rename', id: tid, name: newName.trim() }
+      });
+      this.showToast(res?.message || 'Target renamed!');
+      await this.loadTargetsDedicated();
+    } catch (err) {
+      this.showToast(`Rename failed: ${err?.message || 'Error'}`);
+    }
+  }
+
+  async assignTargetToDate(tid, dateInputId) {
+    const tDate = document.getElementById(dateInputId)?.value || this.selectedDate || this.getTodayDateString();
+    try {
+      const res = await this.apiFetch('/api/targets/history', {
+        method: 'POST',
+        body: { action: 'assign_date', id: tid, date: tDate }
+      });
+      this.showToast(res?.message || `Assigned target to ${tDate}!`);
+      await this.loadTargetsDedicated();
+      this.loadDashboard();
+    } catch (err) {
+      this.showToast(`Failed setting date target: ${err?.message || 'Error'}`);
+    }
+  }
+
+  async clearTargetDateOverride(dateStr) {
+    try {
+      const res = await this.apiFetch('/api/targets/history', {
+        method: 'POST',
+        body: { action: 'clear_date', date: dateStr }
+      });
+      this.showToast(res?.message || `Cleared override for ${dateStr}.`);
+      await this.loadTargetsDedicated();
+      this.loadDashboard();
+    } catch (err) {
+      this.showToast(`Clear failed: ${err?.message || 'Error'}`);
+    }
+  }
+
+  async applyHistoryAsDefaultTarget(tid) {
+    try {
+      const res = await this.apiFetch('/api/targets/history', {
+        method: 'POST',
+        body: { action: 'apply_default', id: tid }
+      });
+      this.showToast(res?.message || 'Applied as default target!');
+      await this.loadTargetsDedicated();
+      this.loadDashboard();
+    } catch (err) {
+      this.showToast(`Failed applying target: ${err?.message || 'Error'}`);
+    }
+  }
+
+  async deleteTargetHistoryItem(tid) {
+    if (!confirm('Remove this saved target preset from history?')) return;
+    try {
+      const res = await this.apiFetch('/api/targets/history', {
+        method: 'POST',
+        body: { action: 'delete', id: tid }
+      });
+      this.showToast(res?.message || 'Removed from history.');
+      await this.loadTargetsDedicated();
+    } catch (err) {
+      this.showToast(`Delete failed: ${err?.message || 'Error'}`);
     }
   }
 
@@ -7986,9 +8167,11 @@ class FYNApp {
             <div class="micro-metric-item"><span class="name">Sodium</span><span class="val">${micros.sodium_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Potassium</span><span class="val">${micros.potassium_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Calcium</span><span class="val">${micros.calcium_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Phosphorus</span><span class="val">${micros.phosphorus_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Iron</span><span class="val">${micros.iron_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Magnesium</span><span class="val">${micros.magnesium_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Zinc</span><span class="val">${micros.zinc_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Omega-3</span><span class="val">${micros.omega3_g || 0} g</span></div>
             <div class="micro-metric-item"><span class="name">Vit B12</span><span class="val">${micros.vitamin_b12_mcg || 0} mcg</span></div>
             <div class="micro-metric-item"><span class="name">Vit D</span><span class="val">${micros.vitamin_d_iu || 0} IU</span></div>
             <div class="micro-metric-item"><span class="name">Sat. Fat</span><span class="val">${micros.saturated_fat_g || 0} g</span></div>
@@ -7996,43 +8179,86 @@ class FYNApp {
           </div>
         </div>
 
-        <!-- Itemized Ingredients Table -->
-        ${ingredients.length > 0 ? `
-          <div style="margin-top: 1.15rem;">
-            <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.35rem;">
+        <!-- Itemized Ingredients Table (Live Editable Qty / Weight / Unit / Add / Remove) -->
+        <div style="margin-top: 1.15rem;">
+          <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.4rem; display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; flex-wrap: wrap;">
+            <span style="display: inline-flex; align-items: center; gap: 0.35rem;">
               <i data-lucide="list" style="width: 14px; height: 14px; color: var(--gold-dark);"></i>
-              <span>Itemized Ingredient Contributions</span>
-            </div>
+              <span>Itemized Ingredient Contributions (Edit Weight / Qty Live)</span>
+            </span>
+            <span style="font-size: 0.69rem; color: var(--text-muted);">Adjust weight/unit below to recalibrate macros</span>
+          </div>
+          ${ingredients.length > 0 ? `
             <div style="overflow-x: auto;">
               <table class="recipe-ingredient-table">
                 <thead>
                   <tr>
                     <th>Ingredient</th>
-                    <th>Qty / Portion</th>
+                    <th>Edit Weight / Qty</th>
                     <th>Calories</th>
                     <th>Protein</th>
                     <th>Carbs</th>
                     <th>Fat</th>
-                    <th>Source</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${ingredients.map(ing => `
-                    <tr>
-                      <td style="font-weight: 600; color: var(--text-primary);">${ing.ingredient}</td>
-                      <td>${ing.quantity || '-'}</td>
-                      <td>${ing.calories || 0} kcal</td>
-                      <td>${ing.protein || 0}g</td>
-                      <td>${ing.carbs || 0}g</td>
-                      <td>${ing.fat || 0}g</td>
-                      <td style="font-size: 0.72rem; color: var(--gold-dark);">${ing.source || 'Voice/OCR'}</td>
-                    </tr>
-                  `).join('')}
+                  ${ingredients.map((ing, idx) => {
+                    const parsed = this.parseRecipeQtyParts(ing.quantity);
+                    if (ing._baseQty === undefined) {
+                      ing._baseQty = parsed.num > 0 ? parsed.num : 1;
+                      ing._baseUnit = parsed.unit;
+                      ing._baseCal = Number(ing.calories || 0);
+                      ing._baseP = Number(ing.protein || 0);
+                      ing._baseC = Number(ing.carbs || 0);
+                      ing._baseF = Number(ing.fat || 0);
+                      ing._baseFib = Number(ing.fiber || 0);
+                    }
+                    const curNum = parsed.num;
+                    const curUnit = parsed.unit;
+                    const unitOpts = ['g', 'ml', 'tsp', 'tbsp', 'scoop', 'pcs', 'slice', 'serving'];
+                    if (!unitOpts.includes(curUnit)) unitOpts.unshift(curUnit);
+                    return `
+                      <tr>
+                        <td style="font-weight: 600; color: var(--text-primary);">${this.escapeHtmlSafe(ing.ingredient)}</td>
+                        <td>
+                          <div class="recipe-ing-edit-wrap">
+                            <input type="number" step="0.5" min="0" value="${curNum}" class="recipe-ing-edit-input" aria-label="Weight or quantity for ${this.escapeHtmlSafe(ing.ingredient)}" onchange="app.updateRecipeLabIngredientQty('${scope}', ${idx}, this.value)">
+                            <select class="recipe-ing-unit-select" aria-label="Unit for ${this.escapeHtmlSafe(ing.ingredient)}" onchange="app.updateRecipeLabIngredientUnit('${scope}', ${idx}, this.value)">
+                              ${unitOpts.map(u => `<option value="${this.escapeHtmlSafe(u)}" ${u === curUnit ? 'selected' : ''}>${this.escapeHtmlSafe(u)}</option>`).join('')}
+                            </select>
+                          </div>
+                        </td>
+                        <td><strong>${ing.calories || 0}</strong> kcal</td>
+                        <td>${ing.protein || 0}g</td>
+                        <td>${ing.carbs || 0}g</td>
+                        <td>${ing.fat || 0}g</td>
+                        <td style="text-align: right;">
+                          <button type="button" class="timeline-delete-btn" onclick="app.removeRecipeLabIngredient('${scope}', ${idx})" title="Remove ingredient">✕</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
+          ` : `<div style="font-size:0.78rem;color:var(--text-muted);padding:0.5rem 0;">No ingredients in list. Add an ingredient below.</div>`}
+
+          <!-- Add Any Ingredient Manually Post-Analysis -->
+          <div class="recipe-add-ing-bar">
+            <input type="text" id="addLabIngName_${scope}" placeholder="+ Add ingredient (e.g. Paneer, Chia Seeds, Whey)..." style="flex: 2; min-width: 150px; font-size: 0.78rem; padding: 0.34rem 0.55rem;">
+            <input type="number" step="0.5" min="0" id="addLabIngQty_${scope}" value="50" style="width: 70px; font-size: 0.78rem; padding: 0.34rem 0.45rem;">
+            <select id="addLabIngUnit_${scope}" style="width: auto; font-size: 0.76rem; padding: 0.34rem 0.45rem;">
+              <option value="g" selected>g</option>
+              <option value="ml">ml</option>
+              <option value="tsp">tsp</option>
+              <option value="tbsp">tbsp</option>
+              <option value="scoop">scoop</option>
+              <option value="pcs">pcs</option>
+            </select>
+            <button type="button" class="grocery-mini-btn" onclick="app.addRecipeLabIngredient('${scope}')" style="border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">+ Add</button>
           </div>
-        ` : ''}
+        </div>
 
         <!-- Dietitian Summary & Notes -->
         ${dietitianSummary || cookingNotes ? `
@@ -8060,6 +8286,166 @@ class FYNApp {
 
     container.style.display = 'block';
     this.refreshIcons();
+  }
+
+  parseRecipeQtyParts(rawQty) {
+    const s = String(rawQty || '').trim();
+    const parenGrams = s.match(/\((\d+(?:\.\d+)?)\s*(g|ml)\)/i);
+    if (parenGrams) {
+      return { num: parseFloat(parenGrams[1]), unit: parenGrams[2].toLowerCase() };
+    }
+    const m = s.match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?/);
+    if (!m) return { num: 1, unit: 'serving' };
+    const num = parseFloat(m[1]) || 1;
+    let unit = (m[2] || 'pcs').toLowerCase();
+    if (unit === 'gms' || unit === 'gm' || unit === 'grams' || unit === 'gram') unit = 'g';
+    if (unit === 'scoops') unit = 'scoop';
+    if (unit === 'tsps' || unit === 'teaspoon' || unit === 'teaspoons') unit = 'tsp';
+    if (unit === 'tbsps' || unit === 'tablespoon' || unit === 'tablespoons') unit = 'tbsp';
+    if (unit === 'slices') unit = 'slice';
+    if (unit === 'pieces' || unit === 'piece' || unit === 'egg' || unit === 'large' || unit === 'medium') unit = 'pcs';
+    return { num, unit };
+  }
+
+  _unitWeightFactor(unit) {
+    const u = String(unit || '').toLowerCase();
+    if (u === 'g' || u === 'ml') return 1;
+    if (u === 'tsp') return 5;
+    if (u === 'tbsp') return 12;
+    if (u === 'scoop') return 35;
+    return null;
+  }
+
+  _rescaleRecipeLabItem(ing, newNum, newUnit) {
+    const qty = Math.max(0, Number(newNum) || 0);
+    const oldFactor = this._unitWeightFactor(ing._baseUnit);
+    const newFactor = this._unitWeightFactor(newUnit);
+    let ratio = 1;
+    if (oldFactor && newFactor && ing._baseQty > 0) {
+      ratio = (qty * newFactor) / (ing._baseQty * oldFactor);
+    } else if (ing._baseQty > 0) {
+      ratio = qty / ing._baseQty;
+    }
+    ing.quantity = `${Number.isInteger(qty) ? qty : +qty.toFixed(1)}${(newUnit === 'g' || newUnit === 'ml') ? newUnit : ' ' + newUnit}`;
+    ing.calories = Math.round((ing._baseCal || 0) * ratio);
+    ing.protein = +((ing._baseP || 0) * ratio).toFixed(1);
+    ing.carbs = +((ing._baseC || 0) * ratio).toFixed(1);
+    ing.fat = +((ing._baseF || 0) * ratio).toFixed(1);
+    ing.fiber = +((ing._baseFib || 0) * ratio).toFixed(1);
+  }
+
+  updateRecipeLabIngredientQty(scope = 'main', idx, rawVal) {
+    const data = this.lastAnalyzedRecipe[scope];
+    const ing = data?.ingredients_breakdown?.[idx];
+    if (!ing) return;
+    const { unit } = this.parseRecipeQtyParts(ing.quantity);
+    this._rescaleRecipeLabItem(ing, parseFloat(rawVal), unit);
+    this.recalculateRecipeLabTotals(scope);
+  }
+
+  updateRecipeLabIngredientUnit(scope = 'main', idx, newUnit) {
+    const data = this.lastAnalyzedRecipe[scope];
+    const ing = data?.ingredients_breakdown?.[idx];
+    if (!ing) return;
+    const { num } = this.parseRecipeQtyParts(ing.quantity);
+    this._rescaleRecipeLabItem(ing, num, newUnit);
+    this.recalculateRecipeLabTotals(scope);
+  }
+
+  removeRecipeLabIngredient(scope = 'main', idx) {
+    const data = this.lastAnalyzedRecipe[scope];
+    if (!data || !Array.isArray(data.ingredients_breakdown)) return;
+    data.ingredients_breakdown.splice(idx, 1);
+    this.recalculateRecipeLabTotals(scope);
+  }
+
+  async addRecipeLabIngredient(scope = 'main') {
+    const nameEl = document.getElementById(`addLabIngName_${scope}`);
+    const qtyEl = document.getElementById(`addLabIngQty_${scope}`);
+    const unitEl = document.getElementById(`addLabIngUnit_${scope}`);
+    const name = (nameEl?.value || '').trim();
+    const qty = parseFloat(qtyEl?.value || 50) || 1;
+    const unit = unitEl?.value || 'g';
+    if (!name) {
+      this.showToast('Enter an ingredient name first.');
+      return;
+    }
+    const data = this.lastAnalyzedRecipe[scope];
+    if (!data) return;
+    if (!Array.isArray(data.ingredients_breakdown)) data.ingredients_breakdown = [];
+
+    const queryStr = `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit} ${name}`;
+    let parsedItem = null;
+    try {
+      const res = await this.apiFetch('/api/ai/recipe-voice-analyze', {
+        method: 'POST',
+        body: { images: [], voice_text: queryStr, meal_type: data.meal_type || 'Lunch' }
+      });
+      const cand = res?.result?.ingredients_breakdown?.[0];
+      if (cand && cand.ingredient !== 'Custom Prepared Ingredients' && cand.ingredient !== 'Custom Prepared Dish Ingredients') {
+        parsedItem = cand;
+      }
+    } catch (_) {}
+
+    if (!parsedItem && typeof estimateFoodMacrosClient === 'function') {
+      const est = estimateFoodMacrosClient(queryStr);
+      parsedItem = {
+        ingredient: name,
+        quantity: `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit}`,
+        calories: Math.round(est.calories || 0),
+        protein: Number(est.protein || 0),
+        carbs: Number(est.carbs || 0),
+        fat: Number(est.fat || 0),
+        fiber: Number(est.fiber || 0),
+        source: 'Manual Added'
+      };
+    }
+
+    if (!parsedItem) {
+      parsedItem = {
+        ingredient: name,
+        quantity: `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit}`,
+        calories: 50, protein: 2, carbs: 8, fat: 1, fiber: 1,
+        source: 'Manual Added'
+      };
+    }
+
+    data.ingredients_breakdown.push(parsedItem);
+    if (nameEl) nameEl.value = '';
+    this.recalculateRecipeLabTotals(scope);
+    this.showToast(`Added ${parsedItem.ingredient} (${parsedItem.quantity})!`);
+  }
+
+  recalculateRecipeLabTotals(scope = 'main') {
+    const data = this.lastAnalyzedRecipe[scope];
+    if (!data) return;
+    const prevCal = Number(data.calories || 0);
+    const list = data.ingredients_breakdown || [];
+    let cal = 0, p = 0, c = 0, f = 0, fib = 0;
+    for (const ing of list) {
+      cal += Number(ing.calories || 0);
+      p += Number(ing.protein || 0);
+      c += Number(ing.carbs || 0);
+      f += Number(ing.fat || 0);
+      fib += Number(ing.fiber || 0);
+    }
+    data.calories = Math.round(cal);
+    data.protein = +p.toFixed(1);
+    data.carbs = +c.toFixed(1);
+    data.fat = +f.toFixed(1);
+    data.fiber = +fib.toFixed(1);
+
+    if (prevCal > 0 && data.micros) {
+      const scale = cal / prevCal;
+      const m = data.micros;
+      ['sodium_mg', 'potassium_mg', 'calcium_mg', 'phosphorus_mg', 'magnesium_mg', 'vitamin_d_iu'].forEach(k => {
+        if (m[k] !== undefined) m[k] = Math.round(Number(m[k] || 0) * scale);
+      });
+      ['iron_mg', 'zinc_mg', 'vitamin_b12_mcg', 'saturated_fat_g', 'unsaturated_fat_g', 'omega3_g'].forEach(k => {
+        if (m[k] !== undefined) m[k] = +(Number(m[k] || 0) * scale).toFixed(2);
+      });
+    }
+    this.renderRecipeAnalysisResults(data, scope);
   }
 
   async logAnalyzedRecipeToFood(scope = 'main') {

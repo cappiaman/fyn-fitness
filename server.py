@@ -144,7 +144,10 @@ def init_db():
         ('custom_alarms_json', "TEXT DEFAULT '[]'"),
         ('alarm_prefs_json', "TEXT DEFAULT '{}'"),
         ('water_logs_json', "TEXT DEFAULT '{}'"),
-        ('alert_acks_json', "TEXT DEFAULT '{}'")
+        ('alert_acks_json', "TEXT DEFAULT '{}'"),
+        ('target_name', "TEXT DEFAULT 'Default Targets'"),
+        ('target_history_json', "TEXT DEFAULT '[]'"),
+        ('date_targets_json', "TEXT DEFAULT '{}'")
     ]
     for col_name, col_type in new_setting_cols:
         if col_name not in setting_cols:
@@ -1272,21 +1275,27 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         except Exception as e:
             print(f"[Gemini Recipe AI Warning]: {e}. Falling back to Rule-Based Culinary Heuristic.")
 
-    # 2. Rule-Based & OCR Fallback Culinary Engine (Accurate Quantity, Unit & Indian Ingredient Parser)
+    # 2. Rule-Based & OCR Fallback Culinary Engine (Clause-isolated, negation-safe USDA & HealthifyMe Parser)
     word_num_map = {
         "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
         "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "half": "0.5"
     }
-    vt_norm = voice_clean.lower()
+    sanitized = re.sub(r'\b(?:note\s*:|do\s+not\b|don\'?t\b)[^\n]*', ' ', voice_clean, flags=re.IGNORECASE)
+    sanitized = re.sub(r'\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b', ' ', sanitized, flags=re.IGNORECASE)
+    vt_norm = sanitized.lower()
     vt_norm = re.sub(r'\b(' + '|'.join(word_num_map.keys()) + r')\b', lambda m: word_num_map[m.group(0)], vt_norm)
     vt_norm = re.sub(r'(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?', r'\1 g ', vt_norm)
     vt_norm = re.sub(r'(\d+(?:\.\d+)?)\s*(?:ml)\b\.?', r'\1 ml ', vt_norm)
-    vt_norm = re.sub(r'\s+', ' ', vt_norm).strip()
+    vt_norm = re.sub(r'\((?![^)]*\d+\s*(?:g|ml|scoop|slice|piece)\b)[^)]*\)', ' ', vt_norm)
     vt_low = vt_norm
+
+    raw_clauses = [re.sub(r'\s+', ' ', cl).strip() for cl in re.split(r'[\n;•—]+|(?:\s+-\s+)|(?:^\s*-\s*)', vt_norm, flags=re.MULTILINE) if cl.strip()]
 
     dish_title = "Chef's Custom Recipe"
     ingredients = []
     tot_cal, tot_p, tot_c, tot_f, tot_fib = 0, 0.0, 0.0, 0.0, 0.0
+    sum_na = sum_k = sum_ca = sum_phos = sum_fe = sum_mg = sum_zn = sum_b12 = sum_vitd = sum_sat = sum_unsat = sum_omega3 = 0.0
+    has_explicit_micros = False
 
     rules = [
         {"kw": ["egg white", "egg whites"], "name": "Egg Whites", "cal": 17, "p": 3.6, "c": 0.2, "f": 0.1, "fib": 0.0, "unit": "1 egg white", "base": 1, "mode": "count"},
@@ -1294,10 +1303,10 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         {"kw": ["soya chunks", "soya chunk", "soy chunks", "soy chunk", "nutrela", "soya"], "name": "Soya Chunks (Boiled)", "cal": 115, "p": 17.5, "c": 11.0, "f": 0.2, "fib": 4.3, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["silken tofu", "tofu"], "name": "Tofu", "cal": 95, "p": 10.0, "c": 2.0, "f": 5.0, "fib": 0.8, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["high-protein bread", "high protein bread", "protein bread"], "name": "High-Protein Bread", "cal": 110, "p": 10.0, "c": 12.0, "f": 2.0, "fib": 3.5, "unit": "1 slice", "base": 1, "mode": "count"},
-        {"kw": ["paneer", "panner", "cottage cheese"], "name": "Paneer", "cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
+        {"kw": ["paneer", "panner", "cottage cheese"], "name": "Paneer", "cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight", "micros100": {"na": 22, "k": 130, "ca": 480, "p": 330, "fe": 0.2, "mg": 22, "zn": 2.7, "b12": 0.8, "vitd": 10, "sat": 13.0, "unsat": 7.8, "omega3": 0.1}},
         {"kw": ["chicken breast", "chicken", "murgh"], "name": "Chicken Breast", "cal": 165, "p": 31.0, "c": 0.0, "f": 3.6, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["rolled oats", "oatmeal", "oats"], "name": "Rolled Oats", "cal": 375, "p": 12.5, "c": 67.5, "f": 7.5, "fib": 10.0, "unit": "40g", "base": 100, "mode": "weight", "default_g": 40},
-        {"kw": ["avvatar whey", "avvatar", "whey protein", "protein powder", "protein shake", "whey"], "name": "Avvatar Original Whey Protein", "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "unit": "1 scoop (35g)", "base": 1, "mode": "count"},
+        {"kw": ["avvatar whey", "avvatar", "whey protein", "protein powder", "protein shake", "whey"], "name": "Avvatar Original Whey Protein", "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "unit": "1 scoop (35g)", "base": 1, "mode": "count", "micros100": {"na": 75, "k": 140, "ca": 170, "p": 110, "fe": 0.3, "mg": 25, "zn": 0.4, "b12": 1.2, "vitd": 0, "sat": 1.3, "unsat": 0.8, "omega3": 0}},
         {"kw": ["rice", "chawal"], "name": "Cooked Rice", "cal": 130, "p": 2.7, "c": 28.0, "f": 0.3, "fib": 0.4, "unit": "150g", "base": 100, "mode": "weight", "default_g": 150},
         {"kw": ["roti", "chapati", "phulka"], "name": "Wheat Roti", "cal": 85, "p": 3.0, "c": 18.0, "f": 0.4, "fib": 2.2, "unit": "1 piece", "base": 1, "mode": "count"},
         {"kw": ["bread", "toast", "sourdough"], "name": "Bread / Toast", "cal": 75, "p": 2.5, "c": 14.0, "f": 1.0, "fib": 1.5, "unit": "1 slice", "base": 1, "mode": "count"},
@@ -1312,7 +1321,8 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         {"kw": ["broccoli"], "name": "Broccoli", "cal": 34, "p": 2.8, "c": 6.6, "f": 0.4, "fib": 2.6, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["spinach", "palak"], "name": "Spinach", "cal": 23, "p": 2.9, "c": 3.6, "f": 0.4, "fib": 2.2, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["sesame seeds", "sesame", "til"], "name": "Sesame Seeds", "cal": 29, "p": 0.9, "c": 1.2, "f": 2.5, "fib": 0.6, "unit": "1 tsp", "base": 1, "mode": "tsp_or_weight", "p100_cal": 573, "p100_p": 17.7, "p100_c": 23.4, "p100_f": 49.7, "p100_fib": 11.8},
-        {"kw": ["chia seeds", "chia"], "name": "Chia Seeds", "cal": 49, "p": 1.7, "c": 4.2, "f": 3.1, "fib": 3.4, "unit": "1 tbsp", "base": 1, "mode": "count"},
+        {"kw": ["chia seeds", "chia seed", "chia"], "name": "Chia Seeds", "cal": 24, "p": 0.8, "c": 2.1, "f": 1.5, "fib": 1.7, "unit": "5g", "base": 1, "mode": "tsp_or_weight", "p100_cal": 486, "p100_p": 16.5, "p100_c": 42.1, "p100_f": 30.7, "p100_fib": 34.4, "default_g": 5, "micros100": {"na": 16, "k": 407, "ca": 631, "p": 860, "fe": 7.72, "mg": 335, "zn": 4.58, "b12": 0, "vitd": 0, "sat": 3.33, "unsat": 27.37, "omega3": 17.83}},
+        {"kw": ["drinking water", "plain water", "water"], "name": "Plain Drinking Water", "cal": 0, "p": 0.0, "c": 0.0, "f": 0.0, "fib": 0.0, "unit": "150ml", "base": 100, "mode": "weight", "default_g": 150, "micros100": {"na": 0, "k": 0, "ca": 0, "p": 0, "fe": 0, "mg": 0, "zn": 0, "b12": 0, "vitd": 0, "sat": 0, "unsat": 0, "omega3": 0}},
         {"kw": ["mixed veggies", "veggies", "vegetables", "veggie", "salad"], "name": "Mixed Sautéed Veggies", "cal": 45, "p": 2.0, "c": 8.5, "f": 0.4, "fib": 3.0, "unit": "100g", "base": 100, "mode": "weight"},
         {"kw": ["dal", "lentil", "moong", "toor"], "name": "Cooked Dal / Lentils", "cal": 100, "p": 6.0, "c": 16.0, "f": 1.3, "fib": 2.7, "unit": "150g", "base": 100, "mode": "weight", "default_g": 150},
         {"kw": ["milk", "doodh"], "name": "Milk", "cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "unit": "100ml", "base": 100, "mode": "weight"},
@@ -1323,89 +1333,130 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         {"kw": ["sweet potato", "shakarkandi"], "name": "Sweet Potato", "cal": 86, "p": 1.6, "c": 20.0, "f": 0.1, "fib": 3.0, "unit": "100g", "base": 100, "mode": "weight"}
     ]
 
-    working_text = vt_norm
     matched_names = []
-    prep_adj = r'(?:(?:boiled|cooked|steamed|raw|fresh|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole)\s+){0,3}'
+    matched_entries = {}
+    prep_adj = r'(?:(?:boiled|cooked|steamed|raw|fresh|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole|dry|black|white|drinking)\s+){0,4}'
     veggie_names = {"Tomatoes", "Onion", "Cucumber", "Sweet Corn", "Capsicum", "Green Beans", "Carrot", "Broccoli", "Spinach"}
 
-    for r in rules:
-        if r["name"] == "Bread / Toast" and "High-Protein Bread" in matched_names:
-            continue
-        if r["name"] == "Whole Eggs" and "Egg Whites" in matched_names and not re.search(r'\bwhole\s+eggs?\b', working_text):
-            continue
-        if r["name"] == "Mixed Sautéed Veggies" and any(v in matched_names for v in veggie_names):
-            continue
+    for clause_text in raw_clauses:
+        working_text = clause_text
+        for r in rules:
+            if r["name"] == "Bread / Toast" and "High-Protein Bread" in matched_names:
+                continue
+            if r["name"] == "Whole Eggs" and "Egg Whites" in matched_names and not re.search(r'\bwhole\s+eggs?\b', working_text):
+                continue
+            if r["name"] == "Mixed Sautéed Veggies" and any(v in matched_names for v in veggie_names):
+                continue
 
-        hit_kw = next((k for k in r["kw"] if re.search(rf'\b{re.escape(k)}\b', working_text)), None)
-        if not hit_kw:
-            continue
+            hit_kw = next((k for k in r["kw"] if re.search(rf'\b{re.escape(k)}\b', working_text)), None)
+            if not hit_kw:
+                continue
 
-        qty_multiplier = (r["default_g"] / r["base"]) if r.get("default_g") else 1.0
-        qty_str = r["unit"]
-        use_100g = False
-        matched_span = None
+            qty_multiplier = (r["default_g"] / 100.0) if (r["mode"] == "tsp_or_weight" and r.get("default_g")) else ((r["default_g"] / r["base"]) if r.get("default_g") else 1.0)
+            qty_str = r["unit"]
+            use_100g = bool(r["mode"] == "tsp_or_weight" and r.get("default_g"))
+            matched_span = None
 
-        for k in r["kw"]:
-            esc = re.escape(k)
-            pre_rx = rf'(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups|spoon|spoons|bowl|bowls|large|medium|small)?\s*(?:of\s+)?{prep_adj}\b{esc}\b'
-            post_rx = rf'\b{esc}\b\s*(?::|-|about)?\s*(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups)?'
-            match = re.search(pre_rx, working_text) or re.search(post_rx, working_text)
-            if match:
-                val = float(match.group(1))
-                unit_tok = (match.group(2) or '').lower()
-                matched_span = match.group(0)
-                if val > 0:
-                    if r["mode"] == "weight" and (unit_tok in ('g', 'ml') or val > 5):
-                        qty_multiplier = val / r["base"]
-                        qty_str = f"{int(round(val))}{'ml' if unit_tok == 'ml' else 'g'}"
-                    elif r["mode"] == "tsp_or_weight":
-                        if unit_tok == 'g' or val > 5:
-                            use_100g = True
-                            qty_multiplier = val / 100.0
-                            qty_str = f"{int(round(val))}g"
+            for k in r["kw"]:
+                esc = re.escape(k)
+                pre_rx = rf'(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups|spoon|spoons|bowl|bowls|large|medium|small)?\s*(?:of\s+)?{prep_adj}\b{esc}\b'
+                post_rx = rf'\b{esc}\b\s*(?::|-|about)?\s*(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups)?'
+                match = re.search(pre_rx, working_text) or re.search(post_rx, working_text)
+                if match:
+                    val = float(match.group(1))
+                    unit_tok = (match.group(2) or '').lower()
+                    matched_span = match.group(0)
+                    if val > 0:
+                        if r["mode"] == "weight" and (unit_tok in ('g', 'ml') or val > 5):
+                            qty_multiplier = val / r["base"]
+                            qty_str = f"{int(round(val))}{'ml' if unit_tok == 'ml' else 'g'}"
+                        elif r["mode"] == "tsp_or_weight":
+                            if unit_tok == 'g' or (unit_tok not in ('tsp', 'tbsp') and val >= 5 and r["name"] == "Chia Seeds") or (not unit_tok and val > 5):
+                                use_100g = True
+                                qty_multiplier = val / 100.0
+                                qty_str = f"{int(round(val)) if val.is_integer() else round(val, 1)}g"
+                            elif unit_tok == 'tbsp':
+                                use_100g = True
+                                qty_multiplier = (val * 12.0) / 100.0
+                                qty_str = f"{int(val) if val.is_integer() else val} tbsp ({int(round(val * 12))}g)"
+                            else:
+                                use_100g = bool(r.get("default_g"))
+                                qty_multiplier = (val * 5.0) / 100.0 if r.get("default_g") else (val * 2 if unit_tok == 'tbsp' else val)
+                                qty_str = f"{val} tsp ({int(round(val * 5))}g)" if r.get("default_g") else f"{int(val) if val.is_integer() else val} {unit_tok or 'tsp'}"
                         else:
-                            qty_multiplier = val * 2 if unit_tok == 'tbsp' else val
-                            qty_str = f"{int(val) if val.is_integer() else val} {unit_tok or 'tsp'}"
-                    else:
-                        qty_multiplier = val
-                        sing = re.sub(r'^1\s+', '', r["unit"])
-                        plural = 's' if val != 1 and not sing.endswith('s') else ''
-                        qty_str = f"{int(val) if val.is_integer() else val} {sing}{plural}"
-                break
+                            qty_multiplier = val
+                            sing = re.sub(r'^1\s+', '', r["unit"])
+                            plural = 's' if val != 1 and not sing.endswith('s') else ''
+                            qty_str = f"{int(val) if val.is_integer() else val} {sing}{plural}"
+                    break
 
-        if matched_span:
-            working_text = working_text.replace(matched_span, ' ', 1)
-        else:
-            working_text = re.sub(rf'\b{re.escape(hit_kw)}\b', ' ', working_text, count=1)
+            if matched_span:
+                working_text = working_text.replace(matched_span, ' ', 1)
+            else:
+                working_text = re.sub(rf'\b{re.escape(hit_kw)}\b', ' ', working_text, count=1)
 
-        b_cal = r["p100_cal"] if use_100g else r["cal"]
-        b_p = r["p100_p"] if use_100g else r["p"]
-        b_c = r["p100_c"] if use_100g else r["c"]
-        b_f = r["p100_f"] if use_100g else r["f"]
-        b_fib = r["p100_fib"] if use_100g else r["fib"]
+            b_cal = r["p100_cal"] if use_100g else r["cal"]
+            b_p = r["p100_p"] if use_100g else r["p"]
+            b_c = r["p100_c"] if use_100g else r["c"]
+            b_f = r["p100_f"] if use_100g else r["f"]
+            b_fib = r["p100_fib"] if use_100g else r["fib"]
 
-        item_cal = int(round(b_cal * qty_multiplier))
-        item_p = round(b_p * qty_multiplier, 1)
-        item_c = round(b_c * qty_multiplier, 1)
-        item_f = round(b_f * qty_multiplier, 1)
+            item_cal = int(round(b_cal * qty_multiplier))
+            item_p = round(b_p * qty_multiplier, 1)
+            item_c = round(b_c * qty_multiplier, 1)
+            item_f = round(b_f * qty_multiplier, 1)
+            item_fib = round(b_fib * qty_multiplier, 1)
+            has_explicit_qty = bool(matched_span)
 
-        tot_cal += item_cal
-        tot_p += item_p
-        tot_c += item_c
-        tot_f += item_f
-        tot_fib += round(b_fib * qty_multiplier, 1)
+            if r["name"] in matched_entries:
+                if matched_entries[r["name"]]["_explicit"] or not has_explicit_qty:
+                    continue
+            else:
+                matched_names.append(r["name"])
 
-        ingredients.append({
-            "ingredient": r["name"],
-            "quantity": qty_str,
-            "calories": item_cal,
-            "protein": item_p,
-            "carbs": item_c,
-            "fat": item_f,
-            "source": "Voice Recipe & Packaging Analysis"
-        })
-        matched_names.append(r["name"])
+            matched_entries[r["name"]] = {
+                "ingredient": r["name"],
+                "quantity": qty_str,
+                "calories": item_cal,
+                "protein": item_p,
+                "carbs": item_c,
+                "fat": item_f,
+                "fiber": item_fib,
+                "source": "Voice Recipe & Packaging Analysis",
+                "_explicit": has_explicit_qty,
+                "_micros100": r.get("micros100"),
+                "_mult": qty_multiplier
+            }
 
+    non_water_names = [n for n in matched_names if n != "Plain Drinking Water"]
+    for m_name in matched_names:
+        if m_name == "Plain Drinking Water" and len(non_water_names) > 0:
+            continue
+        entry = matched_entries.get(m_name)
+        if not entry:
+            continue
+        tot_cal += entry["calories"]
+        tot_p += entry["protein"]
+        tot_c += entry["carbs"]
+        tot_f += entry["fat"]
+        tot_fib += entry["fiber"]
+        m100 = entry["_micros100"]
+        if m100:
+            has_explicit_micros = True
+            qm = entry["_mult"]
+            sum_na += (m100.get("na", 0) * qm)
+            sum_k += (m100.get("k", 0) * qm)
+            sum_ca += (m100.get("ca", 0) * qm)
+            sum_phos += (m100.get("p", 0) * qm)
+            sum_fe += (m100.get("fe", 0) * qm)
+            sum_mg += (m100.get("mg", 0) * qm)
+            sum_zn += (m100.get("zn", 0) * qm)
+            sum_b12 += (m100.get("b12", 0) * qm)
+            sum_vitd += (m100.get("vitd", 0) * qm)
+            sum_sat += (m100.get("sat", 0) * qm)
+            sum_unsat += (m100.get("unsat", 0) * qm)
+            sum_omega3 += (m100.get("omega3", 0) * qm)
+        ingredients.append({k: v for k, v in entry.items() if not k.startswith("_")})
     if not ingredients:
         tot_cal, tot_p, tot_c, tot_f, tot_fib = 420, 22.0, 48.0, 14.0, 5.0
         ingredients.append({
@@ -1415,22 +1466,25 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
             "protein": tot_p,
             "carbs": tot_c,
             "fat": tot_f,
+            "fiber": tot_fib,
             "source": "Voice Instructions"
         })
         dish_title = "Homestyle Healthy Preparation"
     else:
-        style_suffix = "Curry Bowl" if re.search(r'\bcurry\b', vt_low) else ("Sandwich" if "sandwich" in vt_low else ("Salad" if "salad" in vt_low else "Bowl"))
-        if len(matched_names) == 1:
-            dish_title = f"Prepared {matched_names[0]} {style_suffix if style_suffix != 'Bowl' else 'Specialty'}"
-        elif len(matched_names) == 2:
-            dish_title = f"{matched_names[0]} & {matched_names[1]} {style_suffix if style_suffix != 'Bowl' else 'Fusion'}"
-        else:
-            proteins = [n for n in matched_names if n in ("Egg Whites", "Whole Eggs", "Soya Chunks (Boiled)", "Tofu", "Paneer", "Chicken Breast", "Whey Protein")]
-            carbs = [n for n in matched_names if n in ("Cooked Rice", "Wheat Roti", "Rolled Oats", "High-Protein Bread", "Sweet Potato")]
+        style_suffix = "Curry Bowl" if re.search(r'\bcurry\b', vt_low) else ("Sandwich" if "sandwich" in vt_low else ("Salad" if "salad" in vt_low else ("Water" if ("Plain Drinking Water" in matched_names and len(non_water_names) == 1) else "Bowl")))
+        if len(non_water_names) == 1:
+            dish_title = f"{non_water_names[0]} Water" if style_suffix == "Water" else f"Prepared {non_water_names[0]} {style_suffix if style_suffix != 'Bowl' else 'Specialty'}"
+        elif len(non_water_names) == 2:
+            dish_title = f"{non_water_names[0]} & {non_water_names[1]} {style_suffix if style_suffix != 'Bowl' else 'Fusion'}"
+        elif len(non_water_names) > 2:
+            proteins = [n for n in non_water_names if n in ("Egg Whites", "Whole Eggs", "Soya Chunks (Boiled)", "Tofu", "Paneer", "Chicken Breast", "Avvatar Original Whey Protein")]
+            carbs = [n for n in non_water_names if n in ("Cooked Rice", "Wheat Roti", "Rolled Oats", "High-Protein Bread", "Sweet Potato")]
             if proteins and carbs:
                 dish_title = f"{' & '.join(proteins[:2])} with {carbs[0]} {style_suffix}"
             else:
-                dish_title = f"High-Protein {matched_names[0]} & {matched_names[1]} {style_suffix}"
+                dish_title = f"High-Protein {non_water_names[0]} & {non_water_names[1]} {style_suffix}"
+        else:
+            dish_title = "Hydration & Plain Water"
 
     m_type = default_meal_type
     if re.search(r'\bbreakfast\b', vt_low):
@@ -1443,18 +1497,36 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
         m_type = "Lunch"
 
     # Compute Micronutrient Estimates
-    micros = {
-        "sodium_mg": round(tot_cal * 0.95, 1),
-        "potassium_mg": round(tot_p * 22.0 + tot_c * 8.0, 1),
-        "calcium_mg": round(tot_p * 12.0 + 120.0, 1),
-        "iron_mg": round(tot_c * 0.08 + 2.1, 1),
-        "magnesium_mg": round(tot_cal * 0.18, 1),
-        "zinc_mg": round(tot_p * 0.12 + 1.2, 1),
-        "vitamin_b12_mcg": round(tot_p * 0.05, 2),
-        "vitamin_d_iu": 40.0 if "egg" in vt_low or "milk" in vt_low else 10.0,
-        "saturated_fat_g": round(tot_f * 0.42, 1),
-        "unsaturated_fat_g": round(tot_f * 0.58, 1)
-    }
+    if has_explicit_micros and len(non_water_names) <= 2:
+        micros = {
+            "sodium_mg": round(sum_na),
+            "potassium_mg": round(sum_k),
+            "calcium_mg": round(sum_ca),
+            "phosphorus_mg": round(sum_phos),
+            "iron_mg": round(sum_fe, 2),
+            "magnesium_mg": round(sum_mg),
+            "zinc_mg": round(sum_zn, 2),
+            "vitamin_b12_mcg": round(sum_b12, 2),
+            "vitamin_d_iu": round(sum_vitd),
+            "saturated_fat_g": round(sum_sat, 2),
+            "unsaturated_fat_g": round(sum_unsat, 2),
+            "omega3_g": round(sum_omega3, 2)
+        }
+    else:
+        micros = {
+            "sodium_mg": max(1, round(tot_cal * 0.9 + sum_na)),
+            "potassium_mg": round(tot_p * 20.0 + tot_c * 7.0 + sum_k),
+            "calcium_mg": round(tot_p * 8.0 + tot_cal * 0.12 + sum_ca),
+            "phosphorus_mg": round(tot_p * 10.0 + sum_phos),
+            "iron_mg": round(tot_c * 0.06 + tot_cal * 0.004 + sum_fe, 2),
+            "magnesium_mg": round(tot_cal * 0.16 + sum_mg),
+            "zinc_mg": round(tot_p * 0.1 + tot_cal * 0.002 + sum_zn, 2),
+            "vitamin_b12_mcg": round(tot_p * 0.04 + sum_b12, 2),
+            "vitamin_d_iu": 40.0 if "egg" in vt_low or "milk" in vt_low else (round(sum_vitd) or 0.0),
+            "saturated_fat_g": round(sum_sat or (tot_f * 0.35), 2),
+            "unsaturated_fat_g": round(sum_unsat or (tot_f * 0.65), 2),
+            "omega3_g": round(sum_omega3, 2)
+        }
 
     return {
         "dish_name": dish_title,
@@ -2311,6 +2383,32 @@ def estimate_indian_food_macros(query: str, api_key: str = ""):
         "healthifyme_source": True
     }
 
+def _parse_json_safe(raw, fallback):
+    if isinstance(raw, (list, dict)):
+        return raw
+    try:
+        return json.loads(raw) if raw else fallback
+    except Exception:
+        return fallback
+
+def _resolve_targets_for_date(settings_row, target_date: str):
+    base = dict(settings_row) if settings_row else {
+        'calorie_target': 2150, 'protein_target': 140, 'carbs_target': 175,
+        'fat_target': 75, 'step_target': 10000, 'burn_target_kcal': 500,
+        'sleep_target_hours': 8.0, 'weight_target_kg': 74.0, 'water_target_ml': 3500,
+        'target_name': 'Default Targets'
+    }
+    date_map = _parse_json_safe(base.get('date_targets_json'), {})
+    if target_date and isinstance(date_map, dict) and target_date in date_map and isinstance(date_map[target_date], dict):
+        ovr = date_map[target_date]
+        merged = {**base, **ovr}
+        merged['target_name'] = ovr.get('name') or base.get('target_name') or 'Date Target'
+        merged['is_date_override'] = True
+        merged['override_date'] = target_date
+        return merged
+    base['is_date_override'] = False
+    return base
+
 # -------------------------------------------------------------
 # AI Daily Audit Engine (Dynamic & Real-Time)
 # -------------------------------------------------------------
@@ -2318,10 +2416,7 @@ def calculate_daily_audit(user_id: int, target_date: str, conn):
     c = conn.cursor()
     c.execute('SELECT * FROM user_settings WHERE user_id = ?', (user_id,))
     settings_row = c.fetchone()
-    targets = dict(settings_row) if settings_row else {
-        'calorie_target': 2150, 'protein_target': 140, 'step_target': 10000,
-        'burn_target_kcal': 500, 'sleep_target_hours': 8.0, 'water_target_ml': 3000
-    }
+    targets = _resolve_targets_for_date(settings_row, target_date)
 
     c.execute('''
         SELECT COUNT(*) as count, COALESCE(SUM(calories), 0) as cal, COALESCE(SUM(protein), 0) as p
@@ -3267,19 +3362,23 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             timeline.sort(key=lambda x: x.get('created_at', ''), reverse=True)
 
             conn.close()
+            t_resolved = _resolve_targets_for_date(user, target_date)
             return self.send_json({
                 "date": target_date,
                 "user": user,
                 "targets": {
-                    "calories": user.get('calorie_target', 2150),
-                    "protein": user.get('protein_target', 155),
-                    "carbs": user.get('carbs_target', 175),
-                    "fat": user.get('fat_target', 75),
-                    "steps": user.get('step_target', 10000),
-                    "burn_kcal": user.get('burn_target_kcal', 500),
-                    "sleep_hours": user.get('sleep_target_hours', 8.0),
-                    "weight_kg": user.get('weight_target_kg', 74.0),
-                    "water_ml": user.get('water_target_ml', 3500)
+                    "name": t_resolved.get('target_name') or 'Default Targets',
+                    "is_date_override": bool(t_resolved.get('is_date_override')),
+                    "override_date": t_resolved.get('override_date', ''),
+                    "calories": t_resolved.get('calorie_target', 2150),
+                    "protein": t_resolved.get('protein_target', 155),
+                    "carbs": t_resolved.get('carbs_target', 175),
+                    "fat": t_resolved.get('fat_target', 75),
+                    "steps": t_resolved.get('step_target', 10000),
+                    "burn_kcal": t_resolved.get('burn_target_kcal', 500),
+                    "sleep_hours": t_resolved.get('sleep_target_hours', 8.0),
+                    "weight_kg": t_resolved.get('weight_target_kg', 74.0),
+                    "water_ml": t_resolved.get('water_target_ml', 3500)
                 },
                 "food": food_summary,
                 "fitness": fitness_summary,
@@ -3405,8 +3504,28 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
         if path == '/api/settings' or path == '/api/targets':
             c.execute('SELECT * FROM user_settings WHERE user_id = ?', (user_id,))
             row = c.fetchone()
+            s = dict(row) if row else {}
+            hist = _parse_json_safe(s.get('target_history_json'), [])
+            date_map = _parse_json_safe(s.get('date_targets_json'), {})
+            if isinstance(hist, list) and len(hist) == 0 and s.get('calorie_target'):
+                hist = [{
+                    "id": "th_initial",
+                    "name": s.get('target_name') or 'Current Active Targets',
+                    "calorie_target": s.get('calorie_target', 2150),
+                    "protein_target": s.get('protein_target', 155),
+                    "carbs_target": s.get('carbs_target', 175),
+                    "fat_target": s.get('fat_target', 75),
+                    "step_target": s.get('step_target', 10000),
+                    "burn_target_kcal": s.get('burn_target_kcal', 500),
+                    "sleep_target_hours": s.get('sleep_target_hours', 8.0),
+                    "water_target_ml": s.get('water_target_ml', 3500),
+                    "weight_target_kg": s.get('weight_target_kg', 74.0),
+                    "saved_at": s.get('updated_at') or datetime.now().isoformat()
+                }]
+            s['target_history'] = hist
+            s['date_targets'] = date_map if isinstance(date_map, dict) else {}
             conn.close()
-            return self.send_json({"settings": dict(row) if row else {}})
+            return self.send_json({"settings": s})
 
         # 12b. Cloud-Synced Alarms, Quiet Hours & Water Logs
         if path == '/api/alarms-sync':
@@ -4327,38 +4446,202 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json({"message": "Body scale reading recorded successfully!", "id": item_id})
 
-        # 19. Dedicated Daily Targets
+        # 19. Dedicated Daily Targets (Global Default, Specific Date, + Target History)
         if path == '/api/settings' or path == '/api/targets':
-            calorie_target = int(body.get('calorie_target', user.get('calorie_target', 2150)))
-            protein_target = int(body.get('protein_target', user.get('protein_target', 155)))
-            carbs_target = int(body.get('carbs_target', user.get('carbs_target', 175)))
-            fat_target = int(body.get('fat_target', user.get('fat_target', 75)))
-            step_target = int(body.get('step_target', user.get('step_target', 10000)))
-            burn_target_kcal = int(body.get('burn_target_kcal', user.get('burn_target_kcal', 500)))
-            sleep_target_hours = float(body.get('sleep_target_hours', user.get('sleep_target_hours', 8.0)))
-            weight_target_kg = float(body.get('weight_target_kg', user.get('weight_target_kg', 74.0)))
-            water_target_ml = int(body.get('water_target_ml', user.get('water_target_ml', 3500)))
-            gemini_key = body.get('gemini_api_key', user.get('gemini_api_key', ''))
+            c.execute('SELECT * FROM user_settings WHERE user_id = ?', (user_id,))
+            ex_row = c.fetchone()
+            ex = dict(ex_row) if ex_row else {}
+            calorie_target = int(body.get('calorie_target', ex.get('calorie_target', user.get('calorie_target', 2150))))
+            protein_target = int(body.get('protein_target', ex.get('protein_target', user.get('protein_target', 155))))
+            carbs_target = int(body.get('carbs_target', ex.get('carbs_target', user.get('carbs_target', 175))))
+            fat_target = int(body.get('fat_target', ex.get('fat_target', user.get('fat_target', 75))))
+            step_target = int(body.get('step_target', ex.get('step_target', user.get('step_target', 10000))))
+            burn_target_kcal = int(body.get('burn_target_kcal', ex.get('burn_target_kcal', user.get('burn_target_kcal', 500))))
+            sleep_target_hours = float(body.get('sleep_target_hours', ex.get('sleep_target_hours', user.get('sleep_target_hours', 8.0))))
+            weight_target_kg = float(body.get('weight_target_kg', ex.get('weight_target_kg', user.get('weight_target_kg', 74.0))))
+            water_target_ml = int(body.get('water_target_ml', ex.get('water_target_ml', user.get('water_target_ml', 3500))))
+            gemini_key = body.get('gemini_api_key', ex.get('gemini_api_key', user.get('gemini_api_key', '')))
+            target_name = (body.get('target_name') or f"Targets ({calorie_target} kcal)").strip()
+            apply_mode = body.get('apply_mode', 'default')
+            target_date = (body.get('target_date') or '').strip()
 
-            c.execute('''
-                INSERT INTO user_settings (user_id, calorie_target, protein_target, carbs_target, fat_target, step_target, burn_target_kcal, sleep_target_hours, weight_target_kg, water_target_ml, gemini_api_key, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET
-                    calorie_target=excluded.calorie_target,
-                    protein_target=excluded.protein_target,
-                    carbs_target=excluded.carbs_target,
-                    fat_target=excluded.fat_target,
-                    step_target=excluded.step_target,
-                    burn_target_kcal=excluded.burn_target_kcal,
-                    sleep_target_hours=excluded.sleep_target_hours,
-                    weight_target_kg=excluded.weight_target_kg,
-                    water_target_ml=excluded.water_target_ml,
-                    gemini_api_key=excluded.gemini_api_key,
-                    updated_at=excluded.updated_at
-            ''', (user_id, calorie_target, protein_target, carbs_target, fat_target, step_target, burn_target_kcal, sleep_target_hours, weight_target_kg, water_target_ml, gemini_key, now_str))
+            hist = _parse_json_safe(ex.get('target_history_json'), [])
+            if not isinstance(hist, list):
+                hist = []
+            if len(hist) == 0 and ex.get('calorie_target'):
+                hist.append({
+                    "id": "th_initial",
+                    "name": ex.get('target_name') or 'Previous Active Targets',
+                    "calorie_target": ex.get('calorie_target', 2150),
+                    "protein_target": ex.get('protein_target', 155),
+                    "carbs_target": ex.get('carbs_target', 175),
+                    "fat_target": ex.get('fat_target', 75),
+                    "step_target": ex.get('step_target', 10000),
+                    "burn_target_kcal": ex.get('burn_target_kcal', 500),
+                    "sleep_target_hours": ex.get('sleep_target_hours', 8.0),
+                    "water_target_ml": ex.get('water_target_ml', 3500),
+                    "weight_target_kg": ex.get('weight_target_kg', 74.0),
+                    "saved_at": ex.get('updated_at') or now_str
+                })
+            date_map = _parse_json_safe(ex.get('date_targets_json'), {})
+            if not isinstance(date_map, dict):
+                date_map = {}
+
+            snap_id = f"th_{int(datetime.now().timestamp() * 1000)}"
+            snap = {
+                "id": snap_id,
+                "name": target_name,
+                "calorie_target": calorie_target,
+                "protein_target": protein_target,
+                "carbs_target": carbs_target,
+                "fat_target": fat_target,
+                "step_target": step_target,
+                "burn_target_kcal": burn_target_kcal,
+                "sleep_target_hours": sleep_target_hours,
+                "water_target_ml": water_target_ml,
+                "weight_target_kg": weight_target_kg,
+                "applied_date": target_date if (apply_mode in ('date', 'both') and target_date) else None,
+                "saved_at": now_str
+            }
+            hist.insert(0, snap)
+            hist = hist[:30]
+
+            if apply_mode in ('date', 'both') and target_date:
+                date_map[target_date] = dict(snap)
+
+            if apply_mode == 'date' and ex_row:
+                c.execute('''
+                    UPDATE user_settings
+                    SET target_history_json = ?, date_targets_json = ?, gemini_api_key = ?, updated_at = ?
+                    WHERE user_id = ?
+                ''', (json.dumps(hist), json.dumps(date_map), gemini_key, now_str, user_id))
+            else:
+                c.execute('''
+                    INSERT INTO user_settings (user_id, calorie_target, protein_target, carbs_target, fat_target, step_target, burn_target_kcal, sleep_target_hours, weight_target_kg, water_target_ml, gemini_api_key, target_name, target_history_json, date_targets_json, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(user_id) DO UPDATE SET
+                        calorie_target=excluded.calorie_target,
+                        protein_target=excluded.protein_target,
+                        carbs_target=excluded.carbs_target,
+                        fat_target=excluded.fat_target,
+                        step_target=excluded.step_target,
+                        burn_target_kcal=excluded.burn_target_kcal,
+                        sleep_target_hours=excluded.sleep_target_hours,
+                        weight_target_kg=excluded.weight_target_kg,
+                        water_target_ml=excluded.water_target_ml,
+                        gemini_api_key=excluded.gemini_api_key,
+                        target_name=excluded.target_name,
+                        target_history_json=excluded.target_history_json,
+                        date_targets_json=excluded.date_targets_json,
+                        updated_at=excluded.updated_at
+                ''', (user_id, calorie_target, protein_target, carbs_target, fat_target, step_target, burn_target_kcal, sleep_target_hours, weight_target_kg, water_target_ml, gemini_key, target_name, json.dumps(hist), json.dumps(date_map), now_str))
+            if target_date:
+                calculate_daily_audit(user_id, target_date, conn)
             conn.commit()
             conn.close()
-            return self.send_json({"message": "Daily targets customized and updated successfully!"})
+            return self.send_json({"message": f"Saved '{target_name}'!", "snapshot": snap, "target_history": hist, "date_targets": date_map})
+
+        # 19c. Manage Target History (Rename, Assign to Specific Date, Clear Date, Set Default, Delete)
+        if path == '/api/targets/history':
+            c.execute('SELECT * FROM user_settings WHERE user_id = ?', (user_id,))
+            ex_row = c.fetchone()
+            ex = dict(ex_row) if ex_row else {}
+            hist = _parse_json_safe(ex.get('target_history_json'), [])
+            if not isinstance(hist, list):
+                hist = []
+            if len(hist) == 0 and ex.get('calorie_target'):
+                hist.append({
+                    "id": "th_initial",
+                    "name": ex.get('target_name') or 'Current Active Targets',
+                    "calorie_target": ex.get('calorie_target', 2150),
+                    "protein_target": ex.get('protein_target', 155),
+                    "carbs_target": ex.get('carbs_target', 175),
+                    "fat_target": ex.get('fat_target', 75),
+                    "step_target": ex.get('step_target', 10000),
+                    "burn_target_kcal": ex.get('burn_target_kcal', 500),
+                    "sleep_target_hours": ex.get('sleep_target_hours', 8.0),
+                    "water_target_ml": ex.get('water_target_ml', 3500),
+                    "weight_target_kg": ex.get('weight_target_kg', 74.0),
+                    "saved_at": ex.get('updated_at') or now_str
+                })
+            date_map = _parse_json_safe(ex.get('date_targets_json'), {})
+            if not isinstance(date_map, dict):
+                date_map = {}
+
+            action = body.get('action', '')
+            tid = body.get('id', '')
+            if action == 'rename':
+                new_name = (body.get('name') or '').strip()
+                if not new_name:
+                    conn.close()
+                    return self.send_json({"error": "Name cannot be empty."}, status=400)
+                if tid == '__active__':
+                    c.execute('UPDATE user_settings SET target_name = ?, updated_at = ? WHERE user_id = ?', (new_name, now_str, user_id))
+                    if hist:
+                        hist[0]['name'] = new_name
+                else:
+                    for item in hist:
+                        if str(item.get('id')) == str(tid):
+                            item['name'] = new_name
+                    for dk, dv in list(date_map.items()):
+                        if isinstance(dv, dict) and str(dv.get('id')) == str(tid):
+                            dv['name'] = new_name
+                c.execute('UPDATE user_settings SET target_history_json = ?, date_targets_json = ?, updated_at = ? WHERE user_id = ?', (json.dumps(hist), json.dumps(date_map), now_str, user_id))
+                conn.commit()
+                conn.close()
+                return self.send_json({"message": f"Renamed target to '{new_name}'!", "target_history": hist, "date_targets": date_map})
+
+            if action == 'assign_date':
+                tdate = (body.get('date') or '').strip()
+                if not tdate:
+                    conn.close()
+                    return self.send_json({"error": "Specific date is required."}, status=400)
+                snap = next((item for item in hist if str(item.get('id')) == str(tid)), None) or body.get('snapshot')
+                if not snap:
+                    conn.close()
+                    return self.send_json({"error": "Target entry not found."}, status=404)
+                entry = dict(snap)
+                entry['applied_date'] = tdate
+                date_map[tdate] = entry
+                c.execute('UPDATE user_settings SET target_history_json = ?, date_targets_json = ?, updated_at = ? WHERE user_id = ?', (json.dumps(hist), json.dumps(date_map), now_str, user_id))
+                calculate_daily_audit(user_id, tdate, conn)
+                conn.commit()
+                conn.close()
+                return self.send_json({"message": f"Set '{entry.get('name')}' as target for {tdate}!", "target_history": hist, "date_targets": date_map})
+
+            if action == 'clear_date':
+                tdate = (body.get('date') or '').strip()
+                if tdate in date_map:
+                    date_map.pop(tdate, None)
+                    c.execute('UPDATE user_settings SET date_targets_json = ?, updated_at = ? WHERE user_id = ?', (json.dumps(date_map), now_str, user_id))
+                    calculate_daily_audit(user_id, tdate, conn)
+                    conn.commit()
+                conn.close()
+                return self.send_json({"message": f"Cleared date override for {tdate}.", "target_history": hist, "date_targets": date_map})
+
+            if action == 'apply_default':
+                snap = next((item for item in hist if str(item.get('id')) == str(tid)), None)
+                if not snap:
+                    conn.close()
+                    return self.send_json({"error": "Target entry not found."}, status=404)
+                c.execute('''
+                    UPDATE user_settings
+                    SET calorie_target=?, protein_target=?, carbs_target=?, fat_target=?, step_target=?, burn_target_kcal=?, sleep_target_hours=?, water_target_ml=?, weight_target_kg=?, target_name=?, updated_at=?
+                    WHERE user_id=?
+                ''', (snap.get('calorie_target', 2150), snap.get('protein_target', 155), snap.get('carbs_target', 175), snap.get('fat_target', 75), snap.get('step_target', 10000), snap.get('burn_target_kcal', 500), snap.get('sleep_target_hours', 8.0), snap.get('water_target_ml', 3500), snap.get('weight_target_kg', 74.0), snap.get('name', 'Active Targets'), now_str, user_id))
+                conn.commit()
+                conn.close()
+                return self.send_json({"message": f"Applied '{snap.get('name')}' as default target!", "target_history": hist, "date_targets": date_map})
+
+            if action == 'delete':
+                hist = [item for item in hist if str(item.get('id')) != str(tid)]
+                c.execute('UPDATE user_settings SET target_history_json = ?, updated_at = ? WHERE user_id = ?', (json.dumps(hist), now_str, user_id))
+                conn.commit()
+                conn.close()
+                return self.send_json({"message": "Removed from target history.", "target_history": hist, "date_targets": date_map})
+
+            conn.close()
+            return self.send_json({"error": "Unknown target history action."}, status=400)
 
         # 19b. Cloud-Sync Alarms, Preferences, Water Logs & Alert Acks
         if path == '/api/alarms-sync':

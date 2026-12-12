@@ -6408,6 +6408,109 @@ body.light-theme .garmin-brand-pill {
   }
 }
 
+/* ===================================================================
+   LIVE RECIPE INGREDIENT QTY EDITOR & TARGETS HISTORY CARDS
+   =================================================================== */
+.recipe-ing-edit-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.recipe-ing-edit-input {
+  width: 68px !important;
+  padding: 0.25rem 0.4rem !important;
+  font-size: 0.78rem !important;
+  font-family: var(--font-mono);
+  text-align: right;
+  border-radius: 6px;
+}
+
+.recipe-ing-unit-select {
+  width: auto !important;
+  padding: 0.25rem 0.35rem !important;
+  font-size: 0.74rem !important;
+  border-radius: 6px;
+}
+
+.recipe-add-ing-bar {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg-elevated);
+  border: 1px dashed var(--border-medium);
+  border-radius: 8px;
+}
+
+.target-overrides-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.65rem 0.8rem;
+  background: rgba(212, 163, 89, 0.08);
+  border: 1px solid rgba(212, 163, 89, 0.35);
+  border-radius: 10px;
+  margin-bottom: 1rem;
+  align-items: center;
+}
+
+.target-override-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  color: var(--text-primary);
+}
+
+.target-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.target-history-row {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.target-history-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.target-history-actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border-light);
+}
+
+.th-date-input {
+  width: auto !important;
+  max-width: 145px;
+  padding: 0.26rem 0.45rem !important;
+  font-size: 0.74rem !important;
+  border-radius: 6px;
+}
+
 
 
 

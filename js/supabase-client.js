@@ -76,7 +76,11 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
     const fits = fitRes.data || [];
     const sleep = (sleepRes.data && sleepRes.data[0]) || null;
     const user = (userRes.data && userRes.data[0]) || {};
-    const settings = (setRes.data && setRes.data[0]) || {};
+    const rawSettings = (setRes.data && setRes.data[0]) || {};
+    const dateTargetsMap = (rawSettings.date_targets_json && typeof rawSettings.date_targets_json === 'object') ? rawSettings.date_targets_json : {};
+    const settings = (dateTargetsMap[qDate] && typeof dateTargetsMap[qDate] === 'object')
+      ? { ...rawSettings, ...dateTargetsMap[qDate] }
+      : rawSettings;
     const protocols = protoRes.data || [];
     const medLogs = medRes.data || [];
 
@@ -249,7 +253,11 @@ async function generateMasterBrainResponse(sb, activeUser, activeUserId, questio
     const foods = foodRes.data || [];
     const fits = fitRes.data || [];
     const sleep = (sleepRes.data && sleepRes.data[0]) || null;
-    const settings = (setRes.data && setRes.data[0]) || {};
+    const rawSettings = (setRes.data && setRes.data[0]) || {};
+    const dateTargetsMap = (rawSettings.date_targets_json && typeof rawSettings.date_targets_json === 'object') ? rawSettings.date_targets_json : {};
+    const settings = (dateTargetsMap[qDate] && typeof dateTargetsMap[qDate] === 'object')
+      ? { ...rawSettings, ...dateTargetsMap[qDate] }
+      : rawSettings;
     const protocols = protoRes.data || [];
 
     const totalCalIn = foods.reduce((acc, f) => acc + (f.calories || 0), 0);
@@ -1124,35 +1132,185 @@ window.FYN_SUPABASE = {
       return { success: true, message: 'Profile, biometrics, and clinical context updated in Supabase!', user: activeUser };
     }
 
-    // 9. Daily Targets / Settings (/api/targets or /api/settings)
-    if ((path === '/api/targets' || path === '/api/settings')) {
-      if (method === 'GET') {
-        const { data: sRows } = await sb.from('user_settings').select('*').eq('user_id', activeUserId).limit(1);
-        return { settings: (sRows && sRows[0]) || {} };
-      }
-      if (method === 'POST') {
-        const tPayload = {
-          calorie_target: parseInt(body.calorie_target || 2150, 10),
-          protein_target: parseInt(body.protein_target || 150, 10),
-          carbs_target: parseInt(body.carbs_target || 180, 10),
-          fat_target: parseInt(body.fat_target || 65, 10),
-          step_target: parseInt(body.step_target || 10000, 10),
-          burn_target_kcal: parseInt(body.burn_target_kcal || 500, 10),
-          sleep_target_hours: parseFloat(body.sleep_target_hours || 8.0),
-          weight_target_kg: parseFloat(body.weight_target_kg || 74.0),
-          water_target_ml: parseInt(body.water_target_ml || 3500, 10),
-          gemini_api_key: (body.gemini_api_key || '').trim(),
-          updated_at: new Date().toISOString()
-        };
-        const { error: tErr } = await sb.from('user_settings').upsert({ user_id: activeUserId, ...tPayload });
-        if (tErr) throw tErr;
-        return { message: 'Daily targets saved to Supabase cloud!' };
-      }
-    }
-
     // Canonical user resolution: User 5 is the primary Aman Yadav account across all devices
     const targetUid = (activeUserId === 3 || activeUserId === 5) ? 5 : activeUserId;
     const userScope = [targetUid];
+
+    // 9. Daily Targets / Settings (/api/targets or /api/settings) & History (/api/targets/history)
+    const buildInitialHistory = (s) => {
+      let hist = Array.isArray(s.target_history_json) ? [...s.target_history_json] : [];
+      if (hist.length === 0 && s.calorie_target) {
+        hist = [{
+          id: 'th_initial',
+          name: s.target_name || 'Current Active Targets',
+          calorie_target: s.calorie_target || 2150,
+          protein_target: s.protein_target || 155,
+          carbs_target: s.carbs_target || 175,
+          fat_target: s.fat_target || 75,
+          step_target: s.step_target || 10000,
+          burn_target_kcal: s.burn_target_kcal || 500,
+          sleep_target_hours: parseFloat(s.sleep_target_hours || 8.0),
+          water_target_ml: s.water_target_ml || 3500,
+          weight_target_kg: parseFloat(s.weight_target_kg || 74.0),
+          saved_at: s.updated_at || new Date().toISOString()
+        }];
+      }
+      return hist;
+    };
+
+    if ((path === '/api/targets' || path === '/api/settings')) {
+      if (method === 'GET') {
+        const { data: sRows } = await sb.from('user_settings').select('*').eq('user_id', targetUid).limit(1);
+        const s = (sRows && sRows[0]) || {};
+        s.target_history = buildInitialHistory(s);
+        s.date_targets = (s.date_targets_json && typeof s.date_targets_json === 'object') ? s.date_targets_json : {};
+        return { settings: s };
+      }
+      if (method === 'POST') {
+        const { data: exRows } = await sb.from('user_settings').select('*').eq('user_id', targetUid).limit(1);
+        const ex = (exRows && exRows[0]) || {};
+        const calT = parseInt(body.calorie_target || ex.calorie_target || 2150, 10);
+        const protT = parseInt(body.protein_target || ex.protein_target || 155, 10);
+        const carbT = parseInt(body.carbs_target || ex.carbs_target || 175, 10);
+        const fatT = parseInt(body.fat_target || ex.fat_target || 75, 10);
+        const stepT = parseInt(body.step_target || ex.step_target || 10000, 10);
+        const burnT = parseInt(body.burn_target_kcal || ex.burn_target_kcal || 500, 10);
+        const sleepT = parseFloat(body.sleep_target_hours || ex.sleep_target_hours || 8.0);
+        const weightT = parseFloat(body.weight_target_kg || ex.weight_target_kg || 74.0);
+        const waterT = parseInt(body.water_target_ml || ex.water_target_ml || 3500, 10);
+        const targetName = (body.target_name || `Targets (${calT} kcal)`).trim();
+        const applyMode = body.apply_mode || 'default';
+        const targetDate = (body.target_date || '').trim();
+        const nowIso = new Date().toISOString();
+
+        const hist = buildInitialHistory(ex);
+        const dateMap = (ex.date_targets_json && typeof ex.date_targets_json === 'object') ? { ...ex.date_targets_json } : {};
+        const snap = {
+          id: `th_${Date.now()}`,
+          name: targetName,
+          calorie_target: calT,
+          protein_target: protT,
+          carbs_target: carbT,
+          fat_target: fatT,
+          step_target: stepT,
+          burn_target_kcal: burnT,
+          sleep_target_hours: sleepT,
+          water_target_ml: waterT,
+          weight_target_kg: weightT,
+          applied_date: (applyMode === 'date' || applyMode === 'both') && targetDate ? targetDate : null,
+          saved_at: nowIso
+        };
+        const nextHist = [snap, ...hist].slice(0, 30);
+        if ((applyMode === 'date' || applyMode === 'both') && targetDate) {
+          dateMap[targetDate] = { ...snap };
+        }
+
+        const upPayload = applyMode === 'date' && ex.user_id
+          ? {
+              user_id: targetUid,
+              target_history_json: nextHist,
+              date_targets_json: dateMap,
+              gemini_api_key: (body.gemini_api_key || ex.gemini_api_key || '').trim(),
+              updated_at: nowIso
+            }
+          : {
+              user_id: targetUid,
+              calorie_target: calT,
+              protein_target: protT,
+              carbs_target: carbT,
+              fat_target: fatT,
+              step_target: stepT,
+              burn_target_kcal: burnT,
+              sleep_target_hours: sleepT,
+              weight_target_kg: weightT,
+              water_target_ml: waterT,
+              target_name: targetName,
+              target_history_json: nextHist,
+              date_targets_json: dateMap,
+              gemini_api_key: (body.gemini_api_key || ex.gemini_api_key || '').trim(),
+              updated_at: nowIso
+            };
+
+        const { error: tErr } = await sb.from('user_settings').upsert(upPayload, { onConflict: 'user_id' });
+        if (tErr) throw tErr;
+        if (targetDate) await recalculateSupabaseAiAudit(sb, activeUserId, targetDate);
+        return { message: `Saved '${targetName}'!`, snapshot: snap, target_history: nextHist, date_targets: dateMap };
+      }
+    }
+
+    if (path === '/api/targets/history' && method === 'POST') {
+      const { data: exRows } = await sb.from('user_settings').select('*').eq('user_id', targetUid).limit(1);
+      const ex = (exRows && exRows[0]) || {};
+      let hist = buildInitialHistory(ex);
+      const dateMap = (ex.date_targets_json && typeof ex.date_targets_json === 'object') ? { ...ex.date_targets_json } : {};
+      const action = body.action || '';
+      const tid = String(body.id || '');
+      const nowIso = new Date().toISOString();
+
+      if (action === 'rename') {
+        const newName = (body.name || '').trim();
+        if (!newName) throw new Error('Name cannot be empty.');
+        if (tid === '__active__') {
+          if (hist.length) hist[0].name = newName;
+          await sb.from('user_settings').upsert({ user_id: targetUid, target_name: newName, target_history_json: hist, updated_at: nowIso }, { onConflict: 'user_id' });
+          return { message: `Renamed active target to '${newName}'!`, target_history: hist, date_targets: dateMap };
+        }
+        hist = hist.map(item => String(item.id) === tid ? { ...item, name: newName } : item);
+        Object.keys(dateMap).forEach(dk => {
+          if (dateMap[dk] && String(dateMap[dk].id) === tid) dateMap[dk].name = newName;
+        });
+        await sb.from('user_settings').upsert({ user_id: targetUid, target_history_json: hist, date_targets_json: dateMap, updated_at: nowIso }, { onConflict: 'user_id' });
+        return { message: `Renamed target to '${newName}'!`, target_history: hist, date_targets: dateMap };
+      }
+
+      if (action === 'assign_date') {
+        const tdate = (body.date || '').trim();
+        if (!tdate) throw new Error('Target date is required.');
+        const snap = hist.find(item => String(item.id) === tid) || body.snapshot;
+        if (!snap) throw new Error('Saved target not found.');
+        dateMap[tdate] = { ...snap, applied_date: tdate };
+        await sb.from('user_settings').upsert({ user_id: targetUid, date_targets_json: dateMap, updated_at: nowIso }, { onConflict: 'user_id' });
+        await recalculateSupabaseAiAudit(sb, activeUserId, tdate);
+        return { message: `Set '${snap.name}' as target for ${tdate}!`, target_history: hist, date_targets: dateMap };
+      }
+
+      if (action === 'clear_date') {
+        const tdate = (body.date || '').trim();
+        if (tdate && dateMap[tdate]) {
+          delete dateMap[tdate];
+          await sb.from('user_settings').upsert({ user_id: targetUid, date_targets_json: dateMap, updated_at: nowIso }, { onConflict: 'user_id' });
+          await recalculateSupabaseAiAudit(sb, activeUserId, tdate);
+        }
+        return { message: `Cleared date override for ${tdate}.`, target_history: hist, date_targets: dateMap };
+      }
+
+      if (action === 'apply_default') {
+        const snap = hist.find(item => String(item.id) === tid);
+        if (!snap) throw new Error('Saved target not found.');
+        await sb.from('user_settings').upsert({
+          user_id: targetUid,
+          calorie_target: snap.calorie_target || 2150,
+          protein_target: snap.protein_target || 155,
+          carbs_target: snap.carbs_target || 175,
+          fat_target: snap.fat_target || 75,
+          step_target: snap.step_target || 10000,
+          burn_target_kcal: snap.burn_target_kcal || 500,
+          sleep_target_hours: parseFloat(snap.sleep_target_hours || 8.0),
+          water_target_ml: snap.water_target_ml || 3500,
+          weight_target_kg: parseFloat(snap.weight_target_kg || 74.0),
+          target_name: snap.name || 'Active Targets',
+          updated_at: nowIso
+        }, { onConflict: 'user_id' });
+        return { message: `Applied '${snap.name}' as default target!`, target_history: hist, date_targets: dateMap };
+      }
+
+      if (action === 'delete') {
+        hist = hist.filter(item => String(item.id) !== tid);
+        await sb.from('user_settings').upsert({ user_id: targetUid, target_history_json: hist, updated_at: nowIso }, { onConflict: 'user_id' });
+        return { message: 'Removed from target history.', target_history: hist, date_targets: dateMap };
+      }
+      throw new Error('Unknown target history action.');
+    }
 
     // 9b. Cloud-Sync Alarms, Preferences, Water Logs & Alert Acks (/api/alarms-sync)
     if (path === '/api/alarms-sync') {
@@ -1207,7 +1365,10 @@ window.FYN_SUPABASE = {
       const sleepLog = (sleepRes.data && sleepRes.data[0]) || null;
       const weightLog = (weightRes.data && weightRes.data[0]) || null;
       const protocols = protoRes.data || [];
-      const userTargets = (setRes.data && setRes.data[0]) || { calorie_target: 2150, burn_target_kcal: 500 };
+      const rawUserTargets = (setRes.data && setRes.data[0]) || { calorie_target: 2150, burn_target_kcal: 500 };
+      const dateOverrides = (rawUserTargets.date_targets_json && typeof rawUserTargets.date_targets_json === 'object') ? rawUserTargets.date_targets_json : {};
+      const dateOvr = dateOverrides[qDate] && typeof dateOverrides[qDate] === 'object' ? dateOverrides[qDate] : null;
+      const userTargets = dateOvr ? { ...rawUserTargets, ...dateOvr } : rawUserTargets;
       const curUser = (userRes.data && userRes.data[0]) || activeUser || {};
 
       const totalIn = foodItems.reduce((acc, f) => acc + (f.calories || 0), 0);
@@ -1324,6 +1485,9 @@ window.FYN_SUPABASE = {
           fiber_total: Math.round(totalFiber)
         },
         targets: {
+          name: (dateOvr && dateOvr.name) || userTargets.target_name || 'Default Targets',
+          is_date_override: !!dateOvr,
+          override_date: dateOvr ? qDate : '',
           calories: userTargets.calorie_target || 2150,
           protein: userTargets.protein_target || 150,
           carbs: userTargets.carbs_target || 180,
@@ -3169,17 +3333,22 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     }
   }
 
-  // 2. Client-side rule & culinary fallback (Accurate Quantity, Unit & Indian Ingredient Parser)
+  // 2. Client-side rule & culinary fallback (Clause-isolated, negation-safe USDA & HealthifyMe engine)
   const wordNumMap = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', half: '0.5' };
-  let vtNorm = voiceClean.toLowerCase();
+  let sanitized = voiceClean
+    .replace(/\b(?:note\s*:|do\s+not\b|don'?t\b)[^\n]*/gi, ' ')
+    .replace(/\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b/gi, ' ');
+  let vtNorm = sanitized.toLowerCase();
   vtNorm = vtNorm.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b/g, m => wordNumMap[m] || m);
   vtNorm = vtNorm
     .replace(/(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?/gi, '$1 g ')
     .replace(/(\d+(?:\.\d+)?)\s*(?:ml)\b\.?/gi, '$1 ml ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/\((?![^)]*\d+\s*(?:g|ml|scoop|slice|piece)\b)[^)]*\)/gi, ' ');
 
+  const rawClauses = vtNorm.split(/[\n;•—]+|(?:\s+-\s+)|(?:^\s*-\s*)/m).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   let totCal = 0, totP = 0, totC = 0, totF = 0, totFib = 0;
+  let sumNa = 0, sumK = 0, sumCa = 0, sumPhos = 0, sumFe = 0, sumMg = 0, sumZn = 0, sumB12 = 0, sumVitD = 0, sumSat = 0, sumUnsat = 0, sumOmega3 = 0;
+  let hasExplicitMicros = false;
   const ingredients = [];
 
   // Specific multi-word & non-overlapping rules ordered highest specificity first
@@ -3189,10 +3358,10 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     { kw: ['soya chunks', 'soya chunk', 'soy chunks', 'soy chunk', 'nutrela', 'soya'], name: 'Soya Chunks (Boiled)', cal: 115, p: 17.5, c: 11.0, f: 0.2, fib: 4.3, unit: '100g', baseNum: 100, mode: 'weight' },
     { kw: ['silken tofu', 'tofu'], name: 'Tofu', cal: 95, p: 10.0, c: 2.0, f: 5.0, fib: 0.8, unit: '100g', baseNum: 100, mode: 'weight' },
     { kw: ['high-protein bread', 'high protein bread', 'protein bread'], name: 'High-Protein Bread', cal: 110, p: 10.0, c: 12.0, f: 2.0, fib: 3.5, unit: '1 slice', baseNum: 1, mode: 'count' },
-    { kw: ['paneer', 'panner', 'cottage cheese'], name: 'Paneer', cal: 265, p: 18.3, c: 3.0, f: 20.8, fib: 0.0, unit: '100g', baseNum: 100, mode: 'weight' },
+    { kw: ['paneer', 'panner', 'cottage cheese'], name: 'Paneer', cal: 265, p: 18.3, c: 3.0, f: 20.8, fib: 0.0, unit: '100g', baseNum: 100, mode: 'weight', micros100: { na: 22, k: 130, ca: 480, p: 330, fe: 0.2, mg: 22, zn: 2.7, b12: 0.8, vitd: 10, sat: 13.0, unsat: 7.8, omega3: 0.1 } },
     { kw: ['chicken breast', 'chicken', 'murgh'], name: 'Chicken Breast', cal: 165, p: 31.0, c: 0.0, f: 3.6, fib: 0.0, unit: '100g', baseNum: 100, mode: 'weight' },
     { kw: ['rolled oats', 'oatmeal', 'oats'], name: 'Rolled Oats', cal: 375, p: 12.5, c: 67.5, f: 7.5, fib: 10.0, unit: '40g', baseNum: 100, mode: 'weight', defaultG: 40 },
-    { kw: ['avvatar whey', 'avvatar', 'whey protein', 'protein powder', 'protein shake', 'whey'], name: 'Avvatar Original Whey Protein', cal: 143, p: 28.0, c: 3.0, f: 2.1, fib: 0.0, unit: '1 scoop (35g)', baseNum: 1, mode: 'count' },
+    { kw: ['avvatar whey', 'avvatar', 'whey protein', 'protein powder', 'protein shake', 'whey'], name: 'Avvatar Original Whey Protein', cal: 143, p: 28.0, c: 3.0, f: 2.1, fib: 0.0, unit: '1 scoop (35g)', baseNum: 1, mode: 'count', micros100: { na: 75, k: 140, ca: 170, p: 110, fe: 0.3, mg: 25, zn: 0.4, b12: 1.2, vitd: 0, sat: 1.3, unsat: 0.8, omega3: 0 } },
     { kw: ['rice', 'chawal'], name: 'Cooked Rice', cal: 130, p: 2.7, c: 28.0, f: 0.3, fib: 0.4, unit: '150g', baseNum: 100, mode: 'weight', defaultG: 150 },
     { kw: ['roti', 'chapati', 'phulka'], name: 'Wheat Roti', cal: 85, p: 3.0, c: 18.0, f: 0.4, fib: 2.2, unit: '1 piece', baseNum: 1, mode: 'count' },
     { kw: ['bread', 'toast', 'sourdough'], name: 'Bread / Toast', cal: 75, p: 2.5, c: 14.0, f: 1.0, fib: 1.5, unit: '1 slice', baseNum: 1, mode: 'count' },
@@ -3207,7 +3376,8 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     { kw: ['broccoli'], name: 'Broccoli', cal: 34, p: 2.8, c: 6.6, f: 0.4, fib: 2.6, unit: '100g', baseNum: 100, mode: 'weight' },
     { kw: ['spinach', 'palak'], name: 'Spinach', cal: 23, p: 2.9, c: 3.6, f: 0.4, fib: 2.2, unit: '100g', baseNum: 100, mode: 'weight' },
     { kw: ['sesame seeds', 'sesame', 'til'], name: 'Sesame Seeds', cal: 29, p: 0.9, c: 1.2, f: 2.5, fib: 0.6, unit: '1 tsp', baseNum: 1, mode: 'tsp_or_weight', per100Cal: 573, per100P: 17.7, per100C: 23.4, per100F: 49.7, per100Fib: 11.8 },
-    { kw: ['chia seeds', 'chia'], name: 'Chia Seeds', cal: 49, p: 1.7, c: 4.2, f: 3.1, fib: 3.4, unit: '1 tbsp', baseNum: 1, mode: 'count' },
+    { kw: ['chia seeds', 'chia seed', 'chia'], name: 'Chia Seeds', cal: 24, p: 0.8, c: 2.1, f: 1.5, fib: 1.7, unit: '5g', baseNum: 1, mode: 'tsp_or_weight', per100Cal: 486, per100P: 16.5, per100C: 42.1, per100F: 30.7, per100Fib: 34.4, defaultG: 5, micros100: { na: 16, k: 407, ca: 631, p: 860, fe: 7.72, mg: 335, zn: 4.58, b12: 0, vitd: 0, sat: 3.33, unsat: 27.37, omega3: 17.83 } },
+    { kw: ['drinking water', 'plain water', 'water'], name: 'Plain Drinking Water', cal: 0, p: 0.0, c: 0.0, f: 0.0, fib: 0.0, unit: '150ml', baseNum: 100, mode: 'weight', defaultG: 150, micros100: { na: 0, k: 0, ca: 0, p: 0, fe: 0, mg: 0, zn: 0, b12: 0, vitd: 0, sat: 0, unsat: 0, omega3: 0 } },
     { kw: ['mixed veggies', 'veggies', 'vegetables', 'veggie', 'salad'], name: 'Mixed Sautéed Veggies', cal: 45, p: 2.0, c: 8.5, f: 0.4, fib: 3.0, unit: '100g', baseNum: 100, mode: 'weight' },
     { kw: ['dal', 'lentil', 'moong', 'toor'], name: 'Cooked Dal / Lentils', cal: 100, p: 6.0, c: 16.0, f: 1.3, fib: 2.7, unit: '150g', baseNum: 100, mode: 'weight', defaultG: 150 },
     { kw: ['milk', 'doodh'], name: 'Milk', cal: 65, p: 3.3, c: 4.8, f: 3.6, fib: 0.0, unit: '100ml', baseNum: 100, mode: 'weight' },
@@ -3218,115 +3388,170 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     { kw: ['sweet potato', 'shakarkandi'], name: 'Sweet Potato', cal: 86, p: 1.6, c: 20.0, f: 0.1, fib: 3.0, unit: '100g', baseNum: 100, mode: 'weight' }
   ];
 
-  let workingText = vtNorm;
   const matchedNames = [];
-  const prepAdj = '(?:(?:boiled|cooked|steamed|raw|fresh|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole)\\s+){0,3}';
+  const matchedEntries = {};
+  const prepAdj = '(?:(?:boiled|cooked|steamed|raw|fresh|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole|dry|black|white|drinking)\\s+){0,4}';
 
-  for (const r of rules) {
-    if (r.name === 'Bread / Toast' && matchedNames.includes('High-Protein Bread')) continue;
-    if (r.name === 'Whole Eggs' && matchedNames.includes('Egg Whites') && !/\bwhole\s+eggs?\b/i.test(workingText)) continue;
-    if (r.name === 'Mixed Sautéed Veggies' && matchedNames.some(n => ['Tomatoes', 'Onion', 'Cucumber', 'Sweet Corn', 'Capsicum', 'Green Beans', 'Carrot', 'Broccoli', 'Spinach'].includes(n))) continue;
+  const processClause = (clauseText) => {
+    let workingText = clauseText;
+    for (const r of rules) {
+      if (r.name === 'Bread / Toast' && matchedNames.includes('High-Protein Bread')) continue;
+      if (r.name === 'Whole Eggs' && matchedNames.includes('Egg Whites') && !/\bwhole\s+eggs?\b/i.test(workingText)) continue;
+      if (r.name === 'Mixed Sautéed Veggies' && matchedNames.some(n => ['Tomatoes', 'Onion', 'Cucumber', 'Sweet Corn', 'Capsicum', 'Green Beans', 'Carrot', 'Broccoli', 'Spinach'].includes(n))) continue;
 
-    let hitKw = null;
-    for (const k of r.kw) {
-      const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (new RegExp(`\\b${esc}\\b`, 'i').test(workingText)) {
-        hitKw = k;
-        break;
-      }
-    }
-    if (!hitKw) continue;
-
-    let mult = r.defaultG ? (r.defaultG / r.baseNum) : 1.0;
-    let qtyStr = r.unit;
-    let used100gScale = false;
-    let matchedSpan = null;
-
-    for (const k of r.kw) {
-      const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const preRx = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups|spoon|spoons|bowl|bowls|large|medium|small)?\\s*(?:of\\s+)?${prepAdj}\\b${esc}\\b`, 'i');
-      const postRx = new RegExp(`\\b${esc}\\b\\s*(?::|-|about)?\\s*(\\d+(?:\\.\\d+)?)\\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups)?`, 'i');
-      const match = workingText.match(preRx) || workingText.match(postRx);
-      if (match) {
-        const val = parseFloat(match[1]);
-        const unitTok = (match[2] || '').toLowerCase();
-        matchedSpan = match[0];
-        if (val > 0) {
-          if (r.mode === 'weight' && (unitTok === 'g' || unitTok === 'ml' || val > 5)) {
-            mult = val / r.baseNum;
-            qtyStr = `${Math.round(val)}${unitTok === 'ml' ? 'ml' : 'g'}`;
-          } else if (r.mode === 'tsp_or_weight') {
-            if (unitTok === 'g' || val > 5) {
-              used100gScale = true;
-              mult = val / 100;
-              qtyStr = `${Math.round(val)}g`;
-            } else {
-              mult = unitTok === 'tbsp' ? val * 2 : val;
-              qtyStr = `${val} ${unitTok || 'tsp'}`;
-            }
-          } else {
-            mult = val;
-            const singularUnit = r.unit.replace(/^1\s+/, '');
-            qtyStr = `${Number.isInteger(val) ? val : val} ${singularUnit}${val !== 1 && !singularUnit.endsWith('s') ? 's' : ''}`;
-          }
+      let hitKw = null;
+      for (const k of r.kw) {
+        const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b${esc}\\b`, 'i').test(workingText)) {
+          hitKw = k;
+          break;
         }
-        break;
       }
+      if (!hitKw) continue;
+
+      let mult = r.defaultG ? (r.mode === 'tsp_or_weight' ? (r.defaultG / 100) : (r.defaultG / r.baseNum)) : 1.0;
+      let qtyStr = r.unit;
+      let used100gScale = !!(r.mode === 'tsp_or_weight' && r.defaultG);
+      let matchedSpan = null;
+
+      for (const k of r.kw) {
+        const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const preRx = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups|spoon|spoons|bowl|bowls|large|medium|small)?\\s*(?:of\\s+)?${prepAdj}\\b${esc}\\b`, 'i');
+        const postRx = new RegExp(`\\b${esc}\\b\\s*(?::|-|about)?\\s*(\\d+(?:\\.\\d+)?)\\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups)?`, 'i');
+        const match = workingText.match(preRx) || workingText.match(postRx);
+        if (match) {
+          const val = parseFloat(match[1]);
+          const unitTok = (match[2] || '').toLowerCase();
+          matchedSpan = match[0];
+          if (val > 0) {
+            if (r.mode === 'weight' && (unitTok === 'g' || unitTok === 'ml' || val > 5)) {
+              mult = val / r.baseNum;
+              qtyStr = `${Math.round(val * 10) / 10}${unitTok === 'ml' ? 'ml' : 'g'}`;
+            } else if (r.mode === 'tsp_or_weight') {
+              if (unitTok === 'g' || (unitTok !== 'tsp' && unitTok !== 'tbsp' && val >= 5 && r.name === 'Chia Seeds') || (!unitTok && val > 5)) {
+                used100gScale = true;
+                mult = val / 100;
+                qtyStr = `${Number.isInteger(val) ? val : +val.toFixed(1)}g`;
+              } else if (unitTok === 'tbsp') {
+                used100gScale = true;
+                mult = (val * 12) / 100;
+                qtyStr = `${val} tbsp (${Math.round(val * 12)}g)`;
+              } else {
+                used100gScale = !!(r.defaultG);
+                mult = r.defaultG ? (val * 5) / 100 : (unitTok === 'tbsp' ? val * 2 : val);
+                qtyStr = r.defaultG ? `${val} tsp (${Math.round(val * 5)}g)` : `${val} ${unitTok || 'tsp'}`;
+              }
+            } else {
+              mult = val;
+              const singularUnit = r.unit.replace(/^1\s+/, '');
+              qtyStr = `${Number.isInteger(val) ? val : val} ${singularUnit}${val !== 1 && !singularUnit.endsWith('s') ? 's' : ''}`;
+            }
+          }
+          break;
+        }
+      }
+
+      if (matchedSpan) {
+        workingText = workingText.replace(matchedSpan, ' ');
+      } else {
+        const escHit = hitKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        workingText = workingText.replace(new RegExp(`\\b${escHit}\\b`, 'i'), ' ');
+      }
+
+      const baseCal = used100gScale ? r.per100Cal : r.cal;
+      const baseP = used100gScale ? r.per100P : r.p;
+      const baseC = used100gScale ? r.per100C : r.c;
+      const baseF = used100gScale ? r.per100F : r.f;
+      const baseFib = used100gScale ? r.per100Fib : r.fib;
+
+      const cal = Math.round(baseCal * mult);
+      const p = Math.round(baseP * mult * 10) / 10;
+      const c = Math.round(baseC * mult * 10) / 10;
+      const f = Math.round(baseF * mult * 10) / 10;
+      const fib = Math.round(baseFib * mult * 10) / 10;
+      const hasExplicitQty = !!matchedSpan;
+
+      if (matchedEntries[r.name]) {
+        if (matchedEntries[r.name]._hasExplicitQty || !hasExplicitQty) {
+          continue;
+        }
+      } else {
+        matchedNames.push(r.name);
+      }
+
+      matchedEntries[r.name] = {
+        ingredient: r.name,
+        quantity: qtyStr,
+        calories: cal,
+        protein: p,
+        carbs: c,
+        fat: f,
+        fiber: fib,
+        source: 'Voice Recipe & Packaging Analysis',
+        _hasExplicitQty: hasExplicitQty,
+        _micros100: r.micros100 || null,
+        _mult: mult
+      };
     }
+  };
 
-    // Consume matched span so overlapping keywords (e.g. "egg whites" -> "eggs") don't double-count
-    if (matchedSpan) {
-      workingText = workingText.replace(matchedSpan, ' ');
-    } else {
-      const escHit = hitKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      workingText = workingText.replace(new RegExp(`\\b${escHit}\\b`, 'i'), ' ');
+  for (const cl of rawClauses) {
+    processClause(cl);
+  }
+  const nonWaterNames = matchedNames.filter(n => n !== 'Plain Drinking Water');
+
+  for (const mName of matchedNames) {
+    if (mName === 'Plain Drinking Water' && nonWaterNames.length > 0) continue;
+    const entry = matchedEntries[mName];
+    if (!entry) continue;
+    totCal += entry.calories;
+    totP += entry.protein;
+    totC += entry.carbs;
+    totF += entry.fat;
+    totFib += entry.fiber;
+    if (entry._micros100) {
+      hasExplicitMicros = true;
+      const ms = entry._mult;
+      sumNa += (entry._micros100.na || 0) * ms;
+      sumK += (entry._micros100.k || 0) * ms;
+      sumCa += (entry._micros100.ca || 0) * ms;
+      sumPhos += (entry._micros100.p || 0) * ms;
+      sumFe += (entry._micros100.fe || 0) * ms;
+      sumMg += (entry._micros100.mg || 0) * ms;
+      sumZn += (entry._micros100.zn || 0) * ms;
+      sumB12 += (entry._micros100.b12 || 0) * ms;
+      sumVitD += (entry._micros100.vitd || 0) * ms;
+      sumSat += (entry._micros100.sat || 0) * ms;
+      sumUnsat += (entry._micros100.unsat || 0) * ms;
+      sumOmega3 += (entry._micros100.omega3 || 0) * ms;
     }
-
-    const baseCal = used100gScale ? r.per100Cal : r.cal;
-    const baseP = used100gScale ? r.per100P : r.p;
-    const baseC = used100gScale ? r.per100C : r.c;
-    const baseF = used100gScale ? r.per100F : r.f;
-    const baseFib = used100gScale ? r.per100Fib : r.fib;
-
-    const cal = Math.round(baseCal * mult);
-    const p = Math.round(baseP * mult * 10) / 10;
-    const c = Math.round(baseC * mult * 10) / 10;
-    const f = Math.round(baseF * mult * 10) / 10;
-    const fib = Math.round(baseFib * mult * 10) / 10;
-
-    totCal += cal;
-    totP += p;
-    totC += c;
-    totF += f;
-    totFib += fib;
-
     ingredients.push({
-      ingredient: r.name,
-      quantity: qtyStr,
-      calories: cal,
-      protein: p,
-      carbs: c,
-      fat: f,
-      source: 'Voice Recipe & Packaging Analysis'
+      ingredient: entry.ingredient,
+      quantity: entry.quantity,
+      calories: entry.calories,
+      protein: entry.protein,
+      carbs: entry.carbs,
+      fat: entry.fat,
+      fiber: entry.fiber,
+      source: entry.source
     });
-    matchedNames.push(r.name);
   }
 
   let dishTitle = 'Chef Custom Dish';
-  const styleSuffix = /\bcurry\b/i.test(vtNorm) ? 'Curry Bowl' : (/\bsandwich\b/i.test(vtNorm) ? 'Sandwich' : (/\bsalad\b/i.test(vtNorm) ? 'Salad' : 'Bowl'));
-  if (matchedNames.length === 1) {
-    dishTitle = `Prepared ${matchedNames[0]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Specialty'}`;
-  } else if (matchedNames.length === 2) {
-    dishTitle = `${matchedNames[0]} & ${matchedNames[1]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Fusion'}`;
-  } else if (matchedNames.length > 2) {
-    const proteins = matchedNames.filter(n => ['Egg Whites', 'Whole Eggs', 'Soya Chunks (Boiled)', 'Tofu', 'Paneer', 'Chicken Breast', 'Whey Protein'].includes(n));
-    const carbs = matchedNames.filter(n => ['Cooked Rice', 'Wheat Roti', 'Rolled Oats', 'High-Protein Bread', 'Sweet Potato'].includes(n));
+  const styleSuffix = /\bcurry\b/i.test(vtNorm) ? 'Curry Bowl' : (/\bsandwich\b/i.test(vtNorm) ? 'Sandwich' : (/\bsalad\b/i.test(vtNorm) ? 'Salad' : (matchedNames.includes('Plain Drinking Water') && nonWaterNames.length === 1 ? 'Water' : 'Bowl')));
+  if (nonWaterNames.length === 1) {
+    dishTitle = styleSuffix === 'Water' ? `${nonWaterNames[0]} Water` : `Prepared ${nonWaterNames[0]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Specialty'}`;
+  } else if (nonWaterNames.length === 2) {
+    dishTitle = `${nonWaterNames[0]} & ${nonWaterNames[1]} ${styleSuffix !== 'Bowl' ? styleSuffix : 'Fusion'}`;
+  } else if (nonWaterNames.length > 2) {
+    const proteins = nonWaterNames.filter(n => ['Egg Whites', 'Whole Eggs', 'Soya Chunks (Boiled)', 'Tofu', 'Paneer', 'Chicken Breast', 'Avvatar Original Whey Protein'].includes(n));
+    const carbs = nonWaterNames.filter(n => ['Cooked Rice', 'Wheat Roti', 'Rolled Oats', 'High-Protein Bread', 'Sweet Potato'].includes(n));
     if (proteins.length > 0 && carbs.length > 0) {
       dishTitle = `${proteins.slice(0, 2).join(' & ')} with ${carbs[0]} ${styleSuffix}`;
     } else {
-      dishTitle = `High-Protein ${matchedNames[0]} & ${matchedNames[1]} ${styleSuffix}`;
+      dishTitle = `High-Protein ${nonWaterNames[0]} & ${nonWaterNames[1]} ${styleSuffix}`;
     }
-  } else {
+  } else if (ingredients.length === 0) {
     totCal = 420; totP = 24; totC = 45; totF = 14; totFib = 5;
     ingredients.push({
       ingredient: 'Custom Prepared Ingredients',
@@ -3335,6 +3560,7 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
       protein: 24,
       carbs: 45,
       fat: 14,
+      fiber: 5,
       source: 'Voice Instructions'
     });
     dishTitle = 'Homestyle Healthy Recipe';
@@ -3346,6 +3572,34 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
   else if (/\bdinner\b/i.test(vtNorm)) mType = 'Dinner';
   else if (/\blunch\b/i.test(vtNorm)) mType = 'Lunch';
 
+  const propMicros = hasExplicitMicros && nonWaterNames.length <= 2 ? {
+    sodium_mg: Math.round(sumNa),
+    potassium_mg: Math.round(sumK),
+    calcium_mg: Math.round(sumCa),
+    phosphorus_mg: Math.round(sumPhos),
+    iron_mg: Math.round(sumFe * 100) / 100,
+    magnesium_mg: Math.round(sumMg),
+    zinc_mg: Math.round(sumZn * 100) / 100,
+    vitamin_b12_mcg: Math.round(sumB12 * 100) / 100,
+    vitamin_d_iu: Math.round(sumVitD),
+    saturated_fat_g: Math.round(sumSat * 100) / 100,
+    unsaturated_fat_g: Math.round(sumUnsat * 100) / 100,
+    omega3_g: Math.round(sumOmega3 * 100) / 100
+  } : {
+    sodium_mg: Math.max(1, Math.round(totCal * 0.9 + sumNa)),
+    potassium_mg: Math.round(totP * 20 + totC * 7 + sumK),
+    calcium_mg: Math.round(totP * 8 + totCal * 0.12 + sumCa),
+    phosphorus_mg: Math.round(totP * 10 + sumPhos),
+    iron_mg: Math.round((totC * 0.06 + totCal * 0.004 + sumFe) * 100) / 100,
+    magnesium_mg: Math.round(totCal * 0.16 + sumMg),
+    zinc_mg: Math.round((totP * 0.1 + totCal * 0.002 + sumZn) * 100) / 100,
+    vitamin_b12_mcg: Math.round((totP * 0.04 + sumB12) * 100) / 100,
+    vitamin_d_iu: /egg|milk/i.test(sanitized) ? 40 : (Math.round(sumVitD) || 0),
+    saturated_fat_g: Math.round((sumSat || totF * 0.35) * 100) / 100,
+    unsaturated_fat_g: Math.round((sumUnsat || totF * 0.65) * 100) / 100,
+    omega3_g: Math.round(sumOmega3 * 100) / 100
+  };
+
   return {
     dish_name: dishTitle,
     meal_type: mType,
@@ -3355,22 +3609,13 @@ Respond ONLY with a valid JSON object matching this schema (no markdown, no back
     carbs: Math.round(totC * 10) / 10,
     fat: Math.round(totF * 10) / 10,
     fiber: Math.round(totFib * 10) / 10,
-    micros: {
-      sodium_mg: Math.round(totCal * 0.95),
-      potassium_mg: Math.round(totP * 22 + totC * 8),
-      calcium_mg: Math.round(totP * 12 + 120),
-      iron_mg: Math.round((totC * 0.08 + 2.1) * 10) / 10,
-      magnesium_mg: Math.round(totCal * 0.18),
-      zinc_mg: Math.round((totP * 0.12 + 1.2) * 10) / 10,
-      vitamin_b12_mcg: Math.round(totP * 0.05 * 100) / 100,
-      vitamin_d_iu: /egg|milk/i.test(vtNorm) ? 40 : 10,
-      saturated_fat_g: Math.round(totF * 0.42 * 10) / 10,
-      unsaturated_fat_g: Math.round(totF * 0.58 * 10) / 10
-    },
+    micros: propMicros,
     ingredients_breakdown: ingredients,
     cooking_method_notes: voiceClean || 'Prepared according to voice instructions and packaging labels.',
-    clinical_dietitian_summary: `Balanced recipe with ${Math.round(totP)}g complete protein and optimal essential micronutrient density.`,
-    health_score: totP >= 25 ? 9 : 8,
+    clinical_dietitian_summary: totCal <= 60
+      ? `Light single-portion hydration/fiber infusion (${Math.round(totCal)} kcal · ${Math.round(totFib * 10) / 10}g fiber${propMicros.omega3_g ? ` · ${propMicros.omega3_g}g Omega-3 ALA` : ''}).`
+      : `Balanced recipe with ${Math.round(totP)}g complete protein and optimal essential micronutrient density.`,
+    health_score: totP >= 25 || totFib >= 1.5 ? 9 : 8,
     _source: 'clinical-culinary-engine'
   };
 }
