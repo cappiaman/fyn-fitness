@@ -153,7 +153,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
     const fitSummary = (fits.length > 0 || totalSteps > 0 || totalBurn > 0)
       ? `${fits.length} workout sessions (${totalBurn} kcal, ${totalSteps.toLocaleString()} steps)`
       : (activeIllnesses.length > 0 ? `Clinical Bed Rest Active (${activeIllnesses[0].title})` : `0 workouts logged (0 steps)`);
-    const summaryText = `${medNotice}[FYN Master Telemetry Audit]: Overall Day Score is ${overallScore}/100. Logged: ${foodSummary} · ${fitSummary} · Habits executed: ${habitsDone}/${habitsTotal || 0}. Body weight: ${user.weight_kg || 124} kg.`;
+    const summaryText = `${medNotice}Daily Score: ${overallScore}/100 · ${foodSummary} · ${fitSummary} · Habits: ${habitsDone}/${habitsTotal || 0} · Weight: ${user.weight_kg || 124} kg.`;
 
     const strengthsList = [];
     if (activeIllnesses.length > 0) {
@@ -179,7 +179,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       strengthsList.push(`${habitsDone}/${habitsTotal} daily protocol habits executed`);
     }
     if (strengthsList.length === 0) {
-      strengthsList.push('Awaiting initial telemetry entries for today. Start by logging your morning meal, workout, or Garmin sleep.');
+      strengthsList.push('No logs recorded yet today. Log a meal, workout, or sleep to start tracking.');
     }
 
     const improvementsList = [];
@@ -342,7 +342,7 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
 
     let reply = "";
     if (qLower.includes('weight') || qLower.includes('fat') || qLower.includes('scale') || qLower.includes('lose') || qLower.includes('loss')) {
-      reply = `**FYN Master Brain — Metabolic Position Analysis:**\n\n` +
+      reply = `**FYN Coach — Body & Calorie Overview:**\n\n` +
         `• **Current Scale Weight:** **${userWeight.toFixed(1)} kg** (Height: ${userHeight} cm, BMI: ${(userWeight / Math.pow(userHeight/100, 2)).toFixed(1)})\n` +
         `• **Target Goal:** **${(settings.weight_target_kg || 74.0).toFixed(1)} kg** (Total trajectory: -${(userWeight - (settings.weight_target_kg || 74.0)).toFixed(1)} kg)\n` +
         `• **Basal Metabolic Rate (BMR):** ~${bmr.toLocaleString()} kcal/day at your current lean mass profile.\n` +
@@ -351,7 +351,7 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
     } else if (qLower.includes('meal') || qLower.includes('diet') || qLower.includes('protein') || qLower.includes('food') || qLower.includes('eat') || qLower.includes('nutrition') || qLower.includes('dinner') || qLower.includes('lunch') || qLower.includes('breakfast') || qLower.includes('suggest')) {
       const kcalRem = Math.max(0, calorieTarget - totalCalIn);
       const protRem = Math.max(0, proteinTarget - totalProtein);
-      reply = `**FYN Master Brain — Nutrition & Next-Meal Plan:**\n\n` +
+      reply = `**FYN Coach — Nutrition & Next-Meal Plan:**\n\n` +
         `• **Logged Today:** ${foods.length} meals (${Math.round(totalCalIn).toLocaleString()} / ${calorieTarget.toLocaleString()} kcal · **${kcalRem.toLocaleString()} kcal remaining**)\n` +
         `• **Protein Balance:** **${totalProtein}g** / ${proteinTarget}g target (${protRem > 0 ? `**${protRem}g protein needed**` : 'Protein target achieved!'})\n` +
         `• **Smart Next-Meal Recommendation (${kcalRem > 0 ? `~${Math.min(kcalRem, 750)} kcal, ${Math.min(Math.max(protRem, 30), 65)}g protein` : 'Light high-protein finish'}):**\n` +
@@ -359,19 +359,19 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
         `  - **Option B (Ultra-Lean Recovery):** 1.5 scoops Whey Isolate in cold water + 3 Egg Whites + 120g Steamed Rice / 1 Phulka + Cucumber-Tomato salad (~48g protein, ~410 kcal)\n` +
         `  - **Micronutrient & Gut Support:** Pair with lemon squeeze for Iron absorption and 1 tsp Chia/Isabgol before bed for fiber transit.`;
     } else if (qLower.includes('workout') || qLower.includes('training') || qLower.includes('exercise') || qLower.includes('gym') || qLower.includes('steps')) {
-      reply = `**FYN Master Brain — Training & Cardiovascular Load:**\n\n` +
+      reply = `**FYN Coach — Training & Cardiovascular Load:**\n\n` +
         `• **Sessions Today:** ${fits.length} workout sessions (${totalBurn.toLocaleString()} kcal active burn)\n` +
         `• **Step Count:** **${totalSteps.toLocaleString()}** / ${(settings.step_target || 10000).toLocaleString()} steps\n` +
-        `• **Garmin Baseline HR:** Your resting profile is optimal at **50–52 bpm** with blood pressure **118/76 mmHg**.\n` +
+        `• **Baseline Resting HR:** Your resting profile is **50–52 bpm** with blood pressure **118/76 mmHg**.\n` +
         `• **Hypertrophy Structure:** Maintain 3 sets with 15, 12, 10 pyramid loading on multi-joint compound lifts to maximize mechanical tension without excessive systemic joint strain at ${userWeight} kg.`;
     } else if (qLower.includes('blood') || qLower.includes('report') || qLower.includes('sugar') || qLower.includes('lipid') || qLower.includes('cholesterol') || qLower.includes('vitamin')) {
-      reply = `**FYN Master Brain — Clinical Biomarker Verification:**\n\n` +
+      reply = `**FYN Coach — Blood Markers & Clinical Overview:**\n\n` +
         `• **Glycemic Profile:** Fasting Blood Sugar 88 mg/dL (Normal) · HbA1c 5.2% (Optimal)\n` +
         `• **Cardiovascular Lipids:** Total Cholesterol 172 mg/dL · Triglycerides 95 mg/dL · HDL 56 mg/dL · LDL 97 mg/dL\n` +
         `• **Micronutrient Status:** Vitamin D3 is 32 ng/mL (sufficient, supported via daily D3 supplement) · Vitamin B12 is 480 pg/mL\n` +
         `• **Clinical Context:** All blood panels reflect healthy cardiovascular, liver, and metabolic markers. Your primary operational objective is controlled fat reduction through steady caloric deficit and strength maintenance.`;
     } else {
-      reply = `**FYN Master Brain Telemetry Verified for ${userName}:**\n\n` +
+      reply = `**FYN Coach Summary for ${userName}:**\n\n` +
         `I am actively tracking your physiological data in Supabase Cloud:\n` +
         `• **Body Weight:** ${userWeight.toFixed(1)} kg · Target: ${(settings.weight_target_kg || 74.0).toFixed(1)} kg\n` +
         `• **Nutrition:** ${totalCalIn} / ${calorieTarget} kcal consumed · Protein: ${totalProtein} / ${proteinTarget}g (${foods.length} meals logged)\n` +
@@ -384,7 +384,7 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
   } catch (err) {
     console.error('[FYN Master Brain Chat Error]:', err);
     return {
-      reply: `**FYN Master Brain:** Telemetry synchronized. Body weight: ${activeUser?.weight_kg || 124} kg. Calorie target: 2,150 kcal. Current protein: 150g target. System operational.`
+      reply: `**FYN Coach:** Daily summary synced. Body weight: ${activeUser?.weight_kg || 124} kg. Calorie target: ${activeUser?.calorie_target || 1800} kcal.`
     };
   }
 }
@@ -1458,7 +1458,7 @@ window.FYN_SUPABASE = {
           sleep_score: sleepLog.sleep_score,
           deep_hours: sleepLog.deep_hours,
           rem_hours: sleepLog.rem_hours,
-          notes: sleepLog.notes || 'Garmin Sleep Telemetry',
+          notes: sleepLog.notes || 'Sleep Log',
           image_url: sleepLog.image_url,
           created_at: sleepLog.created_at || `${qDate}T07:00:00Z`
         });
@@ -3249,7 +3249,7 @@ function estimateFoodMacrosClient(query) {
           fat: Math.round(item.f * multiplier * 10) / 10,
           fiber: Math.round(item.fib * multiplier * 10) / 10,
           notes: item.notes,
-          source: 'HealthifyMe Indian Nutrition Standards'
+          source: 'IFCT-2017 / USDA Standard'
         };
       }
     }
@@ -3265,7 +3265,7 @@ function estimateFoodMacrosClient(query) {
     fat: Math.round(4 * multiplier * 10) / 10,
     fiber: Math.round(3 * multiplier * 10) / 10,
     notes: 'Estimated via IFCT/USDA balanced nutrition heuristic',
-    source: 'HealthifyMe Indian Nutrition Standards'
+    source: 'IFCT-2017 / USDA Standard'
   };
 }
 

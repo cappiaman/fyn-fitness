@@ -794,22 +794,22 @@ class FYNApp {
       scoreEl.textContent = `${readiness}%`;
 
       if (readiness >= 80) {
-        if (badgeEl) { badgeEl.textContent = 'Green Light • Peak Strain Ready'; badgeEl.style.color = '#10b981'; }
-        if (headEl) headEl.textContent = `Ready for Heavy Progression (${latestW} kg)`;
+        if (badgeEl) { badgeEl.textContent = 'On Track'; badgeEl.style.color = '#10b981'; }
+        if (headEl) headEl.textContent = `Strong Recovery (${latestW} kg)`;
       } else if (readiness >= 60) {
-        if (badgeEl) { badgeEl.textContent = 'Moderate Readiness • Controlled Tempo'; badgeEl.style.color = '#f59e0b'; }
-        if (headEl) headEl.textContent = 'Execute Planned Session with Strict Form';
+        if (badgeEl) { badgeEl.textContent = 'Moderate Readiness'; badgeEl.style.color = '#f59e0b'; }
+        if (headEl) headEl.textContent = 'Controlled Intensity Recommended';
       } else {
-        if (badgeEl) { badgeEl.textContent = 'Recovery Guard • Deload Recommended'; badgeEl.style.color = '#ef4444'; }
-        if (headEl) headEl.textContent = 'Prioritize Recovery, Electrolytes & Zone 2 Walk';
+        if (badgeEl) { badgeEl.textContent = 'Recovery Focus'; badgeEl.style.color = '#ef4444'; }
+        if (headEl) headEl.textContent = 'Prioritize Rest & Hydration';
       }
 
-      const curProtein = Number(dashData?.food?.protein || 0);
+      const curProtein = Number(dashData?.food?.total_protein ?? dashData?.food?.protein ?? 0);
       const tgtProtein = Number(dashData?.targets?.protein || this.currentUser.protein_target || 150);
       const protRem = Math.max(0, Math.round(tgtProtein - curProtein));
       if (rxEl) {
-        const baseMsg = reasons.length > 0 ? reasons.join(' • ') : 'Baseline telemetry active';
-        rxEl.textContent = `${baseMsg}. Protein remaining today: ${protRem}g. Water: ${waterCur}/${waterTgt} ml.`;
+        const baseMsg = reasons.length > 0 ? reasons.join(' • ') : 'All baseline metrics active';
+        rxEl.textContent = `${baseMsg}. Protein left: ${protRem}g • Water: ${waterCur}/${waterTgt} ml.`;
       }
 
       // 2. Adaptive TDEE Engine (Mifflin-St Jeor Baseline + Observed 21-Day Energy Balance)
@@ -868,8 +868,8 @@ class FYNApp {
       if (recEl) recEl.textContent = `${recCalories.toLocaleString()} kcal (${recProtein}g P)`;
       if (hintEl) {
         hintEl.textContent = calibrated
-          ? `Calibrated from ${foodDays.length} nutrition days & ${weights.length} scale logs (avg intake ${avgIntake} kcal/day).`
-          : `Baseline mode (${foodDays.length}/3 nutrition days & ${weights.length}/2 scale logs). Log daily to unlock true metabolic calibration.`;
+          ? `Calibrated from ${foodDays.length} food days & ${weights.length} weigh-ins (avg ${avgIntake} kcal/day).`
+          : `Calibrating automatically from your meals & weigh-ins (${foodDays.length}/3 days logged).`;
       }
     } catch (err) {
       console.warn('[Digital Twin Notice]:', err?.message || err);
@@ -948,13 +948,13 @@ class FYNApp {
         meta = `<span>${item.calories_burned} kcal burned</span> <span>${item.avg_hr ? item.avg_hr + ' bpm' : ''}</span> <span>${item.distance_km ? item.distance_km + ' km' : ''}</span>`;
       } else if (item.category === 'sleep') {
         icon = 'moon';
-        title = `Sleep Telemetry (${this.formatSleepDuration(item.total_hours)})`;
+        title = `Sleep (${this.formatSleepDuration(item.total_hours)})`;
         tag = `Sleep Score: ${item.sleep_score}/100`;
         meta = `<span>Deep: ${this.formatSleepDuration(item.deep_hours)}</span> <span>REM: ${this.formatSleepDuration(item.rem_hours)}</span> <span>Rest HR: ${item.resting_hr || 52} bpm</span>`;
       } else if (item.category === 'weight') {
         icon = 'scale';
-        title = `Scale Weigh-in: ${item.weight_kg} kg`;
-        tag = `HealthifyMe Scale`;
+        title = `Weigh-in: ${item.weight_kg} kg`;
+        tag = `Body Scale`;
         const parts = [];
         if (item.body_fat_pct != null && item.body_fat_pct !== '') parts.push(`<span>Body Fat: ${item.body_fat_pct}%</span>`);
         if (item.muscle_mass_kg != null && item.muscle_mass_kg !== '') parts.push(`<span>Muscle: ${item.muscle_mass_kg} kg</span>`);
@@ -2117,9 +2117,9 @@ class FYNApp {
     lines.push(`- Zinc: ${Number((m.zinc || 0).toFixed(1))} / ${rda.zinc} mg | Sodium: ${Math.round(m.sodium || 0)} / ${rda.sodium} mg | Potassium: ${Math.round(m.potassium || 0)} / ${rda.potassium} mg`);
     lines.push(`- Phosphorus: ${Math.round(m.phosphorus || 0)} / ${rda.phosphorus || 700} mg | Cholesterol: ${Math.round(m.cholesterol || 0)} / ${rda.cholesterol} mg | B12: ${Number((m.b12 || 0).toFixed(2))} / ${rda.b12} mcg | Vit D: ${Math.round(m.vitD || 0)} / ${rda.vitD || 600} IU`);
     lines.push('');
-    lines.push(`4. HEART RATE, SLEEP ARCHITECTURE & GARMIN OUTPUT:`);
+    lines.push(`4. HEART RATE, SLEEP ARCHITECTURE & WORKOUT OUTPUT:`);
     lines.push(`- Heart Rate & Recovery: Sleep Resting HR: ${hr.resting_hr || s?.resting_hr || '--'} bpm | All-Day Avg HR: ${hr.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm | All-Day Max HR: ${hr.all_day_max_hr || '--'} bpm | HRV/Stress: ${hr.hrv_notes || '--'}`);
-    lines.push(`- Sleep: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Garmin Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
+    lines.push(`- Sleep: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
     lines.push(`- Activity & Burn: ${fit.total_active_burn || 0} / ${snap.targets?.burn_goal || 600} kcal burned | ${fit.total_steps || 0} / ${snap.targets?.steps || 10000} steps | ${(fit.total_distance || 0).toFixed(1)} km`);
     if (snap.workouts.length > 0) {
       snap.workouts.forEach((wo, i) => {
@@ -2211,7 +2211,7 @@ class FYNApp {
             <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">3. Sleep Architecture</div>
             <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${s && s.total_hours ? (this.formatSleepDuration(s.total_hours) + ' (Score ' + (s.sleep_score || 0) + ')') : 'Not logged'}</div>
             <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
-              ${s && s.total_hours ? `Deep: ${this.formatSleepDuration(s.deep_hours)} • REM: ${this.formatSleepDuration(s.rem_hours)} • Light: ${this.formatSleepDuration(s.light_hours || 0)} • Rest HR: ${s.resting_hr || hrStats.resting_hr || '--'} bpm` : 'Sync Garmin Sleep screenshot'}
+              ${s && s.total_hours ? `Deep: ${this.formatSleepDuration(s.deep_hours)} • REM: ${this.formatSleepDuration(s.rem_hours)} • Light: ${this.formatSleepDuration(s.light_hours || 0)} • Rest HR: ${s.resting_hr || hrStats.resting_hr || '--'} bpm` : 'Log sleep hours or import screenshot'}
             </div>
           </div>
 
@@ -2421,7 +2421,7 @@ class FYNApp {
     const restHr = hr.resting_hr || s?.resting_hr;
     const hrLine = restHr
       ? `Resting HR is ${restHr} bpm (All-day avg ${hr.all_day_avg_hr || '--'} bpm) paired with ${s?.total_hours ? this.formatSleepDuration(s.total_hours) : 'unlogged'} sleep.`
-      : 'Log Garmin Sleep & Resting/All-Day HR above for autonomic recovery scoring.';
+      : 'Log Sleep & Resting/All-Day HR above for recovery insights.';
 
     return `
       <div style="font-weight: 800; color: var(--gold-dark); margin-bottom: 0.5rem;">Clinical Precision Review (${snap.date}) — Local Fallback Engine</div>
@@ -2509,7 +2509,7 @@ class FYNApp {
         const historySnippet = (this.chatHistory || []).slice(-6).map(h => `${h.role.toUpperCase()}: ${h.content}`).join('\n');
         const prompt = `${contextDossier}\n\n${historySnippet ? `RECENT CHAT:\n${historySnippet}\n\n` : ''}USER QUESTION: ${msg}`;
         const gRes = await window.FYN_NUTRITION_ENGINE.callGeminiText(prompt, geminiKey, {
-          systemInstruction: 'You are FYN AI Coach (Sports Nutrition, Garmin Sleep/HR Telemetry & Indian Meal Optimization). Answer directly using exact numbers from the user telemetry above.',
+          systemInstruction: 'You are FYN AI Coach (Sports Nutrition, Sleep/HR Telemetry & Indian Meal Optimization). Answer directly using exact numbers from the user telemetry above.',
           temperature: 0.3,
           maxOutputTokens: 1200
         });
@@ -4613,10 +4613,10 @@ class FYNApp {
     });
 
     const catLabels = {
-      sleep: 'Garmin Sleep Architecture Detected',
-      fitness: 'Garmin / Workout Activity Detected',
+      sleep: 'Sleep Architecture Detected',
+      fitness: 'Workout Activity Detected',
       food: 'Meal & Nutrition Plate Detected',
-      weight: 'Weighing Scale Composition Detected'
+      weight: 'Body Scale Reading Detected'
     };
 
     if (badge) badge.textContent = catLabels[cat] || `${cat.toUpperCase()} DETECTED`;
@@ -4712,7 +4712,7 @@ class FYNApp {
           </div>
           <div class="form-group">
             <label class="form-label">Extraction Note</label>
-            <input type="text" id="uSleepNotes" value="${d.notes || 'Garmin Sleep Screenshot'}">
+            <input type="text" id="uSleepNotes" value="${d.notes || 'Sleep Screenshot'}">
           </div>
         </div>
       `;
@@ -4868,7 +4868,7 @@ class FYNApp {
       d.sleep_score = this.computeSleepScoreFromStages(tm, dm, rm, am);
     }
     const fmt = (mins) => (Math.floor(mins / 60) > 0 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins % 60}m`);
-    d.notes = `Garmin Sleep Telemetry: ${fmt(tm)} total (Deep: ${fmt(dm)}, Light: ${fmt(lm)}, REM: ${fmt(rm)}, Awake: ${am}m)`;
+    d.notes = `Sleep Log: ${fmt(tm)} total (Deep: ${fmt(dm)}, Light: ${fmt(lm)}, REM: ${fmt(rm)}, Awake: ${am}m)`;
     return d;
   }
 
@@ -4900,7 +4900,7 @@ class FYNApp {
     const fmt = (mins) => (Math.floor(mins / 60) > 0 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins % 60}m`);
     const notesEl = document.getElementById(`${pfx}Notes`);
     if (notesEl) {
-      notesEl.value = `Garmin Sleep Telemetry: ${fmt(totalM)} total (Deep: ${fmt(dm)}, Light: ${fmt(lt)}, REM: ${fmt(rm)}, Awake: ${am}m)`;
+      notesEl.value = `Sleep Log: ${fmt(totalM)} total (Deep: ${fmt(dm)}, Light: ${fmt(lt)}, REM: ${fmt(rm)}, Awake: ${am}m)`;
     }
   }
 
@@ -4942,12 +4942,12 @@ class FYNApp {
           light_hours: lightHours,
           awake_min: uAwakeVal !== undefined && uAwakeVal !== '' ? parseInt(uAwakeVal, 10) : 0,
           resting_hr: 52,
-          notes: document.getElementById('uSleepNotes')?.value || 'Garmin Sleep Telemetry',
+          notes: document.getElementById('uSleepNotes')?.value || 'Sleep Log',
           image_url: imgUrl,
           logged_date: document.getElementById('uSleepDate')?.value || this.selectedDate
         };
         await this.apiFetch('/api/sleep', { method: 'POST', body: payload });
-        this.showToast(`Garmin Sleep recorded for ${payload.logged_date} and dashboard synchronized!`);
+        this.showToast(`Sleep logged for ${payload.logged_date}!`);
 
       } else if (cat === 'fitness') {
         const payload = {
@@ -4957,7 +4957,7 @@ class FYNApp {
           avg_hr: parseInt(document.getElementById('uFitHr')?.value || 142),
           distance_km: 0,
           steps: parseInt(document.getElementById('uFitSteps')?.value || 6800),
-          notes: 'Garmin Workout OCR',
+          notes: 'Workout Screenshot',
           image_url: imgUrl,
           logged_date: document.getElementById('uFitDate')?.value || this.selectedDate
         };
@@ -5099,7 +5099,7 @@ class FYNApp {
             : '📸 Vision AI API Key not connected — cannot auto-read unlabeled food photos yet.'}
         </div>
         <div style="font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
-          Type what is in this meal (e.g. "2 slices protein bread with mushroom and paneer") for instant HealthifyMe macro breakdown:
+          Type what is in this meal (e.g. "2 slices protein bread with mushroom and paneer") for instant macro breakdown:
         </div>
         <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
           <input type="text" id="feDescribeDish_${containerId}" placeholder="Describe dish & portions..." style="flex: 2; min-width: 170px; font-size: 0.8rem; padding: 0.4rem 0.6rem;">
@@ -5602,7 +5602,7 @@ class FYNApp {
         items: items,
         image_url: this.activeMealEditor?.imageUrl || '',
         _vision_status: 'verified',
-        _source: 'HealthifyMe & AI Recipe Analyzer',
+        _source: 'IFCT & USDA Nutrition Engine',
         _needs_description: false
       };
 
@@ -12152,17 +12152,17 @@ class FYNApp {
     const box = document.getElementById('commandPaletteResults');
     if (!box) return;
     const cmds = [
-      { label: '🏠 Go to Dashboard & Digital Twin', hint: 'View', run: () => this.navigate('dashboard') },
+      { label: '🏠 Go to Dashboard', hint: 'View', run: () => this.navigate('dashboard') },
       { label: '🔔 Open Alarms & Habits Studio', hint: 'Page', run: () => this.navigate('alarms') },
       { label: '💧 Log +250ml Water Glass', hint: 'Action', run: () => this.logWaterIntake(250) },
-      { label: '🍳 Open Food & Kitchen-to-Coach', hint: 'View', run: () => this.navigate('food') },
+      { label: '🍳 Open Food & Recipes', hint: 'View', run: () => this.navigate('food') },
       { label: '🛒 Open Grocery Stock & Expiry', hint: 'View', run: () => this.navigate('grocery') },
-      { label: '🏋️ Open Workouts, Muscle Heatmap & Habits', hint: 'View', run: () => this.navigate('protocol') },
-      { label: '🩺 Open Medical, Rx & Lab Biomarkers', hint: 'View', run: () => this.navigate('medical') },
-      { label: '🤖 Open AI Performance Coach', hint: 'View', run: () => this.navigate('ai-coach') },
-      { label: '📊 Open Daily AI Audit & Reports', hint: 'View', run: () => this.navigate('report') },
-      { label: '😴 Open Sleep Analytics', hint: 'View', run: () => this.navigate('sleep') },
-      { label: '⚖️ Open Smart Scale Tracker', hint: 'View', run: () => this.navigate('weight') },
+      { label: '🏋️ Open Workouts & Habits', hint: 'View', run: () => this.navigate('protocol') },
+      { label: '🩺 Open Medical, Rx & Labs', hint: 'View', run: () => this.navigate('medical') },
+      { label: '🤖 Open AI Coach', hint: 'View', run: () => this.navigate('ai-coach') },
+      { label: '📊 Open Performance Report', hint: 'View', run: () => this.navigate('report') },
+      { label: '😴 Open Sleep History', hint: 'View', run: () => this.navigate('sleep') },
+      { label: '⚖️ Open Body Weight & Scale', hint: 'View', run: () => this.navigate('weight') },
       { label: '🚨 Open Notification Panel', hint: 'Modal', run: () => this.openNotificationPanel() }
     ];
     if (this.currentUser?.role === 'admin') {
@@ -12722,15 +12722,15 @@ class FYNApp {
       const fePct = Math.round((micros.iron / Math.max(1, rda.iron)) * 100);
       const znPct = Math.round((micros.zinc / Math.max(0.1, rda.zinc)) * 100);
       const digStatus = fibVal >= fibTgt * 0.7 && waterMl >= waterTgt * 0.5
-        ? 'Optimal digestion pace'
+        ? 'On track'
         : fibVal < fibTgt * 0.5
-          ? `Add ${Math.max(1, fibTgt - fibVal)}g fiber (veg/chia/dal) for gut motility`
-          : `Drink +${Math.max(250, Math.round((waterTgt - waterMl) * 0.4))}ml water for fiber absorption`;
+          ? `+${Math.max(1, fibTgt - fibVal)}g fiber needed`
+          : `+${Math.max(250, Math.round((waterTgt - waterMl) * 0.4))}ml water needed`;
 
       digEl.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
-          <strong>🌿 Digestion &amp; Micros</strong>
-          <span>${this.escapeHtmlSafe(digStatus)}</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.25rem;">
+          <strong>Digestion &amp; Micros</strong>
+          <span style="color:var(--text-secondary);font-size:0.72rem;">${this.escapeHtmlSafe(digStatus)}</span>
         </div>
         <div class="dash-digestion-micro-pills">
           <span class="dash-micro-pill">💧 ${waterMl}/${waterTgt}ml</span>

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>FYN — Health & Performance OS</title>
-  <meta name="description" content="Minimalist, black-and-white performance tracker. Sync Garmin, Sleep, Food AI analysis, HealthifyMe smart scale, daily protocol, journal, and AI audits.">
+  <meta name="description" content="FYN — Find Your North. Personal health, nutrition, workout, sleep, and performance tracker.">
   
   <!-- Apple iOS Mobile Web App & Standalone Configuration -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.19-gemini-eod-report">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.20-clean-pro-ui">
 </head>
 <body class="unauth-mode">
 
@@ -210,7 +210,7 @@
         <div class="fyn-sub-tag" style="text-align: center; margin-bottom: 0.75rem; font-size: 0.75rem; letter-spacing: 0.32em;">FIND YOUR NORTH</div>
         <h2 style="font-size: 1.5rem; margin-bottom: 0.5rem;">Access Your Performance OS</h2>
         <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 1.5rem;">
-          Sign in with your credentials to view your personal telemetry, meals, workouts, and biometrics.
+          Sign in to access your nutrition, workouts, sleep, and performance insights.
         </p>
         <div style="display: flex; flex-direction: column; gap: 0.75rem; max-width: 300px; margin: 0 auto;">
           <button class="btn-primary" onclick="app.openAuthModal('login')" style="font-weight: 700;">
@@ -237,7 +237,7 @@
           <div class="view-header">
             <div class="view-title-block">
               <h1 id="greetingText">Daily Overview</h1>
-              <p>Unified telemetry across Garmin, HealthifyMe, sleep, protocol habits, and AI nutrition.</p>
+              <p>Daily overview of nutrition, activity, sleep, weight, and habits.</p>
             </div>
             
             <div class="date-navigator">
@@ -391,7 +391,7 @@
                 </div>
                 <div class="fyn-pillar-info">
                   <div class="fyn-pillar-title">TRAVEL</div>
-                  <div class="fyn-pillar-sub">Active Exertion & Burn</div>
+                  <div class="fyn-pillar-sub">Workouts &amp; Activity</div>
                 </div>
               </div>
 
@@ -401,17 +401,17 @@
                 </div>
                 <div class="fyn-pillar-info">
                   <div class="fyn-pillar-title">LEARN</div>
-                  <div class="fyn-pillar-sub">Bio-Tracking & Journal</div>
+                  <div class="fyn-pillar-sub">Food, Sleep &amp; Journal</div>
                 </div>
               </div>
 
-              <div class="fyn-pillar-card" onclick="app.navigate('report')" title="View AI Performance Audit">
+              <div class="fyn-pillar-card" onclick="app.navigate('report')" title="View Performance Report">
                 <div class="fyn-pillar-icon-box">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/><path d="M14 9h5v5"/></svg>
                 </div>
                 <div class="fyn-pillar-info">
                   <div class="fyn-pillar-title">IMPROVE</div>
-                  <div class="fyn-pillar-sub">Algorithmic AI Audit</div>
+                  <div class="fyn-pillar-sub">Performance Report</div>
                 </div>
               </div>
             </div>
@@ -455,12 +455,12 @@
             <div class="digital-twin-header">
               <div style="flex: 1; min-width: 240px;">
                 <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
-                  <span class="dt-pill">BIOLOGICAL DIGITAL TWIN</span>
+                  <span class="dt-pill">DAILY READINESS</span>
                   <span class="dt-status-badge" id="dtReadinessBadge">Calculating Readiness...</span>
                 </div>
-                <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 0.25rem;" id="dtHeadline">Syncing sleep, labs, hydration &amp; metabolic baseline...</h3>
+                <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 0.25rem;" id="dtHeadline">Syncing sleep, hydration &amp; daily targets...</h3>
                 <p style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.45;" id="dtPrescriptionText">
-                  Combining your latest wearable sleep, active medications, hydration pace, and scale trends.
+                  Calculating recovery pace, protein progress, and daily hydration.
                 </p>
               </div>
               <div class="dt-readiness-ring">
@@ -490,7 +490,7 @@
 
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding-top: 0.55rem; border-top: 1px dashed var(--border-light);">
               <span style="font-size: 0.75rem; color: var(--text-muted);" id="dtCalibrationHint">
-                Log 3+ days of Food + 2+ Scale weigh-ins for precision self-tuning TDEE calibration.
+                Calibrating daily targets automatically from your logged meals and weigh-ins.
               </span>
               <button type="button" class="btn-secondary" id="dtApplyBtn" onclick="app.applyAdaptiveTdeeTargets()" style="font-size: 0.76rem; padding: 0.38rem 0.75rem; border-color: var(--gold-dark); color: var(--gold-dark);">
                 ⚡ Apply Adaptive Targets
@@ -500,10 +500,10 @@
 
           <!-- 4 Key Metric Cards -->
           <div class="metrics-grid-4">
-            <!-- Card 1: Fuel / Nutrition -->
+            <!-- Card 1: Nutrition -->
             <div class="metric-card">
               <div class="card-top">
-                <span class="metric-label">Daily Fuel</span>
+                <span class="metric-label">Nutrition</span>
                 <span class="metric-badge" id="dashFoodItemsCount">3 Meals</span>
               </div>
               <div class="metric-value-wrap">
@@ -538,10 +538,10 @@
               </div>
             </div>
 
-            <!-- Card 2: Fitness / Garmin -->
+            <!-- Card 2: Activity & Burn -->
             <div class="metric-card">
               <div class="card-top">
-                <span class="metric-label">Garmin Activity</span>
+                <span class="metric-label">Activity &amp; Burn</span>
                 <span class="metric-badge" id="dashWorkoutCount">1 Session</span>
               </div>
               <div class="metric-value-wrap">
@@ -566,20 +566,19 @@
                 </div>
               </div>
               <a href="#fitness" class="card-action-link" onclick="app.navigate('fitness')">
-                <span>Fitness & Workouts</span>
+                <span>Workouts</span>
                 <i data-lucide="arrow-right" style="width: 13px; height: 13px;"></i>
               </a>
             </div>
 
-            <!-- Card 3: Sleep & Recovery -->
+            <!-- Card 3: Sleep -->
             <div class="metric-card">
               <div class="card-top">
-                <span class="metric-label">Sleep & Recovery</span>
+                <span class="metric-label">Sleep</span>
                 <span class="metric-badge" id="dashSleepScoreBadge">No log</span>
               </div>
               <div class="metric-value-wrap">
                 <span class="metric-value-big" id="dashSleepHoursVal">7.8</span>
-                <span class="metric-unit">hours</span>
               </div>
               <div class="metric-progress-track">
                 <div class="metric-progress-fill" id="dashSleepBar" style="width: 97%;"></div>
@@ -599,7 +598,7 @@
                 </div>
               </div>
               <a href="#sleep" class="card-action-link" onclick="app.navigate('sleep')">
-                <span>Sleep Analytics</span>
+                <span>Sleep History</span>
                 <i data-lucide="arrow-right" style="width: 13px; height: 13px;"></i>
               </a>
             </div>
@@ -632,7 +631,7 @@
                 </div>
               </div>
               <a href="#weight" class="card-action-link" onclick="app.navigate('weight')">
-                <span>Smart Scale Tracker</span>
+                <span>Body Weight</span>
                 <i data-lucide="arrow-right" style="width: 13px; height: 13px;"></i>
               </a>
             </div>
@@ -658,7 +657,7 @@
               <div class="panel-header">
                 <div class="panel-title">
                   <i data-lucide="target" style="width: 18px; height: 18px;"></i>
-                  <span>Daily Telemetry & Protocol</span>
+                  <span>Daily Protocol &amp; Targets</span>
                 </div>
                 <button class="btn-secondary" onclick="app.navigate('targets')" style="padding: 0.35rem 0.65rem; font-size: 0.75rem;">
                   Customize
@@ -844,8 +843,8 @@
         <section id="view-protocol" class="app-view">
           <div class="view-header">
             <div class="view-title-block">
-              <h1>Hevy Workout Tracker & Daily Protocol</h1>
-              <p>Set-by-set weight tracking, animated exercise form, auto rest timer, RPE exertion, and Garmin HR cross-check.</p>
+              <h1>Workout Tracker &amp; Daily Protocol</h1>
+              <p>Set-by-set weight tracking, animated exercise form, auto rest timer, RPE exertion, and heart rate sync.</p>
             </div>
             <div class="date-navigator">
               <button class="date-nav-btn" onclick="app.changeDate(-1)"><i data-lucide="chevron-left" style="width: 16px; height: 16px;"></i></button>
@@ -883,7 +882,7 @@
               </div>
               <h2 style="font-size: 1.35rem; font-weight: 800; margin-bottom: 0.4rem;">Start Your Training Session</h2>
               <p style="font-size: 0.88rem; color: var(--text-secondary); max-width: 580px; margin: 0 auto 1.5rem; line-height: 1.5;">
-                Log weights, reps, set types, and RPE exertion in real-time. Enjoy automatic rest timers, animated form guides, and cross-check your heart rate from Garmin to feed precision telemetry directly into the AI Coach.
+                Log weights, reps, set types, and RPE exertion in real-time with automatic rest timers, form guides, and optional heart rate cross-checks.
               </p>
               <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
                 <button type="button" class="btn-primary" onclick="app.startHevySession(null)" style="width: auto; padding: 0.7rem 1.5rem; font-size: 0.9rem;">
@@ -962,27 +961,27 @@
                   <div style="display: flex; align-items: center; gap: 0.75rem;">
                     <span class="garmin-brand-pill">
                       <i data-lucide="watch" style="width: 13px; height: 13px;"></i>
-                      <span>GARMIN CONNECT™</span>
+                      <span>HEART RATE SYNC</span>
                     </span>
-                    <h3 style="font-size: 1.05rem; font-weight: 700;">Heart Rate & Biometrics Cross-Check</h3>
+                    <h3 style="font-size: 1.05rem; font-weight: 700;">Heart Rate &amp; Biometrics Cross-Check</h3>
                   </div>
                   <span id="garminVerifiedBadge" style="font-size: 0.72rem; padding: 0.2rem 0.55rem; background: rgba(34, 197, 94, 0.15); border: 1px solid rgba(34, 197, 94, 0.4); color: #22c55e; border-radius: 4px; font-weight: 700; display: none;">
-                    ✓ Cross-Checked with Garmin Vitals
+                    ✓ Heart Rate Synced
                   </span>
                 </div>
 
                 <p style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5;">
-                  Upload your Garmin workout summary or heart rate graph screenshot. Our AI vision engine automatically extracts your Average Heart Rate, Peak / Max HR, Training Effect, and Recovery Hours to cross-reference with your lifting tonnage.
+                  Upload your workout summary or heart rate graph screenshot to extract Average Heart Rate, Peak HR, Training Effect, and Recovery Hours.
                 </p>
 
-                <!-- Garmin Dropzone / Upload -->
+                <!-- Heart Rate Dropzone / Upload -->
                 <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 1.25rem; align-items: start;">
                   <div class="dropzone-container" style="padding: 1.5rem 1rem; margin-bottom: 0;" onclick="document.getElementById('garminFileInput').click()">
                     <input type="file" id="garminFileInput" accept="image/*" class="file-input-hidden" onchange="app.handleGarminUpload(event)">
                     <i data-lucide="heart-pulse" class="dropzone-icon" style="color: #ef4444; width: 36px; height: 36px;"></i>
                     <div class="dropzone-text">
-                      <h4 style="font-size: 0.9rem; font-weight: 700; margin-bottom: 2px;">Upload Garmin Screenshot</h4>
-                      <p style="font-size: 0.75rem;">Tap or drag Garmin HR graph here</p>
+                      <h4 style="font-size: 0.9rem; font-weight: 700; margin-bottom: 2px;">Upload HR / Workout Screenshot</h4>
+                      <p style="font-size: 0.75rem;">Tap or drag workout summary here</p>
                     </div>
                   </div>
 
@@ -1558,14 +1557,14 @@
                 <div class="form-group" style="position: relative;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
                     <label class="form-label" style="margin-bottom: 0;">Dish / Meal Name</label>
-                    <span class="food-ai-badge"><i data-lucide="sparkles" style="width: 10px; height: 10px;"></i> HealthifyMe AI Macro Search</span>
+                    <span class="food-ai-badge"><i data-lucide="sparkles" style="width: 10px; height: 10px;"></i> AI Food &amp; Macro Search</span>
                   </div>
                   <div style="display: flex; gap: 0.5rem;">
                     <div class="food-search-wrapper" style="flex: 1;">
                       <input type="text" id="foodDishName" placeholder="e.g. Meal 1: Whole eggs, sweet potato & whey (or search salted peanuts...)" autocomplete="off" oninput="app.onFoodSearchInput(this.value, 'main')" required>
                       <div id="mainFoodSuggestions" class="food-suggestions-dropdown"></div>
                     </div>
-                    <button type="button" class="btn-secondary" onclick="app.estimateFoodWithAI('main')" title="Auto-fill exact macros with HealthifyMe Indian Food AI" style="white-space: nowrap; height: 42px; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0 0.85rem; font-size: 0.82rem; font-weight: 600;">
+                    <button type="button" class="btn-secondary" onclick="app.estimateFoodWithAI('main')" title="Auto-fill calories, macros &amp; micros" style="white-space: nowrap; height: 42px; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0 0.85rem; font-size: 0.82rem; font-weight: 600;">
                       <i data-lucide="sparkles" style="width: 14px; height: 14px; color: var(--gold-dark);"></i>
                       <span>AI Auto-Fill</span>
                     </button>
@@ -1960,8 +1959,8 @@
         <section id="view-fitness" class="app-view">
           <div class="view-header">
             <div class="view-title-block">
-              <h1>Fitness & Garmin Tracker</h1>
-              <p>Upload screenshots from Garmin Connect, Apple Health, or Strava to auto-extract workout stats.</p>
+              <h1>Workouts &amp; Activity</h1>
+              <p>Log workouts manually or import screenshots from your fitness watch or health app.</p>
             </div>
             <button class="btn-secondary" onclick="app.navigate('dashboard')">
               <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
@@ -1973,16 +1972,16 @@
             <div class="upload-zone-card">
               <h2 style="font-size: 1.15rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
                 <i data-lucide="watch" style="width: 20px; height: 20px;"></i>
-                <span>Garmin / Health Screenshot Scanner</span>
+                <span>Workout Screenshot Import</span>
               </h2>
-              <p style="font-size: 0.82rem; margin-bottom: 1.25rem;">Share a screenshot of your finished workout. The AI reads heart rate, active calories, duration, and pace.</p>
+              <p style="font-size: 0.82rem; margin-bottom: 1.25rem;">Share a workout summary screenshot to auto-fill heart rate, active calories, duration, and pace.</p>
 
               <div class="dropzone-container" id="fitnessDropzone" onclick="document.getElementById('fitnessFileInput').click()">
                 <input type="file" id="fitnessFileInput" class="file-input-hidden" accept="image/*" onchange="app.handleImageSelected(event, 'fitness')">
                 <i data-lucide="smartphone" class="dropzone-icon"></i>
                 <div class="dropzone-text">
-                  <h3>Upload Garmin / Fitness Screenshot</h3>
-                  <p>Garmin Connect, Apple Fitness, Strava, or Samsung Health</p>
+                  <h3>Upload Workout Screenshot</h3>
+                  <p>Fitness watch, Apple Health, Strava, or Samsung Health</p>
                 </div>
               </div>
 
@@ -1995,7 +1994,7 @@
 
               <div id="fitnessAiBanner" class="ai-status-banner" style="display: none;">
                 <div class="pulse-dot"></div>
-                <span>Reading Garmin screenshot metrics and OCR data...</span>
+                <span>Reading workout metrics from screenshot...</span>
               </div>
 
               <button class="btn-primary" id="fitnessAnalyzeBtn" onclick="app.analyzeImage('fitness')" style="margin-top: 1rem; display: none;">
@@ -2007,7 +2006,7 @@
             <div class="form-card">
               <h2 style="font-size: 1.15rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
                 <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
-                <span>Workout Telemetry</span>
+                <span>Workout Details</span>
               </h2>
 
               <form id="fitnessForm" onsubmit="app.submitFitness(event)">
@@ -2081,8 +2080,8 @@
         <section id="view-sleep" class="app-view">
           <div class="view-header">
             <div class="view-title-block">
-              <h1>Sleep & Recovery Telemetry</h1>
-              <p>Upload Garmin Sleep or Apple Health sleep stage screenshots to log sleep architecture.</p>
+              <h1>Sleep &amp; Recovery</h1>
+              <p>Upload sleep stage screenshots or log your sleep hours and stages manually.</p>
             </div>
             <button class="btn-secondary" onclick="app.navigate('dashboard')">
               <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
@@ -2094,16 +2093,16 @@
             <div class="upload-zone-card">
               <h2 style="font-size: 1.15rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
                 <i data-lucide="moon" style="width: 20px; height: 20px;"></i>
-                <span>Garmin Sleep Screenshot Scanner</span>
+                <span>Sleep Screenshot Import</span>
               </h2>
-              <p style="font-size: 0.82rem; margin-bottom: 1.25rem;">Upload the sleep summary screen. The AI extracts sleep score, deep, REM, light stages, and resting HR.</p>
+              <p style="font-size: 0.82rem; margin-bottom: 1.25rem;">Upload your sleep summary screen to extract sleep score, deep, REM, light stages, and resting HR.</p>
 
               <div class="dropzone-container" id="sleepDropzone" onclick="document.getElementById('sleepFileInput').click()">
                 <input type="file" id="sleepFileInput" class="file-input-hidden" accept="image/*" onchange="app.handleImageSelected(event, 'sleep')">
                 <i data-lucide="bed-double" class="dropzone-icon"></i>
                 <div class="dropzone-text">
                   <h3>Upload Sleep Screenshot</h3>
-                  <p>Garmin Connect Sleep, Whoop, Apple Health Sleep</p>
+                  <p>Fitness watch, Whoop, Apple Health, or Ultrahuman</p>
                 </div>
               </div>
 
@@ -2251,8 +2250,8 @@
         <section id="view-weight" class="app-view">
           <div class="view-header">
             <div class="view-title-block">
-              <h1>Body Scale & Composition</h1>
-              <p>Upload screenshots from HealthifyMe smart scale to track weight, body fat %, muscle mass, and BMI.</p>
+              <h1>Body Weight &amp; Composition</h1>
+              <p>Log weigh-ins manually or upload smart scale screenshots to track weight, body fat %, muscle mass, and BMI.</p>
             </div>
             <button class="btn-secondary" onclick="app.navigate('dashboard')">
               <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
@@ -2264,16 +2263,16 @@
             <div class="upload-zone-card">
               <h2 style="font-size: 1.15rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
                 <i data-lucide="scale" style="width: 20px; height: 20px;"></i>
-                <span>HealthifyMe Scale Screenshot Scanner</span>
+                <span>Scale Screenshot Import</span>
               </h2>
-              <p style="font-size: 0.82rem; margin-bottom: 1.25rem;">Upload your HealthifyMe weighing scale app screenshot. The AI extracts exact weight, body fat %, and visceral fat.</p>
+              <p style="font-size: 0.82rem; margin-bottom: 1.25rem;">Upload your smart scale app screenshot to extract weight, body fat %, and visceral fat.</p>
 
               <div class="dropzone-container" id="weightDropzone" onclick="document.getElementById('weightFileInput').click()">
                 <input type="file" id="weightFileInput" class="file-input-hidden" accept="image/*" onchange="app.handleImageSelected(event, 'weight')">
                 <i data-lucide="smartphone" class="dropzone-icon"></i>
                 <div class="dropzone-text">
-                  <h3>Upload Scale App Screenshot</h3>
-                  <p>HealthifyMe Smart Scale, Withings, Renpho, or Mi Fit</p>
+                  <h3>Upload Scale Screenshot</h3>
+                  <p>Smart Scale, Withings, Renpho, or Mi Fit</p>
                 </div>
               </div>
 
@@ -2286,7 +2285,7 @@
 
               <div id="weightAiBanner" class="ai-status-banner" style="display: none;">
                 <div class="pulse-dot"></div>
-                <span>Parsing HealthifyMe weighing scale values...</span>
+                <span>Extracting scale measurements...</span>
               </div>
 
               <button class="btn-primary" id="weightAnalyzeBtn" onclick="app.analyzeImage('weight')" style="margin-top: 1rem; display: none;">
@@ -2337,7 +2336,7 @@
 
                 <div class="form-group">
                   <label class="form-label">Weigh-in Notes</label>
-                  <input type="text" id="weightNotes" placeholder="HealthifyMe Scale: Morning fasted weigh-in">
+                  <input type="text" id="weightNotes" placeholder="Morning fasted weigh-in">
                 </div>
 
                 <input type="hidden" id="weightImageUrl" value="">
@@ -2764,10 +2763,10 @@
 
             <div class="audit-score-hero">
               <div style="flex: 1; min-width: 260px;">
-                <span class="metric-badge" style="margin-bottom: 0.5rem; display: inline-block;">FYN Telemetry Audit</span>
+                <span class="metric-badge" style="margin-bottom: 0.5rem; display: inline-block;">Daily Performance Score</span>
                 <h2 style="font-size: 1.6rem; margin-bottom: 0.4rem;" id="auditDateHeading">Performance Report</h2>
                 <p style="font-size: 0.88rem; color: var(--text-secondary); max-width: 580px;" id="auditSummaryText">
-                  Analyzing all food logs, Garmin workouts, sleep architecture, smart scale readings, and protocol adherence...
+                  Reviewing all meals, workouts, sleep stages, body weight, and daily protocol...
                 </p>
               </div>
               <div class="audit-score-circle">
@@ -2821,7 +2820,7 @@
               <div class="panel-header">
                 <div class="panel-title">
                   <i data-lucide="database" style="width: 18px; height: 18px;"></i>
-                  <span>Telemetry Audit Breakdown</span>
+                  <span>Daily Overview Breakdown</span>
                 </div>
               </div>
               <div id="auditBreakdownTable" style="display: flex; flex-direction: column; gap: 0.75rem;"></div>
@@ -2832,7 +2831,7 @@
               <div class="panel-header" style="flex-wrap: wrap; gap: 0.5rem;">
                 <div class="panel-title">
                   <i data-lucide="heart-pulse" style="width: 18px; height: 18px; color: #ef4444;"></i>
-                  <span>Garmin Heart Rate (Sleep + All-Day HR Telemetry)</span>
+                  <span>Heart Rate &amp; HRV (Sleep + All-Day)</span>
                 </div>
                 <span style="font-size: 0.72rem; color: var(--text-muted);">Included automatically in End-of-Day Gemini Export</span>
               </div>
@@ -3095,12 +3094,12 @@
                   <div class="form-group">
                     <label class="form-label">Active Burn Target (kcal)</label>
                     <input type="number" id="tarBurn" placeholder="500" required>
-                    <div class="form-hint">Garmin workout active burn.</div>
+                    <div class="form-hint">Daily active calorie burn goal.</div>
                   </div>
                   <div class="form-group">
                     <label class="form-label">Sleep Target (Hours)</label>
                     <input type="number" step="0.5" id="tarSleep" placeholder="8.0" required>
-                    <div class="form-hint">Garmin sleep duration goal.</div>
+                    <div class="form-hint">Daily sleep duration goal.</div>
                   </div>
                   <div class="form-group">
                     <label class="form-label">Water Target (ml)</label>
@@ -3113,12 +3112,12 @@
                   <div class="form-group">
                     <label class="form-label">Goal Weight (kg)</label>
                     <input type="number" step="0.1" id="tarWeight" placeholder="74.0" required>
-                    <div class="form-hint">HealthifyMe target weigh-in.</div>
+                    <div class="form-hint">Target body weight.</div>
                   </div>
                   <div class="form-group">
                     <label class="form-label">Google Gemini API Key (Optional)</label>
                     <input type="password" id="tarGeminiKey" placeholder="AIzaSy... (Leave blank for Smart Engine)">
-                    <div class="form-hint">Enables live Gemini 1.5/2.5 Flash calls.</div>
+                    <div class="form-hint">Enables live Gemini 3.8 / 3.6 / 4 AI insights.</div>
                   </div>
                 </div>
 
@@ -3430,7 +3429,7 @@
           </div>
         </div>
         <div class="fyn-footer-subline">
-          © FYN — Find Your North. Precision Performance & Bio-Telemetry OS. Black & White Monolith.
+          © FYN — Find Your North. Personal Health &amp; Performance.
         </div>
       </footer>
 
@@ -3444,7 +3443,7 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title">Quick Update Telemetry</h3>
+          <h3 class="modal-title">Quick Log &amp; Import</h3>
           <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">Unsaved inputs erase automatically when closed</div>
         </div>
         <div style="display: flex; align-items: center; gap: 0.4rem;">
@@ -3458,7 +3457,7 @@
       <div class="modal-body">
         <div class="modal-tabs">
           <button class="modal-tab-btn active" data-qtab="smart-photo" onclick="app.switchQuickTab('smart-photo')">
-            <i data-lucide="camera" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: middle;"></i>Auto Photo Scanner
+            <i data-lucide="camera" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: middle;"></i>Screenshot / Photo Import
           </button>
           <button class="modal-tab-btn" data-qtab="recipe-lab" onclick="app.switchQuickTab('recipe-lab')">
             <i data-lucide="mic" style="width: 14px; height: 14px; margin-right: 4px; display: inline-block; vertical-align: middle;"></i>Voice Recipe
@@ -3479,7 +3478,7 @@
               </div>
               <h4 style="font-size: 0.95rem; font-weight: 600; margin-bottom: 0.25rem;">Upload or Drop Any Photo / Screenshot</h4>
               <p style="font-size: 0.78rem; color: var(--text-muted); max-width: 400px; margin: 0 auto;">
-                Garmin Sleep, Garmin/Apple Workout, Meal Plate, or Scale display. AI automatically recognizes what it is, pulls out all the numbers, and syncs your dashboard in 1 click.
+                Upload a Sleep, Workout, Meal Plate, or Scale screenshot. Values are extracted automatically for 1-click saving.
               </p>
             </div>
             
@@ -3585,14 +3584,14 @@
             <div class="form-group" style="position: relative;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
                 <label class="form-label" style="margin-bottom: 0;">Meal / Food Name</label>
-                <span class="food-ai-badge"><i data-lucide="sparkles" style="width: 10px; height: 10px;"></i> HealthifyMe AI Auto-Complete</span>
+                <span class="food-ai-badge"><i data-lucide="sparkles" style="width: 10px; height: 10px;"></i> AI Auto-Complete</span>
               </div>
               <div style="display: flex; gap: 0.5rem;">
                 <div class="food-search-wrapper" style="flex: 1;">
                   <input type="text" id="qFoodName" placeholder="e.g. salted peanuts, 2 roti with dal, paneer..." autocomplete="off" oninput="app.onFoodSearchInput(this.value, 'quick')" required>
                   <div id="qFoodSuggestions" class="food-suggestions-dropdown"></div>
                 </div>
-                <button type="button" class="btn-secondary" onclick="app.estimateFoodWithAI('quick')" title="Auto-fill exact macros with HealthifyMe Indian Food AI" style="white-space: nowrap; height: 42px; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0 0.85rem; font-size: 0.82rem; font-weight: 600;">
+                <button type="button" class="btn-secondary" onclick="app.estimateFoodWithAI('quick')" title="Auto-fill calories, macros &amp; micros" style="white-space: nowrap; height: 42px; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0 0.85rem; font-size: 0.82rem; font-weight: 600;">
                   <i data-lucide="sparkles" style="width: 14px; height: 14px; color: var(--gold-dark);"></i>
                   <span>AI Auto-Fill</span>
                 </button>
@@ -3738,7 +3737,7 @@
             <div class="form-grid-2">
               <div class="form-group">
                 <label class="form-label">Notes</label>
-                <input type="text" id="qWeightNotes" placeholder="HealthifyMe morning weigh-in">
+                <input type="text" id="qWeightNotes" placeholder="Morning fasted weigh-in">
               </div>
               <div class="form-group">
                 <label class="form-label">Weigh-in Date</label>
@@ -4344,7 +4343,7 @@
 
         <div id="summaryGarminBox" class="info-slide-card" style="display: none; padding: 0.85rem 1rem;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
-            <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-primary); text-transform: uppercase;">Garmin Biometric Cross-Check</span>
+            <span style="font-size: 0.72rem; font-weight: 700; color: var(--text-primary); text-transform: uppercase;">Heart Rate Cross-Check</span>
             <span style="font-size: 0.7rem; color: #22c55e; font-weight: 700;">✓ Cross-Verified</span>
           </div>
           <div style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.4;" id="summaryGarminText">
@@ -5018,8 +5017,8 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.19-gemini-eod-report"></script>
-  <script src="js/supabase-client.js?v=5.9.19-gemini-eod-report"></script>
-  <script src="js/app.js?v=5.9.19-gemini-eod-report"></script>
+  <script src="js/nutrition-engine.js?v=5.9.20-clean-pro-ui"></script>
+  <script src="js/supabase-client.js?v=5.9.20-clean-pro-ui"></script>
+  <script src="js/app.js?v=5.9.20-clean-pro-ui"></script>
 </body>
 </html>
