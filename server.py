@@ -2034,19 +2034,23 @@ DEFAULT_RECIPE_FOLDERS = [
     {"name": "Breakfast", "icon": "🍳", "color": "#10b981", "auto_keywords": "breakfast,chilla,upma,oats,toast,egg", "sort_order": 2},
     {"name": "15-Min Quick", "icon": "⚡", "color": "#3b82f6", "auto_keywords": "15-minute,jar,wrap,salad,whey,platter,toastie", "sort_order": 3},
     {"name": "Post-Workout", "icon": "🔥", "color": "#a855f7", "auto_keywords": "post-workout,whey,paneer,platter,quinoa", "sort_order": 4},
+    {"name": "Outing", "icon": "🍽️", "color": "#0f172a", "auto_keywords": "outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai", "sort_order": 5},
 ]
 
 def ensure_default_recipe_folders(user_id: int, conn):
     c = conn.cursor()
-    c.execute('SELECT COUNT(*) as cnt FROM recipe_folders WHERE user_id = ?', (user_id,))
-    row = c.fetchone()
-    if not row or row['cnt'] == 0:
-        now_s = datetime.now().isoformat()
-        for f in DEFAULT_RECIPE_FOLDERS:
+    c.execute('SELECT name FROM recipe_folders WHERE user_id = ?', (user_id,))
+    existing_names = {str(r['name']).strip().lower() for r in c.fetchall()}
+    now_s = datetime.now().isoformat()
+    inserted = False
+    for f in DEFAULT_RECIPE_FOLDERS:
+        if f['name'].lower() not in existing_names:
             c.execute('''
                 INSERT INTO recipe_folders (user_id, name, icon, color, auto_keywords, sort_order, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             ''', (user_id, f['name'], f['icon'], f['color'], f['auto_keywords'], f['sort_order'], now_s))
+            inserted = True
+    if inserted:
         conn.commit()
 
 def _extract_json_ld_recipe(html_text: str):

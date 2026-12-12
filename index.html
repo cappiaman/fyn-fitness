@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.21-recipe-weight-milk">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.22-outing-folder">
 </head>
 <body class="unauth-mode">
 
@@ -1783,7 +1783,7 @@
             <div id="recipeFoldersStrip" class="recipe-folders-strip"></div>
 
             <div id="goToRecipesBody" style="display: none; margin-top: 0.9rem;">
-              <div style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 0.85rem;">
+              <div id="homeCookbookControlsRow" style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 0.85rem;">
                 <input type="text" id="goToRecipeFilterInput" placeholder="Filter recipes (e.g. Paneer, Skyr, Whey, Soya, Mushroom)..." oninput="app.renderGoToRecipesGrid(this.value)" style="flex: 1; min-width: 210px; max-width: 380px; font-size: 0.8rem; padding: 0.42rem 0.7rem;">
                 <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                   <button type="button" class="grocery-mini-btn" onclick="app.openSavedRecipesImportShortcut()">🔗 Import Recipe</button>
@@ -1807,6 +1807,88 @@
                 <div id="kitchenChefSuggestionsList" class="kitchen-chef-grid"></div>
               </div>
               <div id="goToRecipesGrid" class="usual-meals-grid" style="max-height: 430px; overflow-y: auto; padding-right: 0.25rem;"></div>
+
+              <!-- Dedicated Outing Folder View (Indian Restaurant & Cafe Menu Database) -->
+              <div id="outingFolderView" style="display: none;">
+                <div class="outing-controls-bar">
+                  <div id="outingBrandPills" class="outing-brand-pills"></div>
+                  <div class="outing-search-sort-row">
+                    <input type="text" id="outingSearchInput" placeholder="Search burger, pizza slice, Zinger, 6&quot; sub, coffee..." oninput="app.setOutingSearch(this.value)" style="flex: 2; min-width: 190px; font-size: 0.8rem; padding: 0.44rem 0.72rem;">
+                    <select id="outingSortSelect" onchange="app.setOutingSort(this.value)" style="flex: 1; min-width: 170px; font-size: 0.8rem; padding: 0.44rem 0.65rem;">
+                      <option value="default">Sort: Brand Menu</option>
+                      <option value="protein_desc">Sort: Highest Protein</option>
+                      <option value="cal_asc">Sort: Lowest Calories</option>
+                      <option value="ratio_desc">Sort: Protein-to-Calorie Ratio</option>
+                    </select>
+                    <button type="button" class="grocery-mini-btn" id="btnToggleCustomOuting" onclick="app.toggleCustomOutingOrderForm()" style="white-space: nowrap; border-color: var(--gold-dark); color: var(--gold-dark);">+ Save Custom Order</button>
+                  </div>
+                  <div id="outingSubwayAddonsBar" class="outing-subway-bar" style="display: none;"></div>
+                </div>
+
+                <!-- Custom Outing Order Quick Save Form -->
+                <div id="outingCustomOrderPanel" class="outing-custom-order-panel" style="display: none;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;gap:0.5rem;">
+                    <strong style="font-size:0.84rem;">Save Custom Go-To Restaurant / Cafe Order to Outing</strong>
+                    <button type="button" class="grocery-mini-btn" onclick="app.toggleCustomOutingOrderForm(false)">Close</button>
+                  </div>
+                  <form id="outingCustomOrderForm" onsubmit="app.saveCustomOutingOrder(event)">
+                    <div class="form-grid-3" style="gap:0.5rem;">
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Order Name</label>
+                        <input type="text" id="outCustName" placeholder="e.g. Double Smoky Red + Coke Zero" required style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Brand / Place</label>
+                        <select id="outCustBrand" style="font-size:0.8rem;padding:0.4rem 0.5rem;">
+                          <option value="McDonald's">McDonald's</option>
+                          <option value="Burger King">Burger King</option>
+                          <option value="Domino's">Domino's</option>
+                          <option value="KFC">KFC</option>
+                          <option value="Subway">Subway</option>
+                          <option value="Blue Tokai">Blue Tokai</option>
+                          <option value="Custom">Other Cafe / Restaurant</option>
+                        </select>
+                      </div>
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Serving Size</label>
+                        <input type="text" id="outCustServing" placeholder="e.g. 2 pcs (230g)" required style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                    </div>
+                    <div class="form-grid-3" style="gap:0.5rem;margin-top:0.5rem;">
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Calories (kcal)</label>
+                        <input type="number" id="outCustCal" placeholder="342" required style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Protein (g)</label>
+                        <input type="number" step="0.1" id="outCustP" placeholder="42.0" required style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Carbs (g)</label>
+                        <input type="number" step="0.1" id="outCustC" placeholder="2.4" style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Fat (g)</label>
+                        <input type="number" step="0.1" id="outCustF" placeholder="18.0" style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Fiber (g)</label>
+                        <input type="number" step="0.1" id="outCustFib" placeholder="0.4" style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                      <div class="form-group" style="margin:0;">
+                        <label class="form-label" style="font-size:0.7rem;">Sodium (mg)</label>
+                        <input type="number" id="outCustNa" placeholder="470" style="font-size:0.8rem;padding:0.4rem 0.6rem;">
+                      </div>
+                    </div>
+                    <div style="margin-top:0.55rem;display:flex;justify-content:flex-end;">
+                      <button type="submit" class="btn-primary" style="width:auto;padding:0.42rem 0.95rem;font-size:0.78rem;">Save to Outing Folder</button>
+                    </div>
+                  </form>
+                </div>
+
+                <div id="outingMenuSummaryRow" style="font-size:0.74rem;color:var(--text-muted);margin:0.55rem 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;"></div>
+                <div id="outingMenuGrid" class="outing-menu-grid"></div>
+              </div>
             </div>
           </div>
         </section>
@@ -4954,6 +5036,7 @@
                 <option value="🥗">🥗 Salads</option>
                 <option value="🥤">🥤 Shakes &amp; Whey</option>
                 <option value="🔥">🔥 Post-Workout</option>
+                <option value="🍽️">🍽️ Outing</option>
                 <option value="⚡">⚡ 15-Min Quick</option>
                 <option value="🥘">🥘 Curries &amp; Bowls</option>
                 <option value="🍰">🍰 Healthy Desserts</option>
@@ -5017,8 +5100,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.21-recipe-weight-milk"></script>
-  <script src="js/supabase-client.js?v=5.9.21-recipe-weight-milk"></script>
-  <script src="js/app.js?v=5.9.21-recipe-weight-milk"></script>
+  <script src="js/nutrition-engine.js?v=5.9.22-outing-folder"></script>
+  <script src="js/outing-menu-db.js?v=5.9.22-outing-folder"></script>
+  <script src="js/supabase-client.js?v=5.9.22-outing-folder"></script>
+  <script src="js/app.js?v=5.9.22-outing-folder"></script>
 </body>
 </html>

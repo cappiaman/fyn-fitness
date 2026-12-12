@@ -2298,13 +2298,20 @@ window.FYN_SUPABASE = {
       { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,chicken,high-protein' },
       { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: 'breakfast,chilla,upma,oats,toast,egg' },
       { id: 103, name: '15-Min Quick', icon: '⚡', color: '#3b82f6', auto_keywords: '15-minute,jar,wrap,salad,whey,platter,toastie' },
-      { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' }
+      { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' },
+      { id: 105, name: 'Outing', icon: '🍽️', color: '#0f172a', auto_keywords: 'outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai' }
     ];
 
     if (path === '/api/recipes/folders') {
       let folders = readLocalArr(fKey, null);
       if (!folders || folders.length === 0) {
         folders = defaultFolders;
+        localStorage.setItem(fKey, JSON.stringify(folders));
+      } else if (!folders.some(f => String(f.name || '').toLowerCase() === 'outing')) {
+        const outingF = { ...defaultFolders[4] };
+        const pwIdx = folders.findIndex(f => String(f.name || '').toLowerCase().includes('post-workout'));
+        if (pwIdx >= 0) folders.splice(pwIdx + 1, 0, outingF);
+        else folders.push(outingF);
         localStorage.setItem(fKey, JSON.stringify(folders));
       }
       if (method === 'POST') {

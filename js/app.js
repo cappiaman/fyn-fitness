@@ -406,9 +406,11 @@ class FYNApp {
           { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,chicken,high-protein' },
           { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: 'breakfast,chilla,upma,oats,toast,egg' },
           { id: 103, name: '15-Min Quick', icon: '⚡', color: '#3b82f6', auto_keywords: '15-minute,jar,wrap,salad,whey,platter,toastie' },
-          { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' }
+          { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' },
+          { id: 105, name: 'Outing', icon: '🍽️', color: '#0f172a', auto_keywords: 'outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai' }
         ];
       }
+      this.ensureOutingFolderInList();
       this.renderRecipeFoldersStrip();
       this.loadRecipeFoldersAndSaved();
       this.renderGoToRecipesGrid();
@@ -9333,21 +9335,45 @@ class FYNApp {
 
   renderGoToRecipesGrid(filterText = '') {
     const grid = document.getElementById('goToRecipesGrid');
+    const outingView = document.getElementById('outingFolderView');
+    const homeControls = document.getElementById('homeCookbookControlsRow');
+    const chefStrip = document.getElementById('kitchenChefStrip');
     const countBadge = document.getElementById('goToRecipesCountBadge');
     const allRecipes = this.getUnifiedCookbookRecipes();
     if (countBadge) countBadge.textContent = `${allRecipes.length} Recipes`;
     if (!grid) return;
 
-    const q = (filterText || document.getElementById('goToRecipeFilterInput')?.value || '').trim().toLowerCase();
     const activeFolderId = this.activeRecipeFolderId || 'all';
+    const activeFolder = activeFolderId !== 'all'
+      ? (this.recipeFolders || []).find(f => String(f.id) === String(activeFolderId))
+      : null;
+    const isOutingActive = !!(activeFolder && String(activeFolder.name || '').trim().toLowerCase() === 'outing');
+
+    if (isOutingActive && outingView) {
+      if (homeControls) homeControls.style.display = 'none';
+      if (chefStrip) chefStrip.style.display = 'none';
+      grid.style.display = 'none';
+      outingView.style.display = 'block';
+      this.renderOutingFolderView();
+      return;
+    }
+
+    if (outingView) outingView.style.display = 'none';
+    if (homeControls) homeControls.style.display = 'flex';
+    if (chefStrip) chefStrip.style.display = 'block';
+    grid.style.display = '';
+
+    const q = (filterText || document.getElementById('goToRecipeFilterInput')?.value || '').trim().toLowerCase();
     let list = allRecipes;
     if (activeFolderId !== 'all') {
-      const folder = (this.recipeFolders || []).find(f => String(f.id) === String(activeFolderId));
-      list = list.filter(r => this.doesRecipeBelongToFolder(r, folder));
+      list = list.filter(r => this.doesRecipeBelongToFolder(r, activeFolder));
+    } else if (!q) {
+      list = list.filter(r => !r._isOutingItem);
     }
     if (q) {
       list = list.filter(r =>
         (r.name || '').toLowerCase().includes(q) ||
+        (r.brand || '').toLowerCase().includes(q) ||
         (r.alias || []).some(a => a.includes(q)) ||
         (r.notes || '').toLowerCase().includes(q) ||
         (r.ingredients || []).some(i => String(i.name || i.ingredient || '').toLowerCase().includes(q))
@@ -9361,6 +9387,9 @@ class FYNApp {
     }
 
     grid.innerHTML = list.map((r, idx) => {
+      if (r._isOutingItem) {
+        return this._renderOutingItemCardHtml(r, idx);
+      }
       const key = r._uid || r.name;
       const safeKey = String(key).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const safeName = String(r.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -9438,7 +9467,7 @@ class FYNApp {
     const todayStr = this.getTodayDateString();
     const soonStr = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
 
-    const recipes = this.getUnifiedCookbookRecipes();
+    const recipes = this.getUnifiedCookbookRecipes().filter(r => !r._isOutingItem);
     const scored = recipes.map(r => {
       const ingList = r.ingredients || [];
       let inStockCount = 0;
@@ -13952,7 +13981,15 @@ class FYNApp {
       _uid: `builtin_${idx}`,
       type: r.type || 'Meal'
     }));
-    return [...saved, ...builtins];
+    const outing = (window.FYN_OUTING_MENU_DB || []).map((m) => ({
+      ...m,
+      _isOutingItem: true,
+      _isCustomSaved: false,
+      _uid: `outing_${m.id}`,
+      type: m.meal_type || 'Lunch',
+      ingredients: []
+    }));
+    return [...saved, ...builtins, ...outing];
   }
 
   getFolderIdsForRecipe(r) {
@@ -13967,8 +14004,13 @@ class FYNApp {
 
   doesRecipeBelongToFolder(r, folder) {
     if (!folder) return true;
+    const isOutingFolder = String(folder.name || '').trim().toLowerCase() === 'outing';
     const explicitIds = this.getFolderIdsForRecipe(r);
     if (explicitIds.includes(String(folder.id))) return true;
+    if (r._isOutingItem) return isOutingFolder;
+    if (isOutingFolder) {
+      return String(r.source_type || '').toLowerCase() === 'outing_custom';
+    }
     const kwList = String(folder.auto_keywords || '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
     if (!kwList.length) return false;
     const hay = [
@@ -14001,6 +14043,24 @@ class FYNApp {
     return { inStock, total: ings.length, missing };
   }
 
+  ensureOutingFolderInList() {
+    if (!Array.isArray(this.recipeFolders)) this.recipeFolders = [];
+    const idxOut = this.recipeFolders.findIndex(f => String(f.name || '').trim().toLowerCase() === 'outing');
+    let outingObj = idxOut >= 0 ? this.recipeFolders.splice(idxOut, 1)[0] : {
+      id: 105,
+      name: 'Outing',
+      icon: '🍽️',
+      color: '#0f172a',
+      auto_keywords: 'outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai'
+    };
+    const pwIdx = this.recipeFolders.findIndex(f => String(f.name || '').toLowerCase().includes('post-workout'));
+    if (pwIdx >= 0) {
+      this.recipeFolders.splice(pwIdx + 1, 0, outingObj);
+    } else {
+      this.recipeFolders.push(outingObj);
+    }
+  }
+
   async loadRecipeFoldersAndSaved() {
     try {
       const res = await this.apiFetch('/api/recipes/folders');
@@ -14011,10 +14071,12 @@ class FYNApp {
         { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,high-protein' },
         { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: 'breakfast,chilla,upma,oats,toast,egg' },
         { id: 103, name: '15-Min Quick', icon: '⚡', color: '#3b82f6', auto_keywords: '15-minute,jar,wrap,salad,whey,platter,toastie' },
-        { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' }
+        { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' },
+        { id: 105, name: 'Outing', icon: '🍽️', color: '#0f172a', auto_keywords: 'outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai' }
       ];
       this.savedCookbookRecipes = this.savedCookbookRecipes || [];
     }
+    this.ensureOutingFolderInList();
     this.populateImportFolderDropdown();
     this.renderRecipeFoldersStrip();
     this.renderGoToRecipesGrid();
@@ -14032,6 +14094,11 @@ class FYNApp {
   getRecipePhotoUrl(r) {
     if (r && r.image_url && String(r.image_url).trim()) return r.image_url;
     const n = String(r?.name || '').toLowerCase();
+    const b = String(r?.brand || '').toLowerCase();
+    if (/blue tokai|cappuccino|americano|latte|cortado|brew|vietnamese/.test(b + ' ' + n)) return 'images/recipes/whey-shake.jpg';
+    if (/salad/.test(n)) return 'images/recipes/green-salad.jpg';
+    if (/subway|sub |wrap|burger|whopper|zinger|mcdonald|sandwich/.test(b + ' ' + n)) return 'images/recipes/chilla-wrap.jpg';
+    if (/domino|pizza|kfc|wings|chicken|paneer|rainbow/.test(b + ' ' + n)) return 'images/recipes/paneer-platter.jpg';
     if (/whey|shake|avvatar/.test(n)) return 'images/recipes/whey-shake.jpg';
     if (/salad|jar/.test(n)) return 'images/recipes/green-salad.jpg';
     if (/toast|skyr fruit|upma|cheese/.test(n)) return 'images/recipes/skyr-breakfast.jpg';
@@ -14113,6 +14180,399 @@ class FYNApp {
     this.renderRecipeFoldersStrip();
     this.toggleGoToRecipes(true);
     this.renderGoToRecipesGrid();
+  }
+
+  // ===================================================================
+  // OUTING FOLDER: INDIAN RESTAURANT & CAFE MENU MACRO EXPLORER
+  // ===================================================================
+  getOutingFavoritesKey() {
+    return `fyn_outing_favorites_${this.currentUser?.id || 'guest'}`;
+  }
+
+  getOutingFavoriteIds() {
+    try { return JSON.parse(localStorage.getItem(this.getOutingFavoritesKey()) || '[]') || []; } catch (_) { return []; }
+  }
+
+  toggleOutingFavorite(itemId) {
+    const idStr = String(itemId);
+    const favs = new Set(this.getOutingFavoriteIds().map(String));
+    if (favs.has(idStr)) {
+      favs.delete(idStr);
+      this.showToast('Removed from Outing favorites');
+    } else {
+      favs.add(idStr);
+      this.showToast('Saved to Outing Go-To Favorites ★');
+    }
+    try { localStorage.setItem(this.getOutingFavoritesKey(), JSON.stringify([...favs])); } catch (_) {}
+    this.renderOutingFolderView();
+    if (typeof this.renderGoToRecipesGrid === 'function' && (!this.activeRecipeFolderId || this.activeRecipeFolderId === 'all')) {
+      const q = document.getElementById('goToRecipeFilterInput')?.value;
+      if (q) this.renderGoToRecipesGrid(q);
+    }
+  }
+
+  setOutingBrandFilter(brand) {
+    this._outingBrand = brand || 'All';
+    this._outingOnlyFavs = false;
+    this.renderOutingFolderView();
+  }
+
+  toggleOutingFavsFilter() {
+    this._outingOnlyFavs = !this._outingOnlyFavs;
+    this.renderOutingFolderView();
+  }
+
+  setOutingSort(sortKey) {
+    this._outingSort = sortKey || 'default';
+    this.renderOutingFolderView();
+  }
+
+  setOutingSearch(query) {
+    this._outingSearch = query || '';
+    this.renderOutingFolderView();
+  }
+
+  toggleOutingSubwayAddon(addonId) {
+    if (!this._outingSubwayAddons) this._outingSubwayAddons = {};
+    this._outingSubwayAddons[addonId] = !this._outingSubwayAddons[addonId];
+    this.renderOutingFolderView();
+  }
+
+  setOutingItemMultiplier(uid, mult) {
+    if (!this._outingMultipliers) this._outingMultipliers = {};
+    this._outingMultipliers[String(uid)] = Number(mult) || 1;
+    this.renderOutingFolderView();
+  }
+
+  toggleCustomOutingOrderForm(forceState = null) {
+    const panel = document.getElementById('outingCustomOrderPanel');
+    if (!panel) return;
+    const show = forceState !== null ? !!forceState : panel.style.display === 'none';
+    panel.style.display = show ? 'block' : 'none';
+  }
+
+  async saveCustomOutingOrder(e) {
+    if (e) e.preventDefault();
+    this.ensureOutingFolderInList();
+    const outingFolder = (this.recipeFolders || []).find(f => String(f.name || '').trim().toLowerCase() === 'outing');
+    const name = (document.getElementById('outCustName')?.value || '').trim();
+    const brand = document.getElementById('outCustBrand')?.value || 'Custom';
+    const serving = (document.getElementById('outCustServing')?.value || '1 serving').trim();
+    const cal = Math.round(Number(document.getElementById('outCustCal')?.value || 0));
+    const p = +(Number(document.getElementById('outCustP')?.value || 0).toFixed(1));
+    const c = +(Number(document.getElementById('outCustC')?.value || 0).toFixed(1));
+    const f = +(Number(document.getElementById('outCustF')?.value || 0).toFixed(1));
+    const fib = +(Number(document.getElementById('outCustFib')?.value || 0).toFixed(1));
+    const na = Math.round(Number(document.getElementById('outCustNa')?.value || 0));
+    if (!name) return;
+
+    try {
+      await this.apiFetch('/api/recipes/saved', {
+        method: 'POST',
+        body: {
+          folder_id: outingFolder?.id || 105,
+          folder_ids: outingFolder ? [Number(outingFolder.id)] : [105],
+          name,
+          meal_type: 'Lunch',
+          calories: cal,
+          protein: p,
+          carbs: c,
+          fat: f,
+          fiber: fib,
+          prep_time: serving,
+          source_type: 'outing_custom',
+          source_url: brand,
+          ingredients: [{ ingredient: name, quantity: serving, calories: cal, protein: p, carbs: c, fat: f, fiber: fib }],
+          micros: { sodium_mg: na },
+          notes: `${brand} Custom Order • Serving: ${serving} • Na ${na}mg`
+        }
+      });
+      document.getElementById('outingCustomOrderForm')?.reset();
+      this.toggleCustomOutingOrderForm(false);
+      await this.loadRecipeFoldersAndSaved();
+      if (outingFolder) this.selectRecipeFolder(outingFolder.id);
+      this.showToast(`Saved "${name}" (${cal} kcal) to Outing folder!`);
+    } catch (err) {
+      this.showToast(`Could not save custom order: ${err?.message || 'Error'}`);
+    }
+  }
+
+  getAllOutingMenuEntries() {
+    const builtin = (window.FYN_OUTING_MENU_DB || []).map(m => ({
+      ...m,
+      _uid: m.id,
+      _isCustomSaved: false
+    }));
+    const outingFolder = (this.recipeFolders || []).find(f => String(f.name || '').trim().toLowerCase() === 'outing');
+    const customSaved = (this.savedCookbookRecipes || [])
+      .filter(r => {
+        if (String(r.source_type || '').toLowerCase() === 'outing_custom') return true;
+        if (!outingFolder) return false;
+        const fids = Array.isArray(r.folder_ids) ? r.folder_ids.map(String) : [];
+        if (r.folder_id) fids.push(String(r.folder_id));
+        return fids.includes(String(outingFolder.id));
+      })
+      .map(r => ({
+        id: `saved_out_${r.id}`,
+        _uid: `saved_out_${r.id}`,
+        _savedId: r.id,
+        _isCustomSaved: true,
+        brand: r.source_url || 'Custom',
+        name: r.name,
+        serving: r.prep_time || '1 order',
+        weight_g: 0,
+        meal_type: r.meal_type || 'Lunch',
+        cal: Math.round(r.calories || r.cal || 0),
+        p: Number(r.protein ?? r.p ?? 0),
+        c: Number(r.carbs ?? r.c ?? 0),
+        f: Number(r.fat ?? r.f ?? 0),
+        fib: Number(r.fiber ?? r.fib ?? 0),
+        na: Number(r.micros?.sodium_mg || 0),
+        notes: r.notes || 'Saved Custom Outing Order'
+      }));
+    return [...customSaved, ...builtin];
+  }
+
+  getOutingComputedItem(item) {
+    const uid = String(item._uid || item.id);
+    const mult = (this._outingMultipliers && this._outingMultipliers[uid]) || 1;
+    const activeAddons = (item.isSubway && this._outingSubwayAddons)
+      ? (window.FYN_SUBWAY_ADDONS || []).filter(a => this._outingSubwayAddons[a.id])
+      : [];
+
+    const baseCal = Number(item.cal || 0) + activeAddons.reduce((s, a) => s + a.cal, 0);
+    const baseP = Number(item.p || 0) + activeAddons.reduce((s, a) => s + a.p, 0);
+    const baseC = Number(item.c || 0) + activeAddons.reduce((s, a) => s + a.c, 0);
+    const baseF = Number(item.f || 0) + activeAddons.reduce((s, a) => s + a.f, 0);
+    const baseFib = Number(item.fib || 0) + activeAddons.reduce((s, a) => s + a.fib, 0);
+    const baseNa = Number(item.na || 0) + activeAddons.reduce((s, a) => s + a.na, 0);
+
+    const cal = Math.round(baseCal * mult);
+    const p = +(baseP * mult).toFixed(1);
+    const c = +(baseC * mult).toFixed(1);
+    const f = +(baseF * mult).toFixed(1);
+    const fib = +(baseFib * mult).toFixed(1);
+    const na = Math.round(baseNa * mult);
+    const pPer100 = cal > 0 ? +((p / cal) * 100).toFixed(1) : 0;
+    const addonsLabel = activeAddons.map(a => a.label.replace(/^\+\s*/, '')).join(', ');
+    const servingText = `${mult !== 1 ? `${mult}x ` : ''}${item.serving}${addonsLabel ? ` + ${addonsLabel}` : ''}`;
+
+    return { uid, mult, cal, p, c, f, fib, na, pPer100, servingText, addonsLabel };
+  }
+
+  _renderOutingItemCardHtml(item, idx = 0) {
+    const st = this.getOutingComputedItem(item);
+    const favs = new Set(this.getOutingFavoriteIds().map(String));
+    const isFav = favs.has(st.uid) || item._isCustomSaved;
+    const safeUid = st.uid.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const mults = [0.5, 1, 1.5, 2, 3];
+
+    return `
+      <div class="outing-menu-card" data-outing-id="${this.escapeHtmlSafe(st.uid)}">
+        <div>
+          <div class="outing-card-top">
+            <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
+              <span class="outing-brand-tag">${this.escapeHtmlSafe(item.brand || 'Cafe')}</span>
+              <span class="outing-ratio-pill">${st.pPer100}g P / 100 kcal</span>
+            </div>
+            <div style="display:flex;gap:0.25rem;align-items:center;">
+              <button type="button" class="outing-fav-btn ${isFav ? 'active' : ''}" onclick="app.toggleOutingFavorite('${safeUid}')" title="${isFav ? 'Saved in Favorites' : 'Favorite this order'}">
+                ${isFav ? '★' : '☆'}
+              </button>
+              ${item._isCustomSaved ? `<button type="button" class="timeline-delete-btn" onclick="app.deleteSavedCookbookRecipe(${Number(item._savedId)})" title="Delete custom order"><i data-lucide="trash-2" style="width:12px;height:12px;"></i></button>` : ''}
+            </div>
+          </div>
+          <div class="outing-card-title">${this.escapeHtmlSafe(item.name)}</div>
+          <div class="outing-card-serving">${this.escapeHtmlSafe(st.servingText)}</div>
+          ${item.notes ? `<div style="font-size:0.68rem;color:var(--text-muted);margin-top:0.22rem;line-height:1.35;">${this.escapeHtmlSafe(item.notes)}</div>` : ''}
+        </div>
+
+        <div class="outing-macro-grid">
+          <div class="outing-macro-cell">
+            <span class="outing-macro-lbl">Calories</span>
+            <span class="outing-macro-val">${st.cal} kcal</span>
+          </div>
+          <div class="outing-macro-cell">
+            <span class="outing-macro-lbl">Protein</span>
+            <span class="outing-macro-val" style="color:var(--gold-dark);">${st.p}g</span>
+          </div>
+          <div class="outing-macro-cell">
+            <span class="outing-macro-lbl">Carbs</span>
+            <span class="outing-macro-val">${st.c}g</span>
+          </div>
+          <div class="outing-macro-cell">
+            <span class="outing-macro-lbl">Fat</span>
+            <span class="outing-macro-val">${st.f}g</span>
+          </div>
+          <div class="outing-macro-cell">
+            <span class="outing-macro-lbl">Fiber</span>
+            <span class="outing-macro-val">${st.fib}g</span>
+          </div>
+          <div class="outing-macro-cell">
+            <span class="outing-macro-lbl">Sodium</span>
+            <span class="outing-macro-val">${st.na} mg</span>
+          </div>
+        </div>
+
+        <div class="outing-mult-row">
+          <span style="font-size:0.68rem;font-weight:700;color:var(--text-muted);">Portion:</span>
+          <div class="outing-mult-pills">
+            ${mults.map(m => `
+              <button type="button" class="outing-mult-btn ${st.mult === m ? 'active' : ''}" onclick="app.setOutingItemMultiplier('${safeUid}', ${m})">${m}x</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="outing-card-actions">
+          <button type="button" class="btn-secondary" onclick="app.logOutingItem('${safeUid}', 'edit')" style="flex:1;font-size:0.72rem;padding:0.38rem 0.5rem;">
+            ✎ Edit &amp; Plan
+          </button>
+          <button type="button" class="btn-add-meal-direct" onclick="app.logOutingItem('${safeUid}', 'log')" style="flex:1.25;margin-top:0;">
+            <i data-lucide="plus-circle" style="width:14px;height:14px;"></i>
+            <span>Log ${st.mult}x Now</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  renderOutingFolderView() {
+    const pillsEl = document.getElementById('outingBrandPills');
+    const subwayBar = document.getElementById('outingSubwayAddonsBar');
+    const summaryEl = document.getElementById('outingMenuSummaryRow');
+    const gridEl = document.getElementById('outingMenuGrid');
+    if (!gridEl) return;
+
+    const activeBrand = this._outingBrand || 'All';
+    const onlyFavs = !!this._outingOnlyFavs;
+    const sortKey = this._outingSort || 'default';
+    const q = (this._outingSearch || '').trim().toLowerCase();
+    const favs = new Set(this.getOutingFavoriteIds().map(String));
+
+    const brands = window.FYN_OUTING_BRANDS || ["All", "McDonald's", "Burger King", "Domino's", "KFC", "Subway", "Blue Tokai"];
+    if (pillsEl) {
+      pillsEl.innerHTML = brands.map(b => {
+        const safeB = b.replace(/'/g, "\\'");
+        const isAct = !onlyFavs && activeBrand === b;
+        return `<button type="button" class="outing-brand-pill ${isAct ? 'active' : ''}" onclick="app.setOutingBrandFilter('${safeB}')">${this.escapeHtmlSafe(b)}</button>`;
+      }).join('') + `<button type="button" class="outing-brand-pill ${onlyFavs ? 'active' : ''}" onclick="app.toggleOutingFavsFilter()">★ Saved (${favs.size + (this.getAllOutingMenuEntries().filter(x => x._isCustomSaved).length)})</button>`;
+    }
+
+    if (subwayBar) {
+      const showSubwayBar = activeBrand === 'All' || activeBrand === 'Subway';
+      subwayBar.style.display = showSubwayBar ? 'flex' : 'none';
+      if (showSubwayBar) {
+        const addons = window.FYN_SUBWAY_ADDONS || [];
+        const actMap = this._outingSubwayAddons || {};
+        subwayBar.innerHTML = `<strong style="color:var(--text-primary);">Subway 6&quot; / Salad Extras:</strong>` +
+          addons.map(a => `
+            <button type="button" class="outing-addon-chip ${actMap[a.id] ? 'active' : ''}" onclick="app.toggleOutingSubwayAddon('${a.id}')">
+              ${this.escapeHtmlSafe(a.label)} (+${a.cal} kcal)
+            </button>
+          `).join('');
+      }
+    }
+
+    let items = this.getAllOutingMenuEntries();
+    if (onlyFavs) {
+      items = items.filter(it => favs.has(String(it._uid)) || it._isCustomSaved);
+    } else if (activeBrand !== 'All') {
+      items = items.filter(it => it.brand === activeBrand);
+    }
+    if (q) {
+      items = items.filter(it =>
+        (it.name || '').toLowerCase().includes(q) ||
+        (it.brand || '').toLowerCase().includes(q) ||
+        (it.notes || '').toLowerCase().includes(q) ||
+        (it.serving || '').toLowerCase().includes(q)
+      );
+    }
+
+    if (sortKey === 'protein_desc') {
+      items.sort((a, b) => this.getOutingComputedItem(b).p - this.getOutingComputedItem(a).p);
+    } else if (sortKey === 'cal_asc') {
+      items.sort((a, b) => this.getOutingComputedItem(a).cal - this.getOutingComputedItem(b).cal);
+    } else if (sortKey === 'ratio_desc') {
+      items.sort((a, b) => this.getOutingComputedItem(b).pPer100 - this.getOutingComputedItem(a).pPer100);
+    }
+
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <span>Showing <strong>${items.length}</strong> official India restaurant &amp; cafe menu items${activeBrand !== 'All' ? ` (${this.escapeHtmlSafe(activeBrand)})` : ''}</span>
+        <span>Tip: Tap <strong>0.5x–3x</strong> for slices/pieces, then <strong>Log Now</strong> or <strong>Edit &amp; Plan</strong></span>
+      `;
+    }
+
+    if (items.length === 0) {
+      gridEl.innerHTML = `<div class="empty-state-box" style="grid-column: 1 / -1;"><p>No matching Outing items found. Try clearing search or saving a custom restaurant order.</p></div>`;
+      this.refreshIcons();
+      return;
+    }
+
+    gridEl.innerHTML = items.map((it, idx) => this._renderOutingItemCardHtml(it, idx)).join('');
+    this.refreshIcons();
+  }
+
+  async logOutingItem(uid, mode = 'log') {
+    const all = this.getAllOutingMenuEntries();
+    const item = all.find(x => String(x._uid) === String(uid));
+    if (!item) return;
+
+    const st = this.getOutingComputedItem(item);
+    const fullName = `${item.brand}: ${item.name} (${st.servingText})`;
+    const loggedTime = new Date().toTimeString().substring(0, 5);
+    const loggedDate = document.getElementById('foodLoggedDate')?.value || this.selectedDate || this.getTodayDateString();
+    const mealType = item.meal_type || 'Lunch';
+    const notesStr = `[Outing • ${item.brand}] ${st.servingText}. ${item.notes || ''} Na: ${st.na}mg`.trim();
+
+    if (mode === 'edit') {
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal('foodDishName', fullName);
+      setVal('foodMealType', mealType);
+      setVal('foodLoggedDate', loggedDate);
+      setVal('foodLoggedTime', loggedTime);
+      setVal('foodCalories', st.cal);
+      setVal('foodProtein', st.p);
+      setVal('foodCarbs', st.c);
+      setVal('foodFat', st.f);
+      setVal('foodFiber', st.fib);
+      setVal('foodNotes', notesStr);
+      if (typeof this.resetFoodPortionBase === 'function') this.resetFoodPortionBase();
+      const noteEl = document.getElementById('mainFoodAiResultNote');
+      if (noteEl) {
+        noteEl.textContent = `✓ Loaded ${fullName} into Meal Details (${st.cal} kcal, ${st.p}g Protein, ${st.na}mg Sodium).`;
+        noteEl.style.display = 'block';
+      }
+      document.getElementById('foodForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      this.showToast(`Loaded "${item.name}" into Meal Details & Macros!`);
+      return;
+    }
+
+    const payload = {
+      dish_name: fullName,
+      meal_type: mealType,
+      logged_time: loggedTime,
+      calories: st.cal,
+      protein: st.p,
+      carbs: st.c,
+      fat: st.f,
+      fiber: st.fib,
+      notes: notesStr,
+      logged_date: loggedDate
+    };
+    try {
+      await this.apiFetch('/api/food', { method: 'POST', body: payload });
+      this.showToast(`Logged "${fullName}" (${st.cal} kcal, ${st.p}g P)!`);
+      this.loadFoodList();
+      this.loadDashboard();
+      if (typeof this.openPostMealBrainModal === 'function') this.openPostMealBrainModal(payload);
+    } catch (err) {
+      this.saveFailsafeFoodLocally(payload);
+      this.loadFoodList();
+      this.loadDashboard();
+      this.showToast(`Logged "${fullName}" locally!`);
+      if (typeof this.openPostMealBrainModal === 'function') this.openPostMealBrainModal(payload);
+    }
   }
 
   openRecipeFolderModal(folderId = null) {
