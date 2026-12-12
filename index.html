@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.22-outing-folder">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.24-copy-all-meals">
 </head>
 <body class="unauth-mode">
 
@@ -1668,10 +1668,14 @@
                 <span>Aman Yadav's Three-Meal Plan</span>
                 <span class="dt-pill" id="threeMealPlanCountBadge">Saved</span>
               </div>
-              <div style="display: flex; gap: 0.45rem; align-items: center;" onclick="event.stopPropagation()">
+              <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;" onclick="event.stopPropagation()">
                 <button type="button" class="btn-secondary" onclick="app.openSavedMealsSection(); app.toggleAddTemplateForm()" style="font-size: 0.76rem; padding: 0.32rem 0.65rem;">
                   <i data-lucide="plus" style="width: 13px; height: 13px;"></i>
                   <span>Add Meal</span>
+                </button>
+                <button type="button" class="btn-secondary fyn-copy-meals-recipes-btn" onclick="app.copyAllMealsAndRecipes()" style="font-size: 0.73rem; padding: 0.32rem 0.58rem; white-space: nowrap;" title="Copy all saved meals &amp; cookbook recipes (Markdown + JSON)">
+                  <i data-lucide="copy" style="width: 13px; height: 13px;"></i>
+                  <span>Copy All Meals &amp; Recipes</span>
                 </button>
                 <button type="button" id="threeMealPlanToggleBtn" class="btn-secondary collapse-toggle-pill" onclick="app.toggleThreeMealPlan()" aria-expanded="false">
                   <span id="threeMealPlanToggleLabel">▼ Show Plan</span>
@@ -1772,6 +1776,10 @@
                 <button type="button" class="btn-secondary" onclick="app.openRecipeFolderModal()" style="font-size: 0.76rem; padding: 0.32rem 0.65rem; border-color: var(--gold-dark); color: var(--gold-dark);">
                   <i data-lucide="folder-plus" style="width: 13px; height: 13px;"></i>
                   <span>+ New Folder</span>
+                </button>
+                <button type="button" class="btn-secondary fyn-copy-meals-recipes-btn" onclick="app.copyAllMealsAndRecipes()" style="font-size: 0.73rem; padding: 0.32rem 0.58rem; white-space: nowrap;" title="Copy all saved meals &amp; cookbook recipes (Markdown + JSON)">
+                  <i data-lucide="copy" style="width: 13px; height: 13px;"></i>
+                  <span>Copy All Meals &amp; Recipes</span>
                 </button>
                 <button type="button" id="goToRecipesToggleBtn" class="btn-secondary collapse-toggle-pill" onclick="app.toggleGoToRecipes()" aria-expanded="false">
                   <span id="goToRecipesToggleLabel">▼ Show Recipes</span>
@@ -5100,9 +5108,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.22-outing-folder"></script>
-  <script src="js/outing-menu-db.js?v=5.9.22-outing-folder"></script>
-  <script src="js/supabase-client.js?v=5.9.22-outing-folder"></script>
-  <script src="js/app.js?v=5.9.22-outing-folder"></script>
+  <script src="js/nutrition-engine.js?v=5.9.24-copy-all-meals"></script>
+  <script src="js/outing-menu-db.js?v=5.9.24-copy-all-meals"></script>
+  <script src="js/supabase-client.js?v=5.9.24-copy-all-meals"></script>
+  <script src="js/app.js?v=5.9.24-copy-all-meals"></script>
 </body>
 </html>

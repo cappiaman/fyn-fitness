@@ -112,6 +112,24 @@
       per100: { cal: 250, p: 8.5, c: 46.0, f: 3.2, fib: 5.0, na: 450, k: 180, ca: 75, phos: 130, fe: 2.5, mg: 48, zn: 1.1, chol: 0, b12: 0, vitd: 0, sat: 0.6, unsat: 2.2, omega3: 0.08 }
     },
     {
+      id: 'cornflour', name: 'Cornflour / Cornstarch', category: 'Grains & Breads',
+      kw: ['cornstarch', 'corn starch', 'cornflour', 'corn flour', 'makki ka atta', 'arrowroot'],
+      unitG: { g: 1, tbsp: 8, tsp: 3 }, defaultQty: 15, defaultUnit: 'g',
+      per100: { cal: 381, p: 0.3, c: 91.3, f: 0.1, fib: 0.9, na: 9, k: 3, ca: 2, phos: 13, fe: 0.47, mg: 3, zn: 0.06, chol: 0, b12: 0, vitd: 0, sat: 0.01, unsat: 0.05, omega3: 0.0 }
+    },
+    {
+      id: 'besan', name: 'Besan (Gram Flour)', category: 'Grains & Breads',
+      kw: ['besan', 'gram flour', 'chickpea flour'],
+      unitG: { g: 1, tbsp: 8, tsp: 3, katori: 100 }, defaultQty: 30, defaultUnit: 'g',
+      per100: { cal: 387, p: 22.4, c: 57.8, f: 6.7, fib: 10.8, na: 64, k: 846, ca: 45, phos: 318, fe: 4.86, mg: 166, zn: 2.81, chol: 0, b12: 0, vitd: 0, sat: 0.7, unsat: 5.5, omega3: 0.1 }
+    },
+    {
+      id: 'maida', name: 'Refined Wheat Flour / Maida', category: 'Grains & Breads',
+      kw: ['all purpose flour', 'all-purpose flour', 'wheat flour', 'maida', 'atta'],
+      unitG: { g: 1, tbsp: 8, tsp: 3, cup: 120 }, defaultQty: 30, defaultUnit: 'g',
+      per100: { cal: 364, p: 10.3, c: 76.3, f: 1.0, fib: 2.7, na: 2, k: 107, ca: 15, phos: 108, fe: 1.17, mg: 22, zn: 0.7, chol: 0, b12: 0, vitd: 0, sat: 0.15, unsat: 0.65, omega3: 0.02 }
+    },
+    {
       id: 'quinoa', name: 'Cooked Quinoa', category: 'Grains & Breads',
       kw: ['cooked quinoa', 'quinoa'],
       unitG: { g: 1, cup: 185, bowl: 150 }, defaultQty: 100, defaultUnit: 'g',
@@ -222,6 +240,48 @@
       kw: ['tomatoes', 'tomato', 'tamatar'],
       unitG: { g: 1, pcs: 100, medium: 100 }, defaultQty: 80, defaultUnit: 'g',
       per100: { cal: 18, p: 0.9, c: 3.9, f: 0.2, fib: 1.2, na: 5, k: 237, ca: 10, phos: 24, fe: 0.27, mg: 11, zn: 0.17, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.12, omega3: 0.0 }
+    },
+    {
+      id: 'chilli_sauce', name: 'Chilli Sauce (Indian / Asian)', category: 'Condiments & Sauces',
+      kw: ['chilli sauce with ginger and garlic', 'chili sauce with ginger and garlic', 'red chilli sauce', 'green chilli sauce', 'chilli garlic sauce', 'chili garlic sauce', 'sweet chilli sauce', 'hot chilli sauce', 'chilli sauce', 'chili sauce', 'schezwan chutney', 'schezwan sauce', 'hot sauce', 'sriracha'],
+      unitG: { g: 1, ml: 1, tbsp: 15, tsp: 5 }, defaultQty: 15, defaultUnit: 'g',
+      per100: { cal: 95, p: 1.5, c: 21.0, f: 0.6, fib: 1.2, na: 1650, k: 185, ca: 18, phos: 26, fe: 0.7, mg: 14, zn: 0.2, chol: 0, b12: 0, vitd: 0, sat: 0.1, unsat: 0.4, omega3: 0.0 }
+    },
+    {
+      id: 'soy_sauce', name: 'Soy Sauce (Dark / Light)', category: 'Condiments & Sauces',
+      kw: ['dark soy sauce', 'light soy sauce', 'soya sauce', 'soy sauce'],
+      unitG: { g: 1, ml: 1, tbsp: 16, tsp: 5 }, defaultQty: 10, defaultUnit: 'g',
+      per100: { cal: 53, p: 8.1, c: 4.9, f: 0.6, fib: 0.8, na: 5493, k: 435, ca: 33, phos: 166, fe: 1.45, mg: 74, zn: 0.87, chol: 0, b12: 0, vitd: 0, sat: 0.08, unsat: 0.4, omega3: 0.0 }
+    },
+    {
+      id: 'ginger_garlic', name: 'Ginger Garlic Paste', category: 'Condiments & Sauces',
+      kw: ['ginger garlic paste', 'ginger-garlic paste', 'ginger and garlic paste', 'garlic ginger paste', 'ginger and garlic', 'garlic and ginger', 'fresh ginger', 'ginger', 'garlic', 'adrak', 'lehsun'],
+      unitG: { g: 1, ml: 1, tbsp: 15, tsp: 5, clove: 3 }, defaultQty: 10, defaultUnit: 'g',
+      per100: { cal: 95, p: 2.5, c: 20.5, f: 0.6, fib: 2.0, na: 320, k: 410, ca: 45, phos: 65, fe: 0.9, mg: 32, zn: 0.5, chol: 0, b12: 0, vitd: 0, sat: 0.1, unsat: 0.4, omega3: 0.02 }
+    },
+    {
+      id: 'tomato_ketchup', name: 'Tomato Ketchup / Sauce', category: 'Condiments & Sauces',
+      kw: ['tomato ketchup', 'tomato sauce', 'ketchup'],
+      unitG: { g: 1, ml: 1, tbsp: 15, tsp: 5 }, defaultQty: 15, defaultUnit: 'g',
+      per100: { cal: 112, p: 1.7, c: 25.8, f: 0.2, fib: 0.3, na: 907, k: 281, ca: 15, phos: 26, fe: 0.39, mg: 13, zn: 0.16, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.1, omega3: 0.0 }
+    },
+    {
+      id: 'vinegar', name: 'Vinegar', category: 'Condiments & Sauces',
+      kw: ['apple cider vinegar', 'white vinegar', 'rice vinegar', 'vinegar'],
+      unitG: { ml: 1, g: 1, tbsp: 15, tsp: 5 }, defaultQty: 10, defaultUnit: 'ml',
+      per100: { cal: 21, p: 0.0, c: 0.9, f: 0.0, fib: 0.0, na: 5, k: 73, ca: 7, phos: 8, fe: 0.2, mg: 5, zn: 0.04, chol: 0, b12: 0, vitd: 0, sat: 0.0, unsat: 0.0, omega3: 0.0 }
+    },
+    {
+      id: 'spring_onion', name: 'Spring Onion (Scallions)', category: 'Vegetables',
+      kw: ['spring onions', 'spring onion', 'scallions', 'green onion'],
+      unitG: { g: 1, pcs: 15, tbsp: 6 }, defaultQty: 20, defaultUnit: 'g',
+      per100: { cal: 32, p: 1.8, c: 7.3, f: 0.2, fib: 2.6, na: 16, k: 276, ca: 72, phos: 37, fe: 1.48, mg: 20, zn: 0.39, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.1, omega3: 0.01 }
+    },
+    {
+      id: 'cabbage', name: 'Cabbage (Patta Gobi)', category: 'Vegetables',
+      kw: ['shredded cabbage', 'cabbage', 'patta gobi'],
+      unitG: { g: 1, cup: 90, bowl: 100 }, defaultQty: 60, defaultUnit: 'g',
+      per100: { cal: 25, p: 1.3, c: 5.8, f: 0.1, fib: 2.5, na: 18, k: 170, ca: 40, phos: 26, fe: 0.47, mg: 12, zn: 0.18, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.05, omega3: 0.0 }
     },
     {
       id: 'onion', name: 'Onion (Pyaz)', category: 'Vegetables',
@@ -457,9 +517,33 @@
     };
   }
 
+  const NON_FOOD_STOPWORDS = new Set([
+    'had', 'ate', 'eat', 'eaten', 'took', 'drank', 'drink', 'made', 'make', 'cooked', 'cook',
+    'prepared', 'consumed', 'added', 'used', 'got', 'was', 'were', 'have', 'with', 'into',
+    'from', 'for', 'and', 'the', 'this', 'that', 'some', 'my', 'our', 'today', 'yesterday',
+    'morning', 'evening', 'night', 'lunch', 'dinner', 'breakfast', 'snack', 'meal', 'dish',
+    'food', 'bowl', 'plate', 'cup', 'glass', 'portion', 'serving', 'homemade', 'boneless',
+    'air', 'fried', 'air-fried', 'pan-fried', 'stir-fried', 'tossed', 'coated', 'mixed',
+    'roasted', 'grilled', 'boiled', 'steamed', 'baked', 'marinated', 'seasoned', 'garnished',
+    'soaked', 'chopped', 'sliced', 'diced', 'crushed', 'ground', 'fresh', 'hot', 'cold', 'warm'
+  ]);
+
+  function isLikelyNonFoodFragment(q) {
+    const tokens = String(q || '').toLowerCase().replace(/[^a-z\s-]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return true;
+    return tokens.every(t => NON_FOOD_STOPWORDS.has(t) || t.length < 3);
+  }
+
+  function matchesOnlineFoodName(queryName, candidateName) {
+    const qTokens = String(queryName || '').toLowerCase().replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter(t => t.length >= 3 && !NON_FOOD_STOPWORDS.has(t));
+    if (!qTokens.length) return false;
+    const cand = String(candidateName || '').toLowerCase();
+    return qTokens.some(t => cand.includes(t));
+  }
+
   async function fetchOnlineNutritionPer100(foodQuery) {
     const cleanQ = String(foodQuery || '').replace(/\d+(?:\.\d+)?\s*(?:g|gm|gms|grams|ml|pcs?|pieces?|tbsp|tsp|scoop|scoops|cup|cups|bowl|katori)\b/gi, '').trim();
-    if (!cleanQ || cleanQ.length < 2) return null;
+    if (!cleanQ || cleanQ.length < 3 || isLikelyNonFoodFragment(cleanQ)) return null;
     const cacheKey = cleanQ.toLowerCase();
     if (Object.prototype.hasOwnProperty.call(ONLINE_FOOD_CACHE, cacheKey)) {
       return ONLINE_FOOD_CACHE[cacheKey];
@@ -474,7 +558,7 @@
       if (timer) clearTimeout(timer);
       if (res.ok) {
         const json = await res.json();
-        const hit = (json.foods || [])[0];
+        const hit = (json.foods || []).find(f => matchesOnlineFoodName(cleanQ, f.description));
         if (hit && Array.isArray(hit.foodNutrients)) {
           const getN = (names, unitFilter) => {
             for (const fn of hit.foodNutrients) {
@@ -525,7 +609,7 @@
       if (timer) clearTimeout(timer);
       if (res.ok) {
         const json = await res.json();
-        const prod = (json.products || []).find(p => p.nutriments && (p.nutriments['energy-kcal_100g'] || p.nutriments['energy-kcal']));
+        const prod = (json.products || []).find(p => p.nutriments && (p.nutriments['energy-kcal_100g'] || p.nutriments['energy-kcal']) && matchesOnlineFoodName(cleanQ, p.product_name));
         if (prod && prod.nutriments) {
           const n = prod.nutriments;
           const fTotal = round1(n.fat_100g || 0);
@@ -577,9 +661,61 @@
     return text.replace(/\s+/g, ' ').trim();
   }
 
-  // Split complex narrations cleanly while preserving "made with a, b, c, and d" composite dishes
-  function splitNutritionClauses(rawText) {
-    const clean = String(rawText || '')
+  function toTitleCaseClean(s) {
+    return String(s || '').trim().split(/\s+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  }
+
+  function extractContainerDishMeta(rawText) {
+    const wordMap = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', half: '0.5' };
+    let text = String(rawText || '')
+      .replace(/\b(?:note\s*:|do\s+not\b|don'?t\b)[^\n]*/gi, ' ')
+      .replace(/\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b/gi, ' ')
+      .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b/gi, m => wordMap[m.toLowerCase()] || m)
+      .replace(/(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?/gi, '$1 g ')
+      .replace(/(\d+(?:\.\d+)?)\s*(?:ml)\b\.?/gi, '$1 ml ')
+      .replace(/\s+/g, ' ').trim();
+
+    let detectedDishTitle = '';
+    let detectedServingSize = '';
+    let cleanedBody = text;
+
+    const preambleRx = /^(?:(?:today|yesterday|this\s+morning|tonight|for\s+(?:breakfast|lunch|dinner|post-workout|pre-workout|snack))\s*,?\s*)*(?:(?:i\s+just|i\s+also|i|we)\s+)?(?:(?:had|ate|eat|eaten|took|drank|made|cooked|prepared|consumed)\s+)*(?:a|an|some|the|my)?\s*(?:(\d+(?:\.\d+)?)\s*(ml|g|katori|bowl|plate|cup|glass|serving)(?:\s+(?:bowl|plate|cup|katori|glass|serving))?\s+(?:of\s+)?)?([a-z0-9\s\-']+?)\s+\b(?:made\s+with|made\s+from|prepared\s+with|prepared\s+using|cooked\s+with|cooked\s+using|using|containing|with\s+ingredients)\b[:\s]*(.+)$/i;
+    const pm = text.match(preambleRx);
+    if (pm) {
+      const cQty = pm[1] || '';
+      const cUnit = (pm[2] || '').toLowerCase();
+      const rawTitle = (pm[3] || '').trim();
+      const restIngredients = (pm[4] || '').trim();
+      const hasCommaBefore = /,\s*\d/.test(rawTitle);
+      const hasExplicitWeightsAfter = /\d+(?:\.\d+)?\s*(?:g|ml|kg|tsp|tbsp|scoop|scoops|slice|slices|pcs?|piece|pieces|katori|bowl|cup|glass|egg|roti|chapati)\b/i.test(restIngredients);
+
+      if (!hasCommaBefore && hasExplicitWeightsAfter && rawTitle.length >= 3) {
+        detectedDishTitle = toTitleCaseClean(rawTitle.replace(/^(?:of|a|an|my)\s+/i, ''));
+        if (cQty && cUnit) {
+          const headSlice = pm[0].slice(0, Math.max(0, pm[0].indexOf(rawTitle)));
+          const contWord = /\bbowl\b/i.test(headSlice) ? 'bowl' : (/\bplate\b/i.test(headSlice) ? 'plate' : (/\bcup\b/i.test(headSlice) ? 'cup' : (/\bglass\b/i.test(headSlice) ? 'glass' : 'serving')));
+          detectedServingSize = cUnit === 'ml' || cUnit === 'g' ? `1 ${contWord} (${cQty} ${cUnit})` : `${cQty} ${cUnit}`;
+        }
+        cleanedBody = restIngredients;
+      }
+    }
+    return { detectedDishTitle, detectedServingSize, cleanedBody };
+  }
+
+  function stripLeadingActionVerbs(clause) {
+    let s = String(clause || '').trim();
+    const leadRx = /^(?:(?:today|yesterday|for\s+(?:breakfast|lunch|dinner|post-workout|pre-workout|snack))\s*,?\s*|(?:i\s+just|i\s+also|i|we|my|and|with|plus|then|also|had|ate|eat|eaten|took|drank|drink|made|cooked|prepared|consumed|used|added|got|a|an|the|some|about|around|roughly|approx(?:imately)?|coated\s+in|tossed\s+(?:with|in)|air[- ]?fried\s+(?:and\s+)?(?:tossed\s+)?(?:with|in)?|pan[- ]?fried\s+(?:with|in)?|stir[- ]?fried\s+(?:with|in)?|cooked\s+(?:with|in)?|mixed\s+(?:with|in)?|roasted\s+(?:with|in)?|topped\s+(?:with|in)?|garnished\s+(?:with|in)?)\b[\s,:-]*)/i;
+    for (let k = 0; k < 6; k++) {
+      const next = s.replace(leadRx, '').trim();
+      if (next === s) break;
+      s = next;
+    }
+    return s;
+  }
+
+  function splitNutritionClauses(rawText, skipPreambleExtract = false) {
+    const bodyText = skipPreambleExtract ? String(rawText || '') : extractContainerDishMeta(rawText).cleanedBody;
+    const clean = bodyText
       .replace(/\b(?:note\s*:|do\s+not\b|don'?t\b)[^\n]*/gi, ' ')
       .replace(/\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b/gi, ' ');
 
@@ -588,24 +724,30 @@
       .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b/gi, m => wordMap[m.toLowerCase()] || m)
       .replace(/(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?/gi, '$1 g ')
       .replace(/(\d+(?:\.\d+)?)\s*(?:ml)\b\.?/gi, '$1 ml ')
-      .replace(/\bfor\s+(?:breakfast|lunch|dinner|snack)\b\s*,?\s*(?:i\s+had|i\s+ate|had|ate)?\s*/gi, '');
+      .replace(/\bfor\s+(?:breakfast|lunch|dinner|snack)\b\s*,?\s*(?:i\s+had|i\s+ate|had|ate)?\s*/gi, '')
+      .replace(/\b(ginger)\s+and\s+(garlic)\b/gi, '$1__AND__$2')
+      .replace(/\b(garlic)\s+and\s+(ginger)\b/gi, '$1__AND__$2')
+      .replace(/,?\s*\b(?:coated|marinated|tossed|sauteed|sautéed|roasted|baked|grilled|boiled|steamed|mixed|blended|topped|garnished|seasoned|drizzled|air[- ]?fried|pan[- ]?fried|stir[- ]?fried)\b(?:\s+and\s+\b(?:air[- ]?fried|tossed|coated|cooked|mixed|roasted|baked)\b)*\s+(?:with|in|using|into|over|on)\b/gi, ', ');
 
-    // Protect "made with ... cooked in ..." blocks from comma-splitting before splitting top-level items
     const compositeMarkers = [];
     norm = norm.replace(/(\d+(?:\.\d+)?\s*(?:g|ml|katori|bowl|cup)\s+(?:of\s+)?[^,;.\n]*?\b(?:made\s+with|made\s+from|prepared\s+with)\b[^.\n]*?(?:\b(?:cooked|pressure[- ]cooked|sauteed|sautéed|fried|boiled|made)\s+(?:in|with)\s+[a-z\s]+oil\b|[a-z\s]+oil\b|\bghee\b)?)(?=\s*,\s*\d|\s*,\s*and\s+\d|\s*\.|\s*$)/gi, (full) => {
+      const afterPart = full.split(/\b(?:made\s+with|made\s+from|prepared\s+with)\b/i)[1] || '';
+      if (/\d+(?:\.\d+)?\s*(?:g|ml|kg|tsp|tbsp|scoop|pcs|katori|bowl|cup)\b/i.test(afterPart)) {
+        return full;
+      }
       const idx = compositeMarkers.length;
       compositeMarkers.push(full.trim());
       return `\n__COMPOSITE_${idx}__\n`;
     });
 
     const parts = norm
-      .split(/[\n;•—]+|(?:\s+-\s+)|(?:^\s*-\s*)|,\s*(?:and\s+)?|\s+\b(?:with|plus)\b\s+(?=\d)/im)
-      .map(s => s.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
+      .split(/[\n;•—]+|(?:\s+-\s+)|(?:^\s*-\s*)|,\s*(?:and\s+)?|\s+\band\b\s+(?=\d)|\s+\b(?:with|plus)\b\s+(?=\d)/im)
+      .map(s => stripLeadingActionVerbs(s.replace(/__AND__/g, ' and ').replace(/\s+/g, ' ').trim()))
+      .filter(s => s && !isLikelyNonFoodFragment(s));
 
     return parts.map(p => {
       const m = p.match(/^__COMPOSITE_(\d+)__$/);
-      if (m) return { type: 'composite', text: compositeMarkers[Number(m[1])] || p };
+      if (m) return { type: 'composite', text: (compositeMarkers[Number(m[1])] || p).replace(/__AND__/g, ' and ') };
       return { type: 'single', text: p };
     });
   }
@@ -674,19 +816,23 @@
 
     const hits = [];
     let remainingText = working;
-    const sortedFoods = [...FYN_CLINICAL_FOODS].sort((a, b) => Math.max(...b.kw.map(k => k.length)) - Math.max(...a.kw.map(k => k.length)));
-    const adjRx = '(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|dried|soaked|overnight|sprouted|toasted|crushed|ground|powdered|hulled|salted|unsalted|toned|double toned|skimmed|skim|full-cream|full cream|sweetened|unsweetened|warm|chilled|cold|hot|lukewarm|organic|mixed|drained|black|white|green|drinking)\\s+){0,6}';
-
-    for (const food of sortedFoods) {
-      let matchedKw = null;
+    const kwPairs = [];
+    for (const food of FYN_CLINICAL_FOODS) {
       for (const k of food.kw) {
-        const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (new RegExp(`\\b${esc}\\b`, 'i').test(remainingText)) {
-          matchedKw = k;
-          break;
-        }
+        kwPairs.push({ k, food });
       }
-      if (!matchedKw) continue;
+    }
+    kwPairs.sort((a, b) => b.k.length - a.k.length);
+    const seenFoodIds = new Set();
+    const adjRx = '(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|air-fried|air fried|pan-fried|stir-fried|boneless|skinless|homestyle|spicy|crispy|shredded|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|dried|soaked|overnight|sprouted|toasted|crushed|ground|powdered|hulled|salted|unsalted|toned|double toned|skimmed|skim|full-cream|full cream|sweetened|unsweetened|warm|chilled|cold|hot|lukewarm|organic|mixed|drained|dark|light|black|white|green|red|yellow|drinking)\\s+){0,6}';
+
+    for (const pair of kwPairs) {
+      const food = pair.food;
+      if (seenFoodIds.has(food.id)) continue;
+      const escMatched = pair.k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (!new RegExp(`\\b${escMatched}\\b`, 'i').test(remainingText)) continue;
+      seenFoodIds.add(food.id);
+      const matchedKw = pair.k;
 
       let chosenNum = food.defaultQty || 100;
       let chosenUnit = food.defaultUnit || 'g';
@@ -776,8 +922,20 @@
     };
     let totCal = 0, totP = 0, totC = 0, totF = 0, totFib = 0;
 
-    const updatedItems = items.map(ing => {
-      const matched = matchLocalClinicalFood(`${ing.ingredient || ''}`);
+    const cleanedItems = items.filter(ing => {
+      const nm = String(ing.ingredient || '').trim();
+      if (!nm || isLikelyNonFoodFragment(nm)) return false;
+      if (/^(?:i\s+)?(?:had|ate|made|cooked|for)\b/i.test(nm) && !matchLocalClinicalFood(nm)) return false;
+      return true;
+    });
+
+    const vtLower = String(voiceText || '').toLowerCase();
+    const hasSpokenChilliSauce = /\bchill?i\s+(?:garlic\s+)?sauce\b|\bchill?i\s+sauce\s+with\s+ginger/.test(vtLower);
+    const updatedItems = cleanedItems.map(ing => {
+      let matched = matchLocalClinicalFood(`${ing.ingredient || ''}`);
+      if (hasSpokenChilliSauce && /\bgarlic\s+sauce\b/i.test(String(ing.ingredient || ''))) {
+        matched = FYN_CLINICAL_FOODS.find(f => f.id === 'chilli_sauce') || matched;
+      }
       const spokenOverride = matched ? spokenByFoodId[matched.id] : null;
       const parsedIng = parseExplicitQtyUnit(ing.quantity || '');
       const isLabelSource = /label|packag|ocr/i.test(String(ing.source || '')) && !matched;
@@ -876,10 +1034,11 @@ Analyze the user's packaging images and spoken/typed meal narration:
 "${voiceClean || 'Ingredients from uploaded packaging labels.'}"
 
 CRITICAL RULES:
-1. Extract exact weight in grams (g) or ml for EVERY ingredient mentioned (e.g., if user says "one whole wheat chapati weighing 58 grams", weight MUST be 58g -> ~172 kcal, NEVER multiply 58 by per-piece calories!).
-2. Use realistic IFCT/USDA per-100g composition for every Indian item (Paneer 265 kcal/100g, Toned Milk 3% fat 59 kcal/100ml, Full-Cream Milk 87 kcal/100ml, Whole wheat chapati ~297 kcal/100g, Desi ghee 900 kcal/100g, Chaas/buttermilk ~20 kcal/100ml, Green peas 81 kcal/100g, White radish 16 kcal/100g). Always use the EXACT spoken gram/ml quantity (e.g. "10g soaked chia seeds" = 10g dry chia weight, NEVER override with 5g).
-3. Respect exclusions like "no milk", "no sugar", and "Note: Do not...". Do NOT invent ingredients not stated.
-4. Provide per-ingredient "calories", "protein", "carbs", "fat", "fiber" plus "micros" summing accurately to ingredients.
+1. Extract exact weight in grams (g) or ml for EVERY ingredient actually eaten (e.g., "140g chicken breast" = 140g, "10g soaked chia seeds" = 10g).
+2. If the user states a container volume/size (e.g. "300 ml bowl of chilli chicken made with 140g chicken..."), treat "300 ml bowl" ONLY as serving_size — NEVER replace ingredient gram weights with 300g!
+3. Never turn spoken verbs or sentence fragments ("HAD SALAD", "I had", "for lunch") into ingredient entries.
+4. Preserve coating starches like cornflour/cornstarch (~381 kcal, 91g carbs/100g). Treat Indian/Indo-Chinese "chilli sauce" and "ginger garlic paste" as low-fat (~95 kcal, <1g fat/100g), NEVER high-fat mayo garlic toum.
+5. Respect Toned Milk (3% fat ~59 kcal/100ml) vs Full-Cream Milk (~87 kcal/100ml) and exclusions ("no milk", "no sugar").
 
 Respond ONLY with valid JSON:
 {
@@ -939,8 +1098,9 @@ Respond ONLY with valid JSON:
       }
     }
 
-    // 2. Curated IFCT/HealthifyMe + Clause-Isolated Parser + Live USDA/OpenFoodFacts Online Fallback
-    const clauses = splitNutritionClauses(voiceClean);
+    // 2. Curated IFCT + Clause-Isolated Parser + Live USDA/OpenFoodFacts Online Fallback
+    const meta = extractContainerDishMeta(voiceClean);
+    const clauses = splitNutritionClauses(meta.cleanedBody, true);
     const entryMap = {};
     const order = [];
 
@@ -968,13 +1128,13 @@ Respond ONLY with valid JSON:
       const singles = parseSingleFoodClause(cl.text);
       if (singles.length > 0) {
         singles.forEach(addItem);
-      } else if (cl.text.length > 2 && !/^(?:for|lunch|dinner|breakfast|snack|made|cooked|fresh|homemade)$/i.test(cl.text)) {
-        // Try Live Internet USDA / OpenFoodFacts DB for unrecognized single ingredient clause
-        const qtyM = cl.text.match(/(\d+(?:\.\d+)?)\s*(g|ml|tsp|tbsp|scoop|pcs?)?\s*(.+)/i);
+      } else if (cl.text.length > 2 && !isLikelyNonFoodFragment(cl.text)) {
+        // Try Live Internet USDA / OpenFoodFacts DB for unrecognized actual food ingredient clause
+        const qtyM = cl.text.match(/(\d+(?:\.\d+)?)\s*(g|ml|tsp|tbsp|scoop|pcs?)?\s*(?:of\s+)?(.+)/i);
         const qNum = qtyM ? parseFloat(qtyM[1]) : 100;
         const qUnit = qtyM && qtyM[2] ? qtyM[2].toLowerCase() : 'g';
-        const qName = (qtyM ? qtyM[3] : cl.text).replace(/\bof\b/gi, '').trim();
-        if (qName.length >= 2) {
+        const qName = stripLeadingActionVerbs((qtyM ? qtyM[3] : cl.text).replace(/\bof\b/gi, '').trim());
+        if (qName.length >= 3 && !isLikelyNonFoodFragment(qName)) {
           const online = await fetchOnlineNutritionPer100(qName);
           if (online) {
             const grams = resolveGramWeight({ unitG: { g: 1, ml: 1, tsp: 5, tbsp: 13, scoop: 35, pcs: 100 } }, qNum, qUnit);
@@ -1043,11 +1203,13 @@ Respond ONLY with valid JSON:
     else if (/\bdinner\b/.test(vtLow)) mType = 'Dinner';
     else if (/\blunch\b/.test(vtLow)) mType = 'Lunch';
 
-    let dishTitle = 'Homestyle Balanced Meal';
-    if (nonWaterOrder.length === 1) {
-      dishTitle = order.includes('Plain Drinking Water') ? `${nonWaterOrder[0]} Water` : `${nonWaterOrder[0]} Portion`;
-    } else if (nonWaterOrder.length >= 2) {
-      dishTitle = `${nonWaterOrder.slice(0, 2).join(' & ')}${nonWaterOrder.length > 2 ? ' Balanced Meal' : ''}`;
+    let dishTitle = meta.detectedDishTitle || 'Homestyle Balanced Meal';
+    if (!meta.detectedDishTitle) {
+      if (nonWaterOrder.length === 1) {
+        dishTitle = order.includes('Plain Drinking Water') ? `${nonWaterOrder[0]} Water` : `${nonWaterOrder[0]} Portion`;
+      } else if (nonWaterOrder.length >= 2) {
+        dishTitle = `${nonWaterOrder.slice(0, 2).join(' & ')}${nonWaterOrder.length > 2 ? ' Balanced Meal' : ''}`;
+      }
     }
 
     Object.keys(microsSum).forEach(mk => {
@@ -1059,7 +1221,7 @@ Respond ONLY with valid JSON:
     return {
       dish_name: dishTitle,
       meal_type: mType,
-      serving_size: '1 complete prepared serving',
+      serving_size: meta.detectedServingSize || '1 complete prepared serving',
       calories: Math.round(totCal),
       protein: round1(totP),
       carbs: round1(totC),

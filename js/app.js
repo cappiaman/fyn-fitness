@@ -1071,6 +1071,208 @@ class FYNApp {
     this.refreshIcons();
   }
 
+  /** Copy arbitrary text to the clipboard with a hidden textarea fallback. */
+  async _copyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {
+      // Fallback handled below when Clipboard API is restricted.
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  /** Resolve weight_g and clinical sodium_mg for an ingredient entry using FYN_NUTRITION_ENGINE. */
+  _resolveIngredientExportMeta(ing) {
+    const engine = window.FYN_NUTRITION_ENGINE;
+    const rawName = String(ing?.name || ing?.ingredient || 'Ingredient').trim();
+    const qty = Number(ing?.qty ?? ing?.quantity ?? ing?.weight_g ?? 0);
+    const unit = String(ing?.unit || 'g').trim().toLowerCase();
+    const match = engine?.matchLocalClinicalFood ? engine.matchLocalClinicalFood(rawName) : null;
+    let weightG = ing?.weight_g != null ? Number(ing.weight_g) : null;
+    if (weightG == null && qty > 0) {
+      if (unit === 'g' || unit === 'ml') weightG = qty;
+      else if (match?.unitG?.[unit]) weightG = Math.round(qty * match.unitG[unit] * 10) / 10;
+    }
+    let sodiumMg = ing?.sodium != null ? Number(ing.sodium) : (ing?.na != null ? Number(ing.na) : null);
+    if (sodiumMg == null && match && weightG > 0 && engine?.scalePer100) {
+      sodiumMg = Math.round(Number(engine.scalePer100(match, weightG)?.micros?.sodium || 0));
+    }
+    return { name: rawName, qty, unit: ing?.unit || 'g', weight_g: weightG, sodium_mg: sodiumMg };
+  }
+
+  /** Build normalized JSON payload + Markdown string for Three-Meal Plan & Cookbook Recipes. */
+  _buildMealsAndRecipesExportData() {
+    const r1 = (v) => Math.round(Number(v || 0) * 10) / 10;
+    const engine = window.FYN_NUTRITION_ENGINE;
+
+    const threeMealPlan = (this.mealTemplates || []).map((t) => {
+      let ingredients = Array.isArray(t.ingredients)
+        ? t.ingredients.map(i => this._resolveIngredientExportMeta(i))
+        : [];
+      let estSodium = t.sodium != null ? Math.round(Number(t.sodium)) : null;
+      let estFiber = Number(t.fiber || 0);
+      if (ingredients.length === 0 && t.notes && engine?.parseVoiceAndLabelsClient) {
+        const parsed = engine.parseVoiceAndLabelsClient(t.notes, t.meal_type || 'Meal');
+        if (Array.isArray(parsed?.ingredients) && parsed.ingredients.length > 0 && /g|ml|tsp|tbsp|cup|pcs/i.test(t.notes)) {
+          ingredients = parsed.ingredients.map(i => ({
+            name: i.name, qty: i.qty, unit: i.unit, weight_g: i.weight_g,
+            sodium_mg: Math.round(Number(i.micros?.sodium || 0))
+          }));
+          if (estSodium == null && parsed.micros?.sodium != null) estSodium = Math.round(parsed.micros.sodium);
+          if (!estFiber && parsed.fiber) estFiber = r1(parsed.fiber);
+        }
+      }
+      if (estSodium == null && t.notes) {
+        const m = String(t.notes).match(/Na\s*:?\s*(\d+(?:\.\d+)?)\s*mg/i);
+        if (m) estSodium = Math.round(Number(m[1]));
+      }
+      return {
+        id: t.id,
+        name: t.meal_name || 'Planned Meal',
+        folder: `Three-Meal Plan (${t.day_of_week || 'Usual'})`,
+        category: t.meal_type || 'Meal',
+        meal_timing: [t.meal_type || 'Meal', t.day_of_week || 'Usual', t.scheduled_time || null].filter(Boolean).join(' • '),
+        scheduled_time: t.scheduled_time || null,
+        calories: Math.round(Number(t.calories || 0)),
+        protein_g: r1(t.protein),
+        carbs_g: r1(t.carbs),
+        fat_g: r1(t.fat),
+        fiber_g: r1(estFiber),
+        sodium_mg: estSodium,
+        ingredients,
+        notes: t.notes || ''
+      };
+    });
+
+    const folders = this.recipeFolders || [];
+    const cookbookRecipes = (this.getUnifiedCookbookRecipes() || []).map((r) => {
+      const matchedFolders = folders.filter(f => this.doesRecipeBelongToFolder(r, f)).map(f => f.name);
+      const uniqueFolders = [...new Set(matchedFolders)];
+      const folderLabel = uniqueFolders.length > 0
+        ? uniqueFolders.join(', ')
+        : (r._isOutingItem ? 'Outing' : (r.category || r.type || 'Cookbook'));
+
+      const rawIngs = Array.isArray(r.ingredients) && r.ingredients.length > 0
+        ? r.ingredients
+        : (Array.isArray(r.ingredients_breakdown) ? r.ingredients_breakdown : []);
+      const ingredients = rawIngs.length > 0
+        ? rawIngs.map(i => this._resolveIngredientExportMeta(i))
+        : (r._isOutingItem ? [{ name: r.name, qty: 1, unit: r.unit || 'serving', weight_g: r.weight_g || null, serving: r.serving || '' }] : []);
+
+      let sodiumMg = r.na ?? r.sodium ?? r.micronutrients?.sodium ?? r.micros?.sodium ?? null;
+      if (sodiumMg != null) {
+        sodiumMg = Math.round(Number(sodiumMg));
+      } else {
+        const naMatch = String(r.notes || '').match(/Na\s*:?\s*(\d+(?:\.\d+)?)\s*mg/i);
+        if (naMatch) {
+          sodiumMg = Math.round(Number(naMatch[1]));
+        } else {
+          const naParts = ingredients.map(i => i.sodium_mg).filter(v => v != null && Number.isFinite(v));
+          if (naParts.length > 0) sodiumMg = Math.round(naParts.reduce((a, b) => a + b, 0));
+        }
+      }
+
+      return {
+        name: r.name,
+        folder: folderLabel,
+        folders: uniqueFolders.length > 0 ? uniqueFolders : [folderLabel],
+        category: r._isOutingItem ? `Outing • ${r.brand || 'Restaurant'}` : (r.type || r.meal_type || 'Meal'),
+        meal_timing: [r.type || r.meal_type || 'Meal', r.prep_time || null, r.serving || null].filter(Boolean).join(' • '),
+        calories: Math.round(Number(r.cal ?? r.calories ?? 0)),
+        protein_g: r1(r.p ?? r.protein ?? 0),
+        carbs_g: r1(r.c ?? r.carbs ?? 0),
+        fat_g: r1(r.f ?? r.fat ?? 0),
+        fiber_g: r1(r.fib ?? r.fiber ?? 0),
+        sodium_mg: sodiumMg,
+        ingredients,
+        notes: r.notes || ''
+      };
+    });
+
+    const payload = {
+      exported_at: new Date().toISOString(),
+      user: this.currentUser?.name || this.currentUser?.username || 'FYN Athlete',
+      three_meal_plan: threeMealPlan,
+      cookbook_folders: folders.map(f => ({ id: f.id, name: f.name })),
+      cookbook_recipes: cookbookRecipes
+    };
+
+    const fmtIng = (i) => {
+      const wt = i.weight_g != null ? `${i.weight_g}g` : `${i.qty || 0} ${i.unit || ''}`.trim();
+      const orig = (i.unit && !['g', 'ml'].includes(String(i.unit).toLowerCase()) && i.weight_g != null)
+        ? ` (${i.qty} ${i.unit} / ${i.weight_g}g)`
+        : ` (${wt})`;
+      return `${i.name}${orig}`;
+    };
+
+    const lines = [
+      `# FYN Saved Meals & Cookbook Recipes (${payload.user})`,
+      `Exported: ${payload.exported_at} | Three-Meal Plan: ${threeMealPlan.length} meals | Cookbook Recipes: ${cookbookRecipes.length} items`,
+      '',
+      `## 1. Aman Yadav's Three-Meal Plan (${threeMealPlan.length} Meals)`
+    ];
+
+    if (threeMealPlan.length === 0) {
+      lines.push('_No planned meals saved yet._');
+    } else {
+      threeMealPlan.forEach((m, idx) => {
+        lines.push(`### ${idx + 1}. ${m.name}`);
+        lines.push(`- **Folder / Category:** ${m.folder} | ${m.category}`);
+        lines.push(`- **Meal Timing:** ${m.meal_timing}`);
+        lines.push(`- **Nutrition:** ${m.calories} kcal | Protein: ${m.protein_g}g | Carbs: ${m.carbs_g}g | Fat: ${m.fat_g}g | Fiber: ${m.fiber_g}g | Sodium: ${m.sodium_mg != null ? m.sodium_mg + ' mg' : 'N/A'}`);
+        if (m.ingredients.length > 0) {
+          lines.push(`- **Ingredients:** ${m.ingredients.map(fmtIng).join('; ')}`);
+        }
+        if (m.notes) lines.push(`- **Details / Notes:** ${m.notes}`);
+      });
+    }
+
+    lines.push('', `## 2. Cookbook Folders & Go-To Recipes (${cookbookRecipes.length} Recipes)`);
+    cookbookRecipes.forEach((r, idx) => {
+      lines.push(`### ${idx + 1}. ${r.name}`);
+      lines.push(`- **Folder / Category:** ${r.folder} | ${r.category}`);
+      lines.push(`- **Meal Timing:** ${r.meal_timing}`);
+      lines.push(`- **Nutrition:** ${r.calories} kcal | Protein: ${r.protein_g}g | Carbs: ${r.carbs_g}g | Fat: ${r.fat_g}g | Fiber: ${r.fiber_g}g | Sodium: ${r.sodium_mg != null ? r.sodium_mg + ' mg' : 'N/A'}`);
+      lines.push(`- **Ingredients & Weights:** ${r.ingredients.length > 0 ? r.ingredients.map(fmtIng).join('; ') : 'Not listed'}`);
+      if (r.notes) lines.push(`- **Notes:** ${r.notes}`);
+    });
+
+    lines.push('', '## 3. Structured JSON Data', '```json', JSON.stringify(payload, null, 2), '```');
+    return { markdown: lines.join('\n'), payload };
+  }
+
+  /** Copy all saved Three-Meal Plan meals and Cookbook Recipes as Markdown + JSON with a Copied! toast. */
+  async copyAllMealsAndRecipes() {
+    try {
+      if (!this.mealTemplates || this.mealTemplates.length === 0) {
+        await this.loadMealTemplates().catch(() => {});
+      }
+      if (!this.recipeFolders || this.recipeFolders.length === 0) {
+        await this.loadRecipeFoldersAndSaved().catch(() => {});
+      }
+      const { markdown, payload } = this._buildMealsAndRecipesExportData();
+      this.lastCopiedMealsRecipesText = markdown;
+      this.lastCopiedMealsRecipesJson = payload;
+      await this._copyTextToClipboard(markdown);
+      this.showToast(`Copied! ${payload.three_meal_plan.length} plan meals & ${payload.cookbook_recipes.length} cookbook recipes copied.`);
+    } catch (err) {
+      console.error('Copy meals & recipes failed:', err);
+      this.showToast('Could not copy meals & recipes: ' + (err?.message || err));
+    }
+  }
+
   toggleAddTemplateForm() {
     const container = document.getElementById('addTemplateFormContainer');
     if (container) {
