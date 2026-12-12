@@ -255,8 +255,8 @@ async function generateMasterBrainResponse(sb, activeUser, activeUserId, questio
     const sleep = (sleepRes.data && sleepRes.data[0]) || null;
     const rawSettings = (setRes.data && setRes.data[0]) || {};
     const dateTargetsMap = (rawSettings.date_targets_json && typeof rawSettings.date_targets_json === 'object') ? rawSettings.date_targets_json : {};
-    const settings = (dateTargetsMap[qDate] && typeof dateTargetsMap[qDate] === 'object')
-      ? { ...rawSettings, ...dateTargetsMap[qDate] }
+    const settings = (dateTargetsMap[todayStr] && typeof dateTargetsMap[todayStr] === 'object')
+      ? { ...rawSettings, ...dateTargetsMap[todayStr] }
       : rawSettings;
     const protocols = protoRes.data || [];
 
@@ -310,21 +310,24 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
           parts: [{ text: question }]
         });
 
-        const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents,
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            generationConfig: { temperature: 0.3, maxOutputTokens: 600 }
-          })
-        });
+        const models = (typeof window !== 'undefined' && window.FYN_NUTRITION_ENGINE?.ACTIVE_GEMINI_MODELS) || ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash-lite'];
+        for (const modelName of models) {
+          const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents,
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              generationConfig: { temperature: 0.3, maxOutputTokens: 1200 }
+            })
+          });
 
-        if (gRes.ok) {
-          const gData = await gRes.json();
-          const replyText = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (replyText) {
-            return { reply: replyText.trim() };
+          if (gRes.ok) {
+            const gData = await gRes.json();
+            const replyText = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (replyText) {
+              return { reply: replyText.trim(), model: modelName };
+            }
           }
         }
       } catch (gErr) {
@@ -345,15 +348,16 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
         `• **Basal Metabolic Rate (BMR):** ~${bmr.toLocaleString()} kcal/day at your current lean mass profile.\n` +
         `• **Today's Caloric Intake:** ${totalCalIn.toLocaleString()} / ${calorieTarget.toLocaleString()} kcal (${remainingKcal >= 0 ? `${remainingKcal.toLocaleString()} kcal remaining` : `${Math.abs(remainingKcal).toLocaleString()} kcal surplus`}).\n\n` +
         `**Coach Directive:** To sustain progressive fat loss while protecting skeletal muscle mass, keep your protein target locked at **${proteinTarget}g/day** (currently at **${totalProtein}g**) and ensure your daily step count hits **${(settings.step_target || 10000).toLocaleString()} steps** (currently at **${totalSteps.toLocaleString()}**).`;
-    } else if (qLower.includes('meal') || qLower.includes('diet') || qLower.includes('protein') || qLower.includes('food') || qLower.includes('eat') || qLower.includes('nutrition')) {
-      reply = `**FYN Master Brain — Nutrition & Macro Breakdown:**\n\n` +
-        `• **Meals Logged Today:** ${foods.length} meals (${totalCalIn.toLocaleString()} kcal)\n` +
-        `• **Protein Progress:** **${totalProtein}g** / ${proteinTarget}g target (${proteinTarget > totalProtein ? `${proteinTarget - totalProtein}g needed` : 'Target achieved!'})\n` +
-        `• **Clinical Timing Protocol:**\n` +
-        `  - **Meal 1:** Eggs, sweet potato, whey + *Calcium Citrate, Magnesium, Vitamin D3*\n` +
-        `  - **Meal 2:** Papaya/Pomegranate, whey, peanuts + *Multivitamin*\n` +
-        `  - **Meal 3:** 200g Paneer, roti, salad, nuts + *ZMA*\n` +
-        `  - **Bedtime:** Isabgol + Chia Seeds + Ashwagandha for gut motility & cortisol clearance.`;
+    } else if (qLower.includes('meal') || qLower.includes('diet') || qLower.includes('protein') || qLower.includes('food') || qLower.includes('eat') || qLower.includes('nutrition') || qLower.includes('dinner') || qLower.includes('lunch') || qLower.includes('breakfast') || qLower.includes('suggest')) {
+      const kcalRem = Math.max(0, calorieTarget - totalCalIn);
+      const protRem = Math.max(0, proteinTarget - totalProtein);
+      reply = `**FYN Master Brain — Nutrition & Next-Meal Plan:**\n\n` +
+        `• **Logged Today:** ${foods.length} meals (${Math.round(totalCalIn).toLocaleString()} / ${calorieTarget.toLocaleString()} kcal · **${kcalRem.toLocaleString()} kcal remaining**)\n` +
+        `• **Protein Balance:** **${totalProtein}g** / ${proteinTarget}g target (${protRem > 0 ? `**${protRem}g protein needed**` : 'Protein target achieved!'})\n` +
+        `• **Smart Next-Meal Recommendation (${kcalRem > 0 ? `~${Math.min(kcalRem, 750)} kcal, ${Math.min(Math.max(protRem, 30), 65)}g protein` : 'Light high-protein finish'}):**\n` +
+        `  - **Option A (High-Protein Savoury):** 150g Grilled Low-Fat Paneer or 200g Grilled Chicken/Tofu + 100g Sautéed Capsicum/Carrot/Beans + 150ml Chaas (roasted jeera) + 15g Chia seeds in water (~45g protein, ~440 kcal, 9g fiber)\n` +
+        `  - **Option B (Ultra-Lean Recovery):** 1.5 scoops Whey Isolate in cold water + 3 Egg Whites + 120g Steamed Rice / 1 Phulka + Cucumber-Tomato salad (~48g protein, ~410 kcal)\n` +
+        `  - **Micronutrient & Gut Support:** Pair with lemon squeeze for Iron absorption and 1 tsp Chia/Isabgol before bed for fiber transit.`;
     } else if (qLower.includes('workout') || qLower.includes('training') || qLower.includes('exercise') || qLower.includes('gym') || qLower.includes('steps')) {
       reply = `**FYN Master Brain — Training & Cardiovascular Load:**\n\n` +
         `• **Sessions Today:** ${fits.length} workout sessions (${totalBurn.toLocaleString()} kcal active burn)\n` +
@@ -2552,7 +2556,7 @@ Respond ONLY with a valid JSON object matching this schema:
   "notes": "Extracted via Gemini Flash Vision"
 }`;
 
-      const visionModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+      const visionModels = (typeof window !== 'undefined' && window.FYN_NUTRITION_ENGINE?.ACTIVE_GEMINI_MODELS) || ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash-lite'];
       for (const modelName of visionModels) {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
           method: 'POST',
@@ -3476,7 +3480,8 @@ Extract:
 
 Respond ONLY with JSON.`;
 
-      for (const modelName of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']) {
+      const groceryModels = (typeof window !== 'undefined' && window.FYN_NUTRITION_ENGINE?.ACTIVE_GEMINI_MODELS) || ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash-lite'];
+      for (const modelName of groceryModels) {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

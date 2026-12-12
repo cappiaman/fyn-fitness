@@ -768,7 +768,7 @@ Respond ONLY with valid JSON:
           if (b64) parts.push({ inlineData: { mimeType, data: b64 } });
         }
 
-        for (const modelName of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']) {
+        for (const modelName of ACTIVE_GEMINI_MODELS) {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -981,7 +981,54 @@ Respond ONLY with valid JSON:
     };
   }
 
+  const ACTIVE_GEMINI_MODELS = [
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-2.5-flash-lite'
+  ];
+
+  async function callGeminiText(promptText, geminiKey, { systemInstruction = '', temperature = 0.25, maxOutputTokens = 1400 } = {}) {
+    const key = String(geminiKey || '').trim();
+    if (!key) return { ok: false, error: 'No Gemini API key configured.' };
+    let lastError = 'Gemini request failed.';
+    for (const modelName of ACTIVE_GEMINI_MODELS) {
+      try {
+        const body = {
+          contents: [{ role: 'user', parts: [{ text: promptText }] }],
+          generationConfig: { temperature, maxOutputTokens }
+        };
+        if (systemInstruction) {
+          body.systemInstruction = { parts: [{ text: systemInstruction }] };
+        }
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (txt) return { ok: true, model: modelName, text: txt.trim() };
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          lastError = errJson?.error?.message || `HTTP ${res.status} on ${modelName}`;
+          if (res.status === 400 || res.status === 401 || res.status === 403) break;
+        }
+      } catch (e) {
+        lastError = e?.message || String(e);
+      }
+    }
+    return { ok: false, error: lastError };
+  }
+
+  async function testGeminiConnection(geminiKey) {
+    return await callGeminiText('Reply strictly with "FYN Gemini Connected".', geminiKey, { temperature: 0, maxOutputTokens: 30 });
+  }
+
   global.FYN_NUTRITION_ENGINE = {
+    ACTIVE_GEMINI_MODELS,
     FOODS: FYN_CLINICAL_FOODS,
     matchLocalClinicalFood,
     resolveGramWeight,
@@ -990,6 +1037,8 @@ Respond ONLY with valid JSON:
     normalizeVoiceText,
     splitNutritionClauses,
     parseVoiceAndLabelsClient,
-    computeClinicalNutritionTargets
+    computeClinicalNutritionTargets,
+    callGeminiText,
+    testGeminiConnection
   };
 })(typeof window !== 'undefined' ? window : globalThis);

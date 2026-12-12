@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.16-dash-edit-sync">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.19-gemini-eod-report">
 </head>
 <body class="unauth-mode">
 
@@ -2817,7 +2817,7 @@
               </div>
             </div>
 
-            <div class="panel-box">
+            <div class="panel-box" style="margin-bottom: 1.25rem;">
               <div class="panel-header">
                 <div class="panel-title">
                   <i data-lucide="database" style="width: 18px; height: 18px;"></i>
@@ -2825,6 +2825,77 @@
                 </div>
               </div>
               <div id="auditBreakdownTable" style="display: flex; flex-direction: column; gap: 0.75rem;"></div>
+            </div>
+
+            <!-- End-of-Day Heart Rate Telemetry (Sleep + All-Day HR) -->
+            <div class="panel-box" id="reportHrPanel" style="margin-bottom: 1.25rem;">
+              <div class="panel-header" style="flex-wrap: wrap; gap: 0.5rem;">
+                <div class="panel-title">
+                  <i data-lucide="heart-pulse" style="width: 18px; height: 18px; color: #ef4444;"></i>
+                  <span>Garmin Heart Rate (Sleep + All-Day HR Telemetry)</span>
+                </div>
+                <span style="font-size: 0.72rem; color: var(--text-muted);">Included automatically in End-of-Day Gemini Export</span>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 0.65rem;">
+                <label style="font-size: 0.72rem; font-weight: 700;">Resting / Sleep HR (bpm)
+                  <input type="number" id="reportHrRest" placeholder="52" style="padding: 0.38rem 0.5rem; font-size: 0.82rem;">
+                </label>
+                <label style="font-size: 0.72rem; font-weight: 700;">All-Day Avg HR (bpm)
+                  <input type="number" id="reportHrAllDayAvg" placeholder="e.g. 74" style="padding: 0.38rem 0.5rem; font-size: 0.82rem;">
+                </label>
+                <label style="font-size: 0.72rem; font-weight: 700;">All-Day Max HR (bpm)
+                  <input type="number" id="reportHrAllDayMax" placeholder="e.g. 142" style="padding: 0.38rem 0.5rem; font-size: 0.82rem;">
+                </label>
+                <label style="font-size: 0.72rem; font-weight: 700;">Overnight HRV / Notes
+                  <input type="text" id="reportHrHrvNotes" placeholder="e.g. 64 ms • Low Stress" style="padding: 0.38rem 0.5rem; font-size: 0.82rem;">
+                </label>
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary" onclick="app.saveReportAllDayHr()" style="font-size: 0.76rem; padding: 0.4rem 0.85rem;">
+                  💾 Save Heart Rate to Today's Report
+                </button>
+              </div>
+            </div>
+
+            <!-- Detailed Food, Meals, Ingredients, Macros, 10 Micros & Clinical Section -->
+            <div id="reportDetailedSections" style="display: flex; flex-direction: column; gap: 1.25rem; margin-bottom: 1.25rem;"></div>
+
+            <!-- Connect Gemini Live & End-of-Day Export Dossier -->
+            <div class="panel-box" id="reportGeminiBridgeCard" style="border: 1px solid rgba(212, 163, 89, 0.45);">
+              <div class="panel-header" style="flex-wrap: wrap; gap: 0.5rem;">
+                <div class="panel-title">
+                  <i data-lucide="sparkles" style="width: 18px; height: 18px; color: var(--gold-dark);"></i>
+                  <span>Connect Google Gemini &amp; End-of-Day Deep Plan</span>
+                </div>
+                <span class="dt-pill" id="reportGeminiStatusPill">Checking Gemini Key...</span>
+              </div>
+
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.85rem;">
+                <input type="password" id="reportGeminiKeyInput" placeholder="Paste Google AI Studio API Key (AIzaSy...) for live Gemini 3.8 / 3.6 / 4 inside FYN" style="flex: 2; min-width: 240px; font-size: 0.8rem; padding: 0.45rem 0.65rem;">
+                <button type="button" class="btn-secondary" onclick="app.saveAndTestGeminiKey('report')" style="font-size: 0.76rem; padding: 0.45rem 0.85rem;">
+                  🔌 Save &amp; Test Gemini API
+                </button>
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="grocery-mini-btn" style="text-decoration: none; font-size: 0.72rem;">Get Free API Key ↗</a>
+              </div>
+
+              <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; margin-bottom: 0.9rem;">
+                <button type="button" class="btn-primary" id="btnRunDeepReportAi" onclick="app.runDeepReportAiAnalysis()" style="flex: 1.4; min-width: 220px; padding: 0.65rem 1rem;">
+                  🤖 Run Deep End-of-Day AI Review (In-App Gemini)
+                </button>
+                <button type="button" class="btn-secondary" onclick="app.copyFullReportPromptForGemini()" style="flex: 1; min-width: 190px; border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">
+                  📋 Copy Complete Prompt for Gemini
+                </button>
+                <button type="button" class="btn-secondary" onclick="app.openGeminiWebWithReport()" style="flex: 1; min-width: 200px; font-weight: 700;">
+                  🚀 Copy &amp; Open Gemini Web ↗
+                </button>
+              </div>
+
+              <div id="reportDeepAiOutput" style="display: none; padding: 1rem; border-radius: 10px; background: var(--bg-elevated); border: 1px solid var(--border-light); font-size: 0.84rem; line-height: 1.65; margin-bottom: 0.85rem;"></div>
+
+              <details style="background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: 8px; padding: 0.65rem 0.8rem;">
+                <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: var(--text-secondary);">📄 Preview Complete End-of-Day Gemini Dossier Text (Food + Ingredients + Macros + 10 Micros + Sleep/HR + Medical)</summary>
+                <pre id="reportGeminiPromptPreview" style="white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 0.72rem; margin: 0.6rem 0 0; color: var(--text-secondary); max-height: 320px; overflow-y: auto;"></pre>
+              </details>
             </div>
           </div>
         </section>
@@ -2838,10 +2909,16 @@
               <h1>AI Health & Performance Coach</h1>
               <p>Autonomous AI agent with live access to your 3-Meal Diet Plan, 1-Month Workout Routine, blood reports, and daily telemetry.</p>
             </div>
-            <button class="btn-secondary" onclick="app.clearChat()">
-              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
-              <span>Clear Chat</span>
-            </button>
+            <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+              <span class="dt-pill" id="coachGeminiStatusPill">Checking Gemini...</span>
+              <button type="button" class="btn-secondary" onclick="app.navigate('report')" style="font-size: 0.76rem; padding: 0.4rem 0.75rem;">
+                🔌 Connect Gemini / Full Report
+              </button>
+              <button class="btn-secondary" onclick="app.clearChat()">
+                <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                <span>Clear Chat</span>
+              </button>
+            </div>
           </div>
 
           <div class="ai-coach-container">
@@ -4941,8 +5018,8 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.16-dash-edit-sync"></script>
-  <script src="js/supabase-client.js?v=5.9.16-dash-edit-sync"></script>
-  <script src="js/app.js?v=5.9.16-dash-edit-sync"></script>
+  <script src="js/nutrition-engine.js?v=5.9.19-gemini-eod-report"></script>
+  <script src="js/supabase-client.js?v=5.9.19-gemini-eod-report"></script>
+  <script src="js/app.js?v=5.9.19-gemini-eod-report"></script>
 </body>
 </html>

@@ -427,6 +427,9 @@ class FYNApp {
       this.loadJournal();
     } else if (viewName === 'report') {
       this.loadAiAudit();
+      if (typeof this.updateGeminiStatusBadges === 'function') this.updateGeminiStatusBadges();
+    } else if (viewName === 'ai-coach') {
+      if (typeof this.updateGeminiStatusBadges === 'function') this.updateGeminiStatusBadges();
     } else if (viewName === 'targets') {
       this.loadTargetsDedicated();
     } else if (viewName === 'medical') {
@@ -1831,38 +1834,350 @@ class FYNApp {
     }
   }
 
+  _getReportHrStorageKey(dateStr = null) {
+    const uid = this.currentUser?.id || 'guest';
+    const d = dateStr || this.selectedDate || this.getTodayDateString();
+    return `fyn_report_hr_${uid}_${d}`;
+  }
+
+  loadReportAllDayHr(sleepObj = null, fitnessObj = null) {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(this._getReportHrStorageKey()) || '{}');
+    } catch {}
+    const restVal = saved.resting_hr || (sleepObj && sleepObj.resting_hr ? sleepObj.resting_hr : '');
+    const avgVal = saved.all_day_avg_hr || (fitnessObj && fitnessObj.avg_workout_hr ? Math.round(fitnessObj.avg_workout_hr) : '');
+    const maxVal = saved.all_day_max_hr || '';
+    const hrvVal = saved.hrv_notes || '';
+
+    const elRest = document.getElementById('reportHrRest');
+    const elAvg = document.getElementById('reportHrAllDayAvg');
+    const elMax = document.getElementById('reportHrAllDayMax');
+    const elHrv = document.getElementById('reportHrHrvNotes');
+    if (elRest) elRest.value = restVal !== '' && restVal !== 0 ? restVal : '';
+    if (elAvg) elAvg.value = avgVal !== '' && avgVal !== 0 ? avgVal : '';
+    if (elMax) elMax.value = maxVal !== '' && maxVal !== 0 ? maxVal : '';
+    if (elHrv) elHrv.value = hrvVal || '';
+
+    return {
+      resting_hr: restVal ? Number(restVal) : null,
+      all_day_avg_hr: avgVal ? Number(avgVal) : null,
+      all_day_max_hr: maxVal ? Number(maxVal) : null,
+      hrv_notes: hrvVal || ''
+    };
+  }
+
+  async saveReportAllDayHr() {
+    const rest = document.getElementById('reportHrRest')?.value.trim() || '';
+    const avg = document.getElementById('reportHrAllDayAvg')?.value.trim() || '';
+    const max = document.getElementById('reportHrAllDayMax')?.value.trim() || '';
+    const hrv = document.getElementById('reportHrHrvNotes')?.value.trim() || '';
+
+    const payload = {
+      resting_hr: rest ? Number(rest) : null,
+      all_day_avg_hr: avg ? Number(avg) : null,
+      all_day_max_hr: max ? Number(max) : null,
+      hrv_notes: hrv,
+      updated_at: new Date().toISOString()
+    };
+    try {
+      localStorage.setItem(this._getReportHrStorageKey(), JSON.stringify(payload));
+    } catch {}
+    await this.renderAuditBreakdownTable();
+    this.showToast('Heart Rate & HRV telemetry saved and synced into End-of-Day Dossier.');
+  }
+
+  updateGeminiStatusBadges(customOk = null, customModel = '', customErr = '') {
+    const key = this.getConfiguredGeminiKey();
+    const pills = [
+      document.getElementById('reportGeminiStatusPill'),
+      document.getElementById('coachGeminiStatusPill')
+    ].filter(Boolean);
+    const keyInput = document.getElementById('reportGeminiKeyInput');
+    if (keyInput && !keyInput.value && key) {
+      keyInput.value = key;
+    }
+
+    for (const pill of pills) {
+      if (customOk === true) {
+        pill.textContent = `● Live Gemini Connected (${customModel || 'Gemini 3.8 Flash'})`;
+        pill.style.background = 'rgba(16, 185, 129, 0.14)';
+        pill.style.color = '#059669';
+        pill.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+      } else if (customOk === false) {
+        pill.textContent = `● API Key Error (${String(customErr || 'Check Key').slice(0, 42)})`;
+        pill.style.background = 'rgba(239, 68, 68, 0.12)';
+        pill.style.color = '#dc2626';
+        pill.style.borderColor = 'rgba(239, 68, 68, 0.35)';
+      } else if (key) {
+        pill.textContent = `● Gemini Key Saved (${key.slice(0, 6)}...${key.slice(-4)})`;
+        pill.style.background = 'rgba(212, 163, 89, 0.16)';
+        pill.style.color = 'var(--gold-dark)';
+        pill.style.borderColor = 'rgba(212, 163, 89, 0.45)';
+      } else {
+        pill.textContent = '● Copy-to-Gemini Web Ready (No API Key)';
+        pill.style.background = 'var(--bg-elevated)';
+        pill.style.color = 'var(--text-secondary)';
+        pill.style.borderColor = 'var(--border-light)';
+      }
+    }
+  }
+
+  async saveAndTestGeminiKey(source = 'report') {
+    const input = document.getElementById(source === 'report' ? 'reportGeminiKeyInput' : 'profGeminiKey');
+    const keyVal = (input ? input.value : this.getConfiguredGeminiKey()).trim();
+    if (!keyVal) {
+      alert('Paste a valid Google AI Studio API Key (starts with AIza...) or use "Copy & Open Gemini Web" with your Google account.');
+      return;
+    }
+
+    try {
+      localStorage.setItem('fyn_gemini_key', keyVal);
+    } catch {}
+    if (this.currentUser) this.currentUser.gemini_api_key = keyVal;
+    const pGemini = document.getElementById('profGeminiKey');
+    const tGemini = document.getElementById('tarGeminiKey');
+    if (pGemini) pGemini.value = keyVal;
+    if (tGemini) tGemini.value = keyVal;
+
+    // Persist to backend targets/settings non-destructively
+    try {
+      await this.apiFetch('/api/targets', {
+        method: 'POST',
+        body: { gemini_api_key: keyVal }
+      });
+    } catch {}
+
+    this.showToast('Testing connection against Google Gemini API...');
+    const testFn = window.FYN_NUTRITION_ENGINE?.testGeminiConnection;
+    if (typeof testFn === 'function') {
+      const res = await testFn(keyVal);
+      if (res.ok) {
+        this.updateGeminiStatusBadges(true, res.model);
+        this.showToast(`Gemini Connected! Live model: ${res.model}`);
+      } else {
+        this.updateGeminiStatusBadges(false, '', res.error);
+        alert(`Gemini API test failed: ${res.error}\n\nTip: Create a free key at aistudio.google.com/apikey or use "Copy & Open Gemini Web" to paste directly into gemini.google.com.`);
+      }
+    } else {
+      this.updateGeminiStatusBadges();
+    }
+  }
+
+  _collectDetailedReportSnapshot(data, rawFoods, rawWorkouts, allMeds, hrStats) {
+    const targets = data.targets || this.latestDashTargets || { calories: 1800, protein: 165, carbs: 180, fat: 60 };
+    const clinical = typeof this.getClinicalTargetsProfile === 'function'
+      ? this.getClinicalTargetsProfile(targets)
+      : { calories: targets.calories || 1800, protein: targets.protein || 165, carbs: targets.carbs || 180, fat: targets.fat || 60, fiber: 30, waterMl: 3000 };
+
+    // Merge dashboard food items, /api/food items, and local failsafe queue uniquely
+    const seenFood = new Set();
+    const mergedFoods = [];
+    const candidates = [
+      ...(Array.isArray(rawFoods) ? rawFoods : []),
+      ...(Array.isArray(data.food?.items) ? data.food.items : []),
+      ...(typeof this.getFailsafeFoodsForDate === 'function' ? this.getFailsafeFoodsForDate(this.selectedDate) : [])
+    ];
+    for (const item of candidates) {
+      if (!item) continue;
+      const itemDate = String(item.logged_date || this.selectedDate).slice(0, 10);
+      if (itemDate !== this.selectedDate) continue;
+      const sig = item.id ? `id:${item.id}` : `${item.dish_name}_${item.calories}_${item.logged_time || ''}`;
+      if (seenFood.has(sig)) continue;
+      seenFood.add(sig);
+      mergedFoods.push(item);
+    }
+
+    const totalCalories = mergedFoods.length > 0
+      ? Math.round(mergedFoods.reduce((a, b) => a + Number(b.calories || 0), 0))
+      : Math.round(Number(data.food?.total_calories || 0));
+    const totalProtein = mergedFoods.length > 0
+      ? Number(mergedFoods.reduce((a, b) => a + Number(b.protein_g ?? b.protein ?? 0), 0).toFixed(1))
+      : Number(Number(data.food?.total_protein || 0).toFixed(1));
+    const totalCarbs = mergedFoods.length > 0
+      ? Number(mergedFoods.reduce((a, b) => a + Number(b.carbs_g ?? b.carbs ?? 0), 0).toFixed(1))
+      : Number(Number(data.food?.total_carbs || 0).toFixed(1));
+    const totalFat = mergedFoods.length > 0
+      ? Number(mergedFoods.reduce((a, b) => a + Number(b.fat_g ?? b.fat ?? 0), 0).toFixed(1))
+      : Number(Number(data.food?.total_fat || 0).toFixed(1));
+    const totalFiber = mergedFoods.length > 0
+      ? Number(mergedFoods.reduce((a, b) => a + Number(b.fiber_g ?? b.fiber ?? 0), 0).toFixed(1))
+      : Number(Number(data.food?.total_fiber || 0).toFixed(1));
+
+    const micros = typeof this.computeDailyMicronutrients === 'function'
+      ? this.computeDailyMicronutrients(mergedFoods)
+      : { sodium: 0, cholesterol: 0, calcium: 0, magnesium: 0, zinc: 0, iron: 0, potassium: 0, b12: 0 };
+    // Add Phosphorus & Vitamin D from parsed meal notes
+    let totalPhosphorus = 0;
+    let totalVitD = 0;
+    for (const item of mergedFoods) {
+      if (typeof this._parseMealNotesAndMicros === 'function') {
+        const parsed = this._parseMealNotesAndMicros(item.notes);
+        totalPhosphorus += Number(parsed.micros?.phosphorus_mg || 0);
+        totalVitD += Number(parsed.micros?.vitamin_d_iu || 0);
+      }
+    }
+    micros.phosphorus = Math.round(totalPhosphorus);
+    micros.vitD = Math.round(totalVitD);
+
+    const rda = typeof this.getNutrientRdaTargets === 'function'
+      ? this.getNutrientRdaTargets(targets)
+      : { calcium: 1000, iron: 19, magnesium: 420, zinc: 17, sodium: 2000, potassium: 3500, phosphorus: 700, cholesterol: 300, b12: 2.4 };
+    rda.vitD = 600;
+
+    const workouts = (Array.isArray(rawWorkouts) ? rawWorkouts : [])
+      .filter(w => String(w.logged_date || this.selectedDate).slice(0, 10) === this.selectedDate);
+
+    const activeIllnesses = allMeds.filter(m => m.log_type === 'illness' && (m.status === 'active' || !m.end_date || m.end_date >= this.selectedDate) && m.start_date <= this.selectedDate);
+    const activeMeds = allMeds.filter(m => (m.log_type === 'tablet' || m.log_type === 'injection' || m.log_type === 'medication') && m.status === 'active' && m.start_date <= this.selectedDate && (!m.end_date || m.end_date >= this.selectedDate));
+    const latestBlood = allMeds.find(m => m.log_type === 'blood_test' && m.start_date <= this.selectedDate) || null;
+
+    const waterMl = typeof this.getWaterIntakeMl === 'function' ? this.getWaterIntakeMl(this.selectedDate) : 0;
+
+    return {
+      date: this.selectedDate,
+      user: data.user || this.currentUser || {},
+      targets,
+      clinical,
+      foodTotals: { totalCalories, totalProtein, totalCarbs, totalFat, totalFiber },
+      foods: mergedFoods,
+      micros,
+      rda,
+      fitness: data.fitness || {},
+      workouts,
+      sleep: data.sleep || {},
+      weight: data.weight || {},
+      hr: hrStats || {},
+      waterMl,
+      protocol: data.protocol || {},
+      medical: { active_illnesses: activeIllnesses, active_medications: activeMeds, latest_blood_test: latestBlood }
+    };
+  }
+
+  buildEndOfDayGeminiDossier(snap) {
+    if (!snap) return '';
+    const u = snap.user || {};
+    const f = snap.foodTotals || {};
+    const c = snap.clinical || {};
+    const fit = snap.fitness || {};
+    const s = snap.sleep || {};
+    const w = snap.weight || {};
+    const hr = snap.hr || {};
+    const m = snap.micros || {};
+    const rda = snap.rda || {};
+    const med = snap.medical || {};
+
+    const lines = [];
+    lines.push(`=== FYN END-OF-DAY PERFORMANCE & NUTRITION DOSSIER (${snap.date}) ===`);
+    lines.push(`Athlete: ${u.name || u.username || 'Client'} | Current Scale: ${w?.weight_kg ? `${w.weight_kg} kg (BF: ${w.body_fat_pct ?? '--'}%, Muscle: ${w.muscle_mass_kg ?? '--'} kg, BMI: ${w.bmi ?? '--'})` : `${u.weight_kg || '--'} kg`} | Height: ${u.height_cm || '--'} cm | Target Weight: ${u.weight_target_kg || '--'} kg`);
+    lines.push('');
+    lines.push(`1. DAILY MACRO & FIBER BUDGET VS MEDICAL TARGETS:`);
+    lines.push(`- Calories Eaten: ${f.totalCalories} / ${c.calories} kcal (${c.calories - f.totalCalories} kcal remaining)`);
+    lines.push(`- Protein: ${f.totalProtein}g / ${c.protein}g (${Math.round((f.totalProtein / Math.max(1, c.protein)) * 100)}%)`);
+    lines.push(`- Carbs: ${f.totalCarbs}g / ${c.carbs}g (${Math.round((f.totalCarbs / Math.max(1, c.carbs)) * 100)}%)`);
+    lines.push(`- Fats: ${f.totalFat}g / ${c.fat}g (${Math.round((f.totalFat / Math.max(1, c.fat)) * 100)}%)`);
+    lines.push(`- Fiber (Digestion): ${f.totalFiber}g / ${c.fiber || 30}g (${Math.round((f.totalFiber / Math.max(1, c.fiber || 30)) * 100)}%)`);
+    lines.push(`- Water Intake: ${snap.waterMl} ml / ${c.waterMl || 3000} ml`);
+    lines.push('');
+    lines.push(`2. COMPLETE MEAL, INGREDIENT & COOKING PREP LOG (${snap.foods.length} entries):`);
+    if (snap.foods.length === 0) {
+      lines.push(`- No meals logged on ${snap.date}.`);
+    } else {
+      snap.foods.forEach((meal, idx) => {
+        const parsed = typeof this._parseMealNotesAndMicros === 'function' ? this._parseMealNotesAndMicros(meal.notes) : { cleanNarration: meal.notes || '', micros: {} };
+        const timeStr = meal.logged_time ? (typeof this.formatTime12h === 'function' ? this.formatTime12h(meal.logged_time) : meal.logged_time) : 'Logged';
+        const mp = Number(meal.protein_g ?? meal.protein ?? 0).toFixed(1);
+        const mc = Number(meal.carbs_g ?? meal.carbs ?? 0).toFixed(1);
+        const mf = Number(meal.fat_g ?? meal.fat ?? 0).toFixed(1);
+        const mfib = Number(meal.fiber_g ?? meal.fiber ?? 0).toFixed(1);
+        lines.push(`  ${idx + 1}. [${meal.meal_type || 'Meal'} • ${timeStr}] ${meal.dish_name} -> ${Math.round(meal.calories || 0)} kcal (P: ${mp}g, C: ${mc}g, F: ${mf}g, Fib: ${mfib}g)`);
+        if (parsed.cleanNarration) {
+          lines.push(`     Ingredients/Prep: ${parsed.cleanNarration}`);
+        }
+        const mm = parsed.micros || {};
+        const microBits = [
+          mm.calcium_mg ? `Ca ${mm.calcium_mg}mg` : '',
+          mm.iron_mg ? `Fe ${mm.iron_mg}mg` : '',
+          mm.magnesium_mg ? `Mg ${mm.magnesium_mg}mg` : '',
+          mm.zinc_mg ? `Zn ${mm.zinc_mg}mg` : '',
+          mm.sodium_mg ? `Na ${mm.sodium_mg}mg` : '',
+          mm.potassium_mg ? `K ${mm.potassium_mg}mg` : '',
+          mm.phosphorus_mg ? `Phos ${mm.phosphorus_mg}mg` : '',
+          mm.vitamin_b12_mcg ? `B12 ${mm.vitamin_b12_mcg}mcg` : '',
+          mm.vitamin_d_iu ? `VitD ${mm.vitamin_d_iu}IU` : ''
+        ].filter(Boolean);
+        if (microBits.length > 0) {
+          lines.push(`     Meal Micros: ${microBits.join(', ')}`);
+        }
+      });
+    }
+    lines.push('');
+    lines.push(`3. MICRONUTRIENT TOTALS VS MEDICAL RDA:`);
+    lines.push(`- Calcium: ${Math.round(m.calcium || 0)} / ${rda.calcium} mg | Iron: ${Number((m.iron || 0).toFixed(1))} / ${rda.iron} mg | Magnesium: ${Math.round(m.magnesium || 0)} / ${rda.magnesium} mg`);
+    lines.push(`- Zinc: ${Number((m.zinc || 0).toFixed(1))} / ${rda.zinc} mg | Sodium: ${Math.round(m.sodium || 0)} / ${rda.sodium} mg | Potassium: ${Math.round(m.potassium || 0)} / ${rda.potassium} mg`);
+    lines.push(`- Phosphorus: ${Math.round(m.phosphorus || 0)} / ${rda.phosphorus || 700} mg | Cholesterol: ${Math.round(m.cholesterol || 0)} / ${rda.cholesterol} mg | B12: ${Number((m.b12 || 0).toFixed(2))} / ${rda.b12} mcg | Vit D: ${Math.round(m.vitD || 0)} / ${rda.vitD || 600} IU`);
+    lines.push('');
+    lines.push(`4. HEART RATE, SLEEP ARCHITECTURE & GARMIN OUTPUT:`);
+    lines.push(`- Heart Rate & Recovery: Sleep Resting HR: ${hr.resting_hr || s?.resting_hr || '--'} bpm | All-Day Avg HR: ${hr.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm | All-Day Max HR: ${hr.all_day_max_hr || '--'} bpm | HRV/Stress: ${hr.hrv_notes || '--'}`);
+    lines.push(`- Sleep: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Garmin Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
+    lines.push(`- Activity & Burn: ${fit.total_active_burn || 0} / ${snap.targets?.burn_goal || 600} kcal burned | ${fit.total_steps || 0} / ${snap.targets?.steps || 10000} steps | ${(fit.total_distance || 0).toFixed(1)} km`);
+    if (snap.workouts.length > 0) {
+      snap.workouts.forEach((wo, i) => {
+        lines.push(`  Workout ${i + 1}: ${wo.activity_type || 'Training'} (${wo.duration_mins || 0} min, ${wo.calories_burned || 0} kcal, Avg HR ${wo.avg_hr || '--'} bpm, ${wo.steps || 0} steps)`);
+      });
+    }
+    lines.push('');
+    lines.push(`5. MEDICAL, MEDICATIONS & BLOOD TESTS:`);
+    lines.push(`- Active Illness: ${med.active_illnesses?.length ? med.active_illnesses.map(x => `${x.title} (${x.severity})`).join(', ') : 'None'}`);
+    lines.push(`- Medications/Injections: ${med.active_medications?.length ? med.active_medications.map(x => `${x.title} ${x.dosage || ''} (${x.timing || 'Daily'})`).join(', ') : 'None'}`);
+    lines.push(`- Latest Blood Work: ${med.latest_blood_test ? `${med.latest_blood_test.start_date} - ${med.latest_blood_test.title}: ${med.latest_blood_test.notes || ''}` : 'None recorded'}`);
+    lines.push('');
+    lines.push(`=== REQUEST FOR GEMINI CLINICAL COACH ===`);
+    lines.push(`Please analyze my full day above: (1) Audit every meal & ingredient for true calorie/protein density, digestion/fiber timing, and micronutrient gaps; (2) Give concrete ingredient quantity tweaks so I hit high protein without sacrificing taste; (3) Evaluate my Sleep + Resting HR + All-Day HR + HRV recovery readiness; and (4) Design my exact next-day meal & workout plan with exact gram quantities tailored to my Indian diet & body composition goal.`);
+    return lines.join('\n');
+  }
+
   async renderAuditBreakdownTable(auditData = null) {
     const container = document.getElementById('auditBreakdownTable');
+    const detailContainer = document.getElementById('reportDetailedSections');
     if (!container) return;
 
     try {
-      const data = await this.apiFetch(`/api/dashboard?date=${this.selectedDate}`);
-      const f = data.food || {};
-      const fit = data.fitness || {};
-      const s = data.sleep || {};
-      const w = data.weight || {};
+      const [data, foodRes, fitRes, medRes] = await Promise.all([
+        this.apiFetch(`/api/dashboard?date=${this.selectedDate}`),
+        this.apiFetch(`/api/food?date=${this.selectedDate}`).catch(() => ({ items: [] })),
+        this.apiFetch('/api/fitness').catch(() => ({ items: [] })),
+        this.apiFetch('/api/medical').catch(() => ({ items: [] }))
+      ]);
 
-      // Fetch latest medical details
-      let medDetails = auditData?.medical || null;
-      if (!medDetails) {
-        try {
-          const mRes = await this.apiFetch('/api/medical');
-          const allMeds = mRes.items || [];
-          medDetails = {
-            active_illnesses: allMeds.filter(m => m.log_type === 'illness' && (m.status === 'active' || !m.end_date || m.end_date >= this.selectedDate) && m.start_date <= this.selectedDate),
-            active_medications: allMeds.filter(m => (m.log_type === 'tablet' || m.log_type === 'injection' || m.log_type === 'medication') && m.status === 'active'),
-            latest_blood_test: allMeds.find(m => m.log_type === 'blood_test' && m.start_date <= this.selectedDate) || null
-          };
-        } catch (e) {}
-      }
+      const hrStats = this.loadReportAllDayHr(data.sleep || {}, data.fitness || {});
+      const allMeds = medRes?.items || [];
+      const snap = this._collectDetailedReportSnapshot(
+        data,
+        foodRes?.items || [],
+        fitRes?.items || [],
+        allMeds,
+        hrStats
+      );
+      this.latestReportSnapshot = snap;
 
-      const activeIllnesses = medDetails?.active_illnesses || [];
-      const activeMeds = medDetails?.active_medications || [];
-      const latestBlood = medDetails?.latest_blood_test || null;
+      const dossierText = this.buildEndOfDayGeminiDossier(snap);
+      this.latestReportPromptText = dossierText;
+      const previewEl = document.getElementById('reportGeminiPromptPreview');
+      if (previewEl) previewEl.textContent = dossierText;
+      this.updateGeminiStatusBadges();
+
+      const f = snap.foodTotals;
+      const c = snap.clinical;
+      const fit = snap.fitness || {};
+      const s = snap.sleep || {};
+      const w = snap.weight || {};
+      const activeIllnesses = snap.medical.active_illnesses || [];
+      const activeMeds = snap.medical.active_medications || [];
+      const latestBlood = snap.medical.latest_blood_test || null;
 
       let medHeadline = 'Baseline Healthy';
       let medSub = 'No active illness or acute medications reported';
-
       if (activeIllnesses.length > 0) {
         medHeadline = `Active: ${activeIllnesses[0].title}`;
         medSub = `${activeIllnesses[0].severity || 'Moderate'} severity · Rest & electrolyte hydration protocol`;
@@ -1875,59 +2190,300 @@ class FYNApp {
       }
 
       container.innerHTML = `
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.9rem;">
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
-            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">1. Nutrition Telemetry</div>
-            <div style="font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem;">${f.total_calories || 0} kcal consumed</div>
-            <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.2rem;">
-              Protein: ${f.total_protein || 0}g • Carbs: ${f.total_carbs || 0}g • Fat: ${f.total_fat || 0}g
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">1. Nutrition & Digestion</div>
+            <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${f.totalCalories} / ${c.calories} kcal</div>
+            <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
+              P: <strong>${f.totalProtein}g</strong>/${c.protein}g · C: ${f.totalCarbs}g · F: ${f.totalFat}g · Fib: <strong>${f.totalFiber}g</strong>/${c.fiber || 30}g
             </div>
           </div>
 
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
-            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Garmin Workout Output</div>
-            <div style="font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem;">${fit.total_active_burn || 0} kcal active burn</div>
-            <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.2rem;">
-              ${fit.total_steps || 0} steps • ${fit.total_distance || 0} km • Avg HR: ${Math.round(fit.avg_workout_hr || 0)} bpm
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Heart Rate & Activity</div>
+            <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${fit.total_active_burn || 0} kcal · ${hrStats.resting_hr || s?.resting_hr || '--'} bpm Rest</div>
+            <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
+              Avg HR: ${hrStats.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm · Max HR: ${hrStats.all_day_max_hr || '--'} bpm · ${fit.total_steps || 0} steps
             </div>
           </div>
 
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
             <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">3. Sleep Architecture</div>
-            <div style="font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem;">${s && s.total_hours ? (this.formatSleepDuration(s.total_hours) + ' (Score ' + (s.sleep_score || 0) + ')') : 'Not logged'}</div>
-            <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.2rem;">
-              ${s && s.total_hours ? `Deep: ${this.formatSleepDuration(s.deep_hours)} • REM: ${this.formatSleepDuration(s.rem_hours)} • Light: ${this.formatSleepDuration(s.light_hours || 0)} • Rest HR: ${s.resting_hr || 52} bpm` : 'Sync Garmin Sleep screenshot'}
+            <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${s && s.total_hours ? (this.formatSleepDuration(s.total_hours) + ' (Score ' + (s.sleep_score || 0) + ')') : 'Not logged'}</div>
+            <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
+              ${s && s.total_hours ? `Deep: ${this.formatSleepDuration(s.deep_hours)} • REM: ${this.formatSleepDuration(s.rem_hours)} • Light: ${this.formatSleepDuration(s.light_hours || 0)} • Rest HR: ${s.resting_hr || hrStats.resting_hr || '--'} bpm` : 'Sync Garmin Sleep screenshot'}
             </div>
           </div>
 
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
-            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">4. HealthifyMe Smart Scale</div>
-            <div style="font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem;">${w ? (w.weight_kg + ' kg') : 'Not logged'}</div>
-            <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.2rem;">
-              ${w ? [
-                w.body_fat_pct != null && w.body_fat_pct !== '' ? `Body Fat: ${w.body_fat_pct}%` : null,
-                w.muscle_mass_kg != null && w.muscle_mass_kg !== '' ? `Muscle: ${w.muscle_mass_kg} kg` : null,
-                w.bmi != null && w.bmi !== '' ? `BMI: ${w.bmi}` : null
-              ].filter(Boolean).join(' • ') || 'Scale weight logged' : 'Sync scale screenshot'}
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">4. Smart Scale & Hydration</div>
+            <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${w && w.weight_kg ? (w.weight_kg + ' kg') : 'Not logged'}</div>
+            <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
+              ${w && w.weight_kg ? `BF: ${w.body_fat_pct ?? '--'}% · Muscle: ${w.muscle_mass_kg ?? '--'}kg` : 'Sync scale screenshot'} · Water: ${snap.waterMl} ml
             </div>
           </div>
 
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
             <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">5. Clinical & Medical Protocol</div>
-            <div style="font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem; color: ${activeIllnesses.length > 0 ? '#ef4444' : 'var(--text-primary)'};">${medHeadline}</div>
-            <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.2rem;">
+            <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem; color: ${activeIllnesses.length > 0 ? '#ef4444' : 'var(--text-primary)'};">${medHeadline}</div>
+            <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
               ${medSub}
             </div>
           </div>
         </div>
       `;
+
+      if (detailContainer) {
+        const esc = (str) => String(str || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        const thresholdBarsHtml = typeof this._buildThresholdBarsHtml === 'function'
+          ? this._buildThresholdBarsHtml({
+              calories: f.totalCalories,
+              protein: f.totalProtein,
+              carbs: f.totalCarbs,
+              fat: f.totalFat,
+              fiber: f.totalFiber
+            }, c)
+          : '';
+
+        const microSpecs = [
+          { label: 'Calcium (Bones & Muscle)', cur: snap.micros.calcium || 0, target: snap.rda.calcium || 1000, unit: 'mg' },
+          { label: 'Iron (Oxygen & Energy)', cur: snap.micros.iron || 0, target: snap.rda.iron || 19, unit: 'mg', dec: 1 },
+          { label: 'Magnesium (Sleep & HRV)', cur: snap.micros.magnesium || 0, target: snap.rda.magnesium || 420, unit: 'mg' },
+          { label: 'Zinc (Immunity & Hormones)', cur: snap.micros.zinc || 0, target: snap.rda.zinc || 17, unit: 'mg', dec: 1 },
+          { label: 'Potassium (Electrolytes)', cur: snap.micros.potassium || 0, target: snap.rda.potassium || 3500, unit: 'mg' },
+          { label: 'Sodium (Upper Budget)', cur: snap.micros.sodium || 0, target: snap.rda.sodium || 2000, unit: 'mg', cap: true },
+          { label: 'Phosphorus (Cellular ATP)', cur: snap.micros.phosphorus || 0, target: snap.rda.phosphorus || 700, unit: 'mg' },
+          { label: 'Cholesterol (Upper Limit)', cur: snap.micros.cholesterol || 0, target: snap.rda.cholesterol || 300, unit: 'mg', cap: true },
+          { label: 'Vitamin B12 (Nerve/RBC)', cur: snap.micros.b12 || 0, target: snap.rda.b12 || 2.4, unit: 'mcg', dec: 2 },
+          { label: 'Vitamin D (Endocrine)', cur: snap.micros.vitD || 0, target: snap.rda.vitD || 600, unit: 'IU' }
+        ];
+
+        const microCardsHtml = microSpecs.map(spec => {
+          const val = spec.dec ? Number(Number(spec.cur).toFixed(spec.dec)) : Math.round(spec.cur);
+          const pct = Math.min(100, Math.round((Number(spec.cur) / Math.max(1, spec.target)) * 100));
+          const warn = spec.cap ? Number(spec.cur) > spec.target : Number(spec.cur) < spec.target * 0.5;
+          const color = spec.cap ? (warn ? '#ef4444' : '#10b981') : (pct >= 80 ? '#10b981' : pct >= 45 ? '#f59e0b' : '#ef4444');
+          return `
+            <div style="padding: 0.72rem 0.85rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: 10px;">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem;">
+                <span style="font-size: 0.76rem; font-weight: 700;">${spec.label}</span>
+                <span style="font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700; color: ${color};">${val}/${spec.target}${spec.unit}</span>
+              </div>
+              <div style="height: 5px; background: rgba(148,163,184,0.22); border-radius: 99px; margin-top: 0.4rem; overflow: hidden;">
+                <div style="height: 100%; width: ${pct}%; background: ${color}; border-radius: 99px;"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const mealsHtml = snap.foods.length === 0
+          ? `<div style="padding: 1rem; border-radius: 10px; background: var(--bg-elevated); color: var(--text-muted); font-size: 0.82rem;">No meals logged for ${this.selectedDate}. Log a meal in Food & Meals or tap + Update Data.</div>`
+          : snap.foods.map((meal, idx) => {
+              const parsed = typeof this._parseMealNotesAndMicros === 'function' ? this._parseMealNotesAndMicros(meal.notes) : { cleanNarration: meal.notes || '', micros: {} };
+              const timeStr = meal.logged_time ? (typeof this.formatTime12h === 'function' ? this.formatTime12h(meal.logged_time) : meal.logged_time) : 'Logged';
+              const mm = parsed.micros || {};
+              const microChips = [
+                mm.calcium_mg ? `Ca: ${mm.calcium_mg}mg` : '',
+                mm.iron_mg ? `Fe: ${mm.iron_mg}mg` : '',
+                mm.magnesium_mg ? `Mg: ${mm.magnesium_mg}mg` : '',
+                mm.zinc_mg ? `Zn: ${mm.zinc_mg}mg` : '',
+                mm.sodium_mg ? `Na: ${mm.sodium_mg}mg` : '',
+                mm.potassium_mg ? `K: ${mm.potassium_mg}mg` : '',
+                mm.phosphorus_mg ? `Phos: ${mm.phosphorus_mg}mg` : '',
+                mm.vitamin_b12_mcg ? `B12: ${mm.vitamin_b12_mcg}mcg` : ''
+              ].filter(Boolean);
+              return `
+                <div style="padding: 0.9rem 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: 12px;">
+                  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap;">
+                    <div>
+                      <span style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--gold-dark);">${idx + 1}. ${esc(meal.meal_type || 'Meal')} · ${esc(timeStr)}</span>
+                      <div style="font-size: 0.95rem; font-weight: 800; margin-top: 0.15rem;">${esc(meal.dish_name || 'Logged Meal')}</div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                      <span style="font-family: var(--font-mono); font-size: 0.85rem; font-weight: 800;">${Math.round(meal.calories || 0)} kcal</span>
+                      ${meal.id && !String(meal.id).startsWith('local_') ? `<button type="button" class="btn-secondary" onclick="app.openEditFoodModal(${JSON.stringify(meal.id)})" style="font-size: 0.7rem; padding: 0.2rem 0.55rem;">✏️ Edit Ingredients</button>` : ''}
+                    </div>
+                  </div>
+                  <div style="display: flex; gap: 0.85rem; flex-wrap: wrap; font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.45rem;">
+                    <span>Protein: <strong>${Number(meal.protein_g ?? meal.protein ?? 0).toFixed(1)}g</strong></span>
+                    <span>Carbs: <strong>${Number(meal.carbs_g ?? meal.carbs ?? 0).toFixed(1)}g</strong></span>
+                    <span>Fat: <strong>${Number(meal.fat_g ?? meal.fat ?? 0).toFixed(1)}g</strong></span>
+                    <span>Fiber: <strong>${Number(meal.fiber_g ?? meal.fiber ?? 0).toFixed(1)}g</strong></span>
+                  </div>
+                  ${parsed.cleanNarration ? `<div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.45rem; padding: 0.45rem 0.65rem; background: var(--bg-surface); border-radius: 8px; border: 1px dashed var(--border-light); line-height: 1.45;"><strong>Ingredients & Preparation:</strong> ${esc(parsed.cleanNarration)}</div>` : ''}
+                  ${microChips.length > 0 ? `<div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.45rem;">${microChips.map(ch => `<span class="dt-pill" style="font-size: 0.69rem; padding: 2px 7px;">${ch}</span>`).join('')}</div>` : ''}
+                </div>
+              `;
+            }).join('');
+
+        const workoutRowsHtml = snap.workouts.length === 0
+          ? `<span style="font-size: 0.8rem; color: var(--text-muted);">No workout sessions logged for ${this.selectedDate}.</span>`
+          : snap.workouts.map(wo => `
+              <div style="padding: 0.65rem 0.85rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: 10px; display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                <div>
+                  <strong style="font-size: 0.84rem;">${esc(wo.activity_type || 'Workout')}</strong>
+                  <div style="font-size: 0.74rem; color: var(--text-secondary);">${wo.duration_mins || 0} mins · ${wo.steps || 0} steps · ${(wo.distance_km || 0).toFixed(2)} km · Avg HR ${wo.avg_hr || '--'} bpm</div>
+                </div>
+                <span class="dt-pill" style="font-weight: 700;">-${Math.round(wo.calories_burned || 0)} kcal</span>
+              </div>
+            `).join('');
+
+        detailContainer.innerHTML = `
+          <div class="panel-box">
+            <div class="panel-box-header" style="margin-bottom: 0.75rem;">
+              <div>
+                <h3 style="margin: 0;">Complete Meals, Ingredients & Cooking Breakdown (${snap.foods.length})</h3>
+                <p style="font-size: 0.76rem; color: var(--text-muted); margin: 0.2rem 0 0;">Every item eaten on ${this.selectedDate} with full macro/fiber thresholds and ingredient notes.</p>
+              </div>
+            </div>
+            ${thresholdBarsHtml ? `<div style="margin-bottom: 1rem;">${thresholdBarsHtml}</div>` : ''}
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">${mealsHtml}</div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-box-header" style="margin-bottom: 0.75rem;">
+              <div>
+                <h3 style="margin: 0;">10-Point Micronutrient Matrix vs Medical RDA</h3>
+                <p style="font-size: 0.76rem; color: var(--text-muted); margin: 0.2rem 0 0;">Computed from your actual ingredient tables & nutrition labels for ${c.calories} kcal medical goal.</p>
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 0.7rem;">
+              ${microCardsHtml}
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-box-header" style="margin-bottom: 0.65rem;">
+              <h3 style="margin: 0;">Workouts, Sleep, HR & Clinical Summary</h3>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+              ${workoutRowsHtml}
+              <div style="font-size: 0.79rem; color: var(--text-secondary); padding: 0.65rem 0.85rem; background: var(--bg-elevated); border-radius: 10px; border: 1px solid var(--border-light);">
+                <strong>Recovery & Medical Context:</strong> Sleep Resting HR: <strong>${hrStats.resting_hr || s?.resting_hr || '--'} bpm</strong> · All-Day Avg HR: <strong>${hrStats.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm</strong> · All-Day Max HR: <strong>${hrStats.all_day_max_hr || '--'} bpm</strong>${hrStats.hrv_notes ? ` · HRV/Stress: <strong>${esc(hrStats.hrv_notes)}</strong>` : ''} · Meds Active: <strong>${activeMeds.length}</strong>${latestBlood ? ` · Blood Test (${esc(latestBlood.start_date)}): <strong>${esc(latestBlood.title)}</strong>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
     } catch (e) {
-      console.error(e);
+      console.error('renderAuditBreakdownTable error:', e);
+    }
+  }
+
+  async copyFullReportPromptForGemini() {
+    let text = this.latestReportPromptText;
+    if (!text && typeof this.renderAuditBreakdownTable === 'function') {
+      await this.renderAuditBreakdownTable();
+      text = this.latestReportPromptText;
+    }
+    if (!text) {
+      alert('Report data not ready yet. Click Refresh Metrics first.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      this.showToast('Complete End-of-Day Report copied! Paste directly into Google Gemini.');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      this.showToast('Complete End-of-Day Report copied! Paste directly into Gemini.');
+    }
+  }
+
+  async openGeminiWebWithReport() {
+    await this.copyFullReportPromptForGemini();
+    const w = window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+    if (!w) {
+      this.showToast('Report copied! Open gemini.google.com and press Paste (Cmd/Ctrl+V).');
+    }
+  }
+
+  _buildLocalClinicalDeepReview(snap) {
+    const f = snap.foodTotals || {};
+    const c = snap.clinical || {};
+    const m = snap.micros || {};
+    const rda = snap.rda || {};
+    const hr = snap.hr || {};
+    const s = snap.sleep || {};
+    const pGap = Math.max(0, Math.round((c.protein || 165) - (f.totalProtein || 0)));
+    const fibGap = Math.max(0, Math.round((c.fiber || 30) - (f.totalFiber || 0)));
+    const lowMicros = [];
+    if ((m.calcium || 0) < (rda.calcium || 1000) * 0.6) lowMicros.push(`Calcium (${Math.round(m.calcium || 0)}/${rda.calcium}mg)`);
+    if ((m.iron || 0) < (rda.iron || 19) * 0.6) lowMicros.push(`Iron (${Number((m.iron || 0).toFixed(1))}/${rda.iron}mg)`);
+    if ((m.magnesium || 0) < (rda.magnesium || 420) * 0.6) lowMicros.push(`Magnesium (${Math.round(m.magnesium || 0)}/${rda.magnesium}mg)`);
+    if ((m.zinc || 0) < (rda.zinc || 17) * 0.6) lowMicros.push(`Zinc (${Number((m.zinc || 0).toFixed(1))}/${rda.zinc}mg)`);
+    if ((m.b12 || 0) < (rda.b12 || 2.4) * 0.6) lowMicros.push(`Vit B12 (${Number((m.b12 || 0).toFixed(2))}/${rda.b12}mcg)`);
+
+    const restHr = hr.resting_hr || s?.resting_hr;
+    const hrLine = restHr
+      ? `Resting HR is ${restHr} bpm (All-day avg ${hr.all_day_avg_hr || '--'} bpm) paired with ${s?.total_hours ? this.formatSleepDuration(s.total_hours) : 'unlogged'} sleep.`
+      : 'Log Garmin Sleep & Resting/All-Day HR above for autonomic recovery scoring.';
+
+    return `
+      <div style="font-weight: 800; color: var(--gold-dark); margin-bottom: 0.5rem;">Clinical Precision Review (${snap.date}) — Local Fallback Engine</div>
+      <p style="margin: 0 0 0.5rem;"><strong>1. Macro & Digestion Audit:</strong> ${f.totalCalories}/${c.calories} kcal eaten. Protein is ${pGap > 0 ? `${pGap}g below target` : 'on target'}; Fiber is ${fibGap > 0 ? `${fibGap}g short (${f.totalFiber}/${c.fiber || 30}g) — add 15g chia seeds/psyllium or roasted bhindi/salad before dinner` : 'optimal for gut transit'}.</p>
+      <p style="margin: 0 0 0.5rem;"><strong>2. Micronutrient Gaps:</strong> ${lowMicros.length ? `Under 60% RDA: ${lowMicros.join(', ')}. Consider curd/paneer (Ca), spinach + lemon (Fe), pumpkin seeds/almonds (Mg/Zn).` : 'Balanced micronutrient coverage across core minerals.'}</p>
+      <p style="margin: 0 0 0.5rem;"><strong>3. Heart Rate & Sleep Recovery:</strong> ${hrLine}</p>
+      <p style="margin: 0; font-size: 0.78rem; color: var(--text-muted);"><em>For deep custom next-day meal plans from Google Gemini: paste an AI Studio API key above, OR click "Copy & Open Gemini Web" to paste your full report into gemini.google.com.</em></p>
+    `;
+  }
+
+  async runDeepReportAiAnalysis() {
+    const outEl = document.getElementById('reportDeepAiOutput');
+    const btn = document.getElementById('btnRunDeepReportAi');
+    if (!this.latestReportPromptText) {
+      await this.renderAuditBreakdownTable();
+    }
+    const snap = this.latestReportSnapshot;
+    const dossier = this.latestReportPromptText;
+    const key = this.getConfiguredGeminiKey();
+
+    if (outEl) {
+      outEl.style.display = 'block';
+      outEl.innerHTML = `<span style="color: var(--gold-dark); font-weight: 700;">Analyzing your full meals, ingredients, micros, sleep, and heart rate with Gemini...</span>`;
+    }
+    if (btn) btn.disabled = true;
+
+    try {
+      if (key && window.FYN_NUTRITION_ENGINE?.callGeminiText) {
+        const res = await window.FYN_NUTRITION_ENGINE.callGeminiText(dossier, key, {
+          systemInstruction: 'You are FYN Clinical Performance & Indian Nutrition Specialist. Be concrete, cite the user exact food weights, macro gaps, micronutrient gaps, Resting HR / All-Day HR / HRV, sleep stages, and give specific next-day meal quantities in grams without vague fluff.',
+          temperature: 0.25,
+          maxOutputTokens: 1600
+        });
+        if (res.ok && res.text) {
+          this.updateGeminiStatusBadges(true, res.model);
+          const formatted = String(res.text)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\n/g, '<br>');
+          if (outEl) {
+            outEl.innerHTML = `<div style="font-size: 0.74rem; font-weight: 700; color: #059669; margin-bottom: 0.55rem;">✓ Live Google Gemini Analysis (${res.model})</div><div>${formatted}</div>`;
+          }
+          if (btn) btn.disabled = false;
+          return;
+        }
+        this.updateGeminiStatusBadges(false, '', res.error);
+      }
+
+      if (outEl && snap) {
+        outEl.innerHTML = this._buildLocalClinicalDeepReview(snap);
+      }
+    } catch (e) {
+      if (outEl && snap) {
+        outEl.innerHTML = this._buildLocalClinicalDeepReview(snap);
+      }
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
   // -------------------------------------------------------------
-  // INTERACTIVE AI PERFORMANCE COACH AGENT (/api/ai/chat)
+  // INTERACTIVE AI PERFORMANCE COACH AGENT (Live Gemini + /api/ai/chat)
   // -------------------------------------------------------------
   async sendChatMessage(e) {
     if (e) e.preventDefault();
@@ -1939,14 +2495,38 @@ class FYNApp {
     input.value = '';
     this.appendChatBubble(msg, 'user');
 
-    // Add typing bubble
     const typingId = 'typingBubble_' + Date.now();
     this.appendTypingBubble(typingId);
 
     try {
+      const geminiKey = this.getConfiguredGeminiKey();
+      // Prefer direct live Gemini 3.8 / 3.6 / 4 with full daily telemetry dossier when key is present
+      if (geminiKey && window.FYN_NUTRITION_ENGINE?.callGeminiText) {
+        if (!this.latestReportPromptText && typeof this.renderAuditBreakdownTable === 'function') {
+          try { await this.renderAuditBreakdownTable(); } catch {}
+        }
+        const contextDossier = this.latestReportPromptText || `Date: ${this.selectedDate}`;
+        const historySnippet = (this.chatHistory || []).slice(-6).map(h => `${h.role.toUpperCase()}: ${h.content}`).join('\n');
+        const prompt = `${contextDossier}\n\n${historySnippet ? `RECENT CHAT:\n${historySnippet}\n\n` : ''}USER QUESTION: ${msg}`;
+        const gRes = await window.FYN_NUTRITION_ENGINE.callGeminiText(prompt, geminiKey, {
+          systemInstruction: 'You are FYN AI Coach (Sports Nutrition, Garmin Sleep/HR Telemetry & Indian Meal Optimization). Answer directly using exact numbers from the user telemetry above.',
+          temperature: 0.3,
+          maxOutputTokens: 1200
+        });
+        if (gRes.ok && gRes.text) {
+          this.updateGeminiStatusBadges(true, gRes.model);
+          this.removeTypingBubble(typingId);
+          this.appendChatBubble(`${gRes.text}\n\n_(Powered by ${gRes.model})_`, 'agent');
+          this.chatHistory.push({ role: 'user', content: msg });
+          this.chatHistory.push({ role: 'assistant', content: gRes.text });
+          return;
+        }
+        this.updateGeminiStatusBadges(false, '', gRes.error);
+      }
+
       const res = await this.apiFetch('/api/ai/chat', {
         method: 'POST',
-        body: { message: msg, history: this.chatHistory }
+        body: { message: msg, history: this.chatHistory, gemini_api_key: geminiKey }
       });
 
       this.removeTypingBubble(typingId);

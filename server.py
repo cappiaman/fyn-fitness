@@ -994,7 +994,7 @@ def analyze_with_gemini(image_path: str = "", image_base64: str = "", mime_type:
                 "weight": "Analyze this scale screenshot. Extract weight_kg, body_fat_pct, muscle_mass_kg, bmi, visceral_fat. Respond ONLY in JSON."
             }
             prompt = prompts.get(category, prompts["auto"])
-            for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+            for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
                 try:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
                     payload = {
@@ -1622,7 +1622,7 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                         }
                     })
 
-            for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+            for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
                 try:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
                     payload = {
@@ -2132,7 +2132,7 @@ Return STRICT JSON only (no markdown):
   "dietitian_summary": "1-2 sentence fitness & high-protein tip"
 }}
 """
-        for model_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+        for model_name in ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"]:
             try:
                 g_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
                 payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.15}}
@@ -2185,7 +2185,7 @@ Return STRICT JSON only:
   ]
 }
 """
-        for model_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+        for model_name in ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"]:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
                 payload = {
@@ -2321,7 +2321,7 @@ def analyze_grocery_photo(image_path: str = "", image_base64: str = "", mime_typ
                 "Respond ONLY with JSON: "
                 '{"item_name": string, "category": string, "quantity": float, "unit": string, "valid_upto": string, "notes": string}'
             )
-            for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+            for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
                 try:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
                     payload = {
@@ -2408,7 +2408,6 @@ def estimate_indian_food_macros(query: str, api_key: str = ""):
     key = api_key or os.environ.get("GEMINI_API_KEY", "")
     if key:
         try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={key}"
             prompt = (
                 f"You are an expert Indian clinical nutritionist calibrated to HealthifyMe and National Institute of Nutrition (NIN) standards.\n"
                 f"The user entered this Indian meal or food description: '{query}'.\n"
@@ -2417,22 +2416,27 @@ def estimate_indian_food_macros(query: str, api_key: str = ""):
                 f"Respond ONLY with a JSON object in this exact schema without markdown:\n"
                 f"{{\"dish_name\": string, \"meal_type\": string, \"calories\": int, \"protein\": float, \"carbs\": float, \"fat\": float, \"fiber\": float, \"notes\": string, \"source\": \"HealthifyMe AI Engine\"}}"
             )
-            payload = {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
-            }
-            req = urllib.request.Request(
-                url, data=json.dumps(payload).encode('utf-8'),
-                headers={"Content-Type": "application/json"}, method="POST"
-            )
-            with urllib.request.urlopen(req, timeout=10) as response:
-                res_body = response.read().decode('utf-8')
-                res_json = json.loads(res_body)
-                raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
-                clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
-                data = json.loads(clean_text)
-                data['healthifyme_source'] = True
-                return data
+            for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                    payload = {
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
+                    }
+                    req = urllib.request.Request(
+                        url, data=json.dumps(payload).encode('utf-8'),
+                        headers={"Content-Type": "application/json"}, method="POST"
+                    )
+                    with urllib.request.urlopen(req, timeout=10) as response:
+                        res_body = response.read().decode('utf-8')
+                        res_json = json.loads(res_body)
+                        raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
+                        clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
+                        data = json.loads(clean_text)
+                        data['healthifyme_source'] = True
+                        return data
+                except Exception:
+                    continue
         except Exception as e:
             print(f"[Gemini Food AI Warning]: {e}. Falling back to HealthifyMe Local Database.")
 
@@ -2957,23 +2961,27 @@ Answer the user's questions with direct precision, referencing their exact data,
     key = user.get('gemini_api_key', '') or os.environ.get("GEMINI_API_KEY", "")
     if key:
         try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={key}"
-            contents = [{"role": "user", "parts": [{"text": system_prompt + "\n\nUser Question: " + message}]}]
-            payload = {
-                "contents": contents,
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 800}
-            }
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={"Content-Type": "application/json"},
-                method="POST"
-            )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                res_body = response.read().decode('utf-8')
-                res_json = json.loads(res_body)
-                reply = res_json['candidates'][0]['content']['parts'][0]['text']
-                return reply.strip()
+            for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                    contents = [{"role": "user", "parts": [{"text": system_prompt + "\n\nUser Question: " + message}]}]
+                    payload = {
+                        "contents": contents,
+                        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 1200}
+                    }
+                    req = urllib.request.Request(
+                        url,
+                        data=json.dumps(payload).encode('utf-8'),
+                        headers={"Content-Type": "application/json"},
+                        method="POST"
+                    )
+                    with urllib.request.urlopen(req, timeout=15) as response:
+                        res_body = response.read().decode('utf-8')
+                        res_json = json.loads(res_body)
+                        reply = res_json['candidates'][0]['content']['parts'][0]['text']
+                        return reply.strip()
+                except Exception:
+                    continue
         except Exception as e:
             print(f"[AI Agent Gemini Call Warning]: {e}. Falling back to Intelligent Telemetry Reasoner.")
 
