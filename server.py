@@ -1785,33 +1785,40 @@ HEALTHIFYME_INDIAN_FOODS_DB = [
 # User Go-To Recipes & Master Grocery Catalog (From Meal Plan PDF)
 # -------------------------------------------------------------
 MASTER_GROCERY_ITEMS = [
-    {"item_name": "Low-Fat / Fresh Paneer", "category": "Protein & Dairy", "default_qty": 700, "unit": "g", "aliases": ["paneer", "low-fat paneer", "fresh paneer", "paneer cubes", "grated paneer", "crumbled paneer"]},
-    {"item_name": "Skyr / High-Protein Greek Yogurt", "category": "Protein & Dairy", "default_qty": 700, "unit": "g", "aliases": ["skyr", "skyr yogurt", "greek yogurt", "hung curd", "curd", "yogurt"]},
+    {"item_name": "Normal Homemade Paneer", "category": "Protein & Dairy", "default_qty": 700, "unit": "g", "aliases": ["normal homemade paneer", "homemade paneer", "homemade full-milk paneer", "paneer", "fresh paneer", "paneer cubes", "grated paneer", "crumbled paneer"]},
+    {"item_name": "Chicken Breast (Boneless)", "category": "Protein & Poultry", "default_qty": 1000, "unit": "g", "aliases": ["chicken breast", "boneless chicken breast", "air-fried boneless chicken breast", "tandoori chicken", "minced boneless chicken breast", "chicken"]},
+    {"item_name": "Whole Eggs", "category": "Protein & Eggs", "default_qty": 12, "unit": "pcs", "aliases": ["whole eggs", "whole egg", "eggs", "egg"]},
+    {"item_name": "Egg Whites", "category": "Protein & Eggs", "default_qty": 500, "unit": "g", "aliases": ["egg whites", "egg white", "boiled egg whites"]},
+    {"item_name": "Toned Milk (3% Fat)", "category": "Protein & Dairy", "default_qty": 1000, "unit": "ml", "aliases": ["toned milk", "3% milk", "amul taaza"]},
+    {"item_name": "Skyr / High-Protein Greek Yogurt", "category": "Protein & Dairy", "default_qty": 700, "unit": "g", "aliases": ["skyr", "skyr yogurt", "greek yogurt", "spiced skyr", "skyr-mint dressing", "curd", "yogurt"]},
     {"item_name": "Silken Tofu", "category": "Protein & Dairy", "default_qty": 200, "unit": "g", "aliases": ["silken tofu", "tofu"]},
     {"item_name": "Button Mushrooms", "category": "Produce", "default_qty": 450, "unit": "g", "aliases": ["button mushrooms", "mushroom", "mushrooms", "sauteed mushrooms", "sliced mushrooms"]},
-    {"item_name": "Broccoli", "category": "Produce", "default_qty": 500, "unit": "g", "aliases": ["broccoli", "broccoli florets", "blanched broccoli", "boiled broccoli", "steamed broccoli"]},
-    {"item_name": "Onions, Tomatoes, Cucumber", "category": "Produce", "default_qty": 750, "unit": "g", "aliases": ["onion", "onions", "tomato", "tomatoes", "cucumber", "tomato puree", "tomato-onion"]},
-    {"item_name": "Carrots", "category": "Produce", "default_qty": 400, "unit": "g", "aliases": ["carrot", "carrots"]},
+    {"item_name": "Broccoli", "category": "Produce", "default_qty": 500, "unit": "g", "aliases": ["broccoli", "roasted broccoli", "broccoli florets", "blanched broccoli", "steamed broccoli"]},
+    {"item_name": "Onions, Tomatoes, Cucumber", "category": "Produce", "default_qty": 750, "unit": "g", "aliases": ["onion", "onions", "tomato", "tomatoes", "cucumber", "tomato & capsicum", "capsicum, tomato & onion", "sautéed onion & capsicum"]},
+    {"item_name": "Carrots", "category": "Produce", "default_qty": 400, "unit": "g", "aliases": ["carrot", "carrots", "grated carrot"]},
     {"item_name": "Bell Peppers / Capsicum", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["bell pepper", "bell peppers", "capsicum"]},
     {"item_name": "Green Peas (Matar)", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["green peas", "peas", "matar"]},
-    {"item_name": "Lauki (Bottle Gourd)", "category": "Produce", "default_qty": 300, "unit": "g", "aliases": ["lauki", "bottle gourd"]},
+    {"item_name": "Lauki (Bottle Gourd)", "category": "Produce", "default_qty": 500, "unit": "g", "aliases": ["lauki", "bottle gourd", "grated squeezed lauki"]},
+    {"item_name": "White Radish (Mooli)", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["white radish", "mooli", "radish"]},
     {"item_name": "Potatoes", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["potato", "potatoes", "aloo"]},
-    {"item_name": "French Beans", "category": "Produce", "default_qty": 150, "unit": "g", "aliases": ["french beans", "beans"]},
+    {"item_name": "French Beans", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["french beans", "sautéed french beans", "beans"]},
     {"item_name": "Cauliflower", "category": "Produce", "default_qty": 250, "unit": "g", "aliases": ["cauliflower", "gobi", "gobhi"]},
-    {"item_name": "Beetroot", "category": "Produce", "default_qty": 200, "unit": "g", "aliases": ["beetroot", "beet"]},
+    {"item_name": "Beetroot", "category": "Produce", "default_qty": 200, "unit": "g", "aliases": ["beetroot", "beet", "hummus", "chickpea-beetroot hummus"]},
     {"item_name": "Sweet Corn", "category": "Produce", "default_qty": 100, "unit": "g", "aliases": ["sweet corn", "corn"]},
-    {"item_name": "Spinach (Palak) + Sarson & Bathua", "category": "Produce", "default_qty": 500, "unit": "g", "aliases": ["spinach", "palak", "sarson", "bathua", "greens"]},
-    {"item_name": "Herbs & Aromatics", "category": "Produce", "default_qty": 300, "unit": "g", "aliases": ["coriander", "mint", "basil", "fresh basil", "ginger", "garlic", "green chilies", "lemon", "lime"]},
+    {"item_name": "Spinach (Palak) + Sarson & Bathua", "category": "Produce", "default_qty": 500, "unit": "g", "aliases": ["spinach", "palak", "sautéed spinach", "sarson", "bathua", "greens"]},
+    {"item_name": "Herbs & Aromatics", "category": "Produce", "default_qty": 300, "unit": "g", "aliases": ["coriander", "mint", "basil", "fresh basil", "ginger", "garlic", "ajwain", "jeera", "lemon"]},
+    {"item_name": "Papaya", "category": "Fruits", "default_qty": 500, "unit": "g", "aliases": ["papaya"]},
     {"item_name": "Golden Kiwi", "category": "Fruits", "default_qty": 75, "unit": "g", "aliases": ["golden kiwi", "kiwi"]},
     {"item_name": "Dragon Fruit", "category": "Fruits", "default_qty": 150, "unit": "g", "aliases": ["dragon fruit"]},
     {"item_name": "Pomegranate", "category": "Fruits", "default_qty": 150, "unit": "g", "aliases": ["pomegranate", "pomegranate pearls", "anar"]},
+    {"item_name": "Rolled Oats (Dry)", "category": "Grains & Bread", "default_qty": 1000, "unit": "g", "aliases": ["rolled oats", "oats", "oatmeal"]},
     {"item_name": "Zero-Maida Whole-Wheat Bread", "category": "Grains & Bread", "default_qty": 250, "unit": "g", "aliases": ["zero-maida whole-wheat bread", "whole-wheat bread", "whole wheat bread", "brown bread"]},
     {"item_name": "Sourdough Bread", "category": "Grains & Bread", "default_qty": 250, "unit": "g", "aliases": ["sourdough bread", "sourdough"]},
     {"item_name": "Raw Quinoa", "category": "Grains & Bread", "default_qty": 500, "unit": "g", "aliases": ["quinoa", "raw quinoa", "cooked quinoa"]},
-    {"item_name": "Dry Soya Chunks", "category": "Pantry & Protein", "default_qty": 200, "unit": "g", "aliases": ["soya chunks", "dry soya chunks", "raw soya chunks", "soya"]},
-    {"item_name": "Dry Rajma, White Chole & Moong/Masoor Dal", "category": "Pantry & Protein", "default_qty": 500, "unit": "g", "aliases": ["rajma", "boiled rajma", "chole", "chickpeas", "boiled chickpeas", "moong", "masoor", "dal", "urad dal"]},
-    {"item_name": "Avvatar Unflavoured Whey", "category": "Supplements", "default_qty": 1000, "unit": "g", "aliases": ["avvatar", "avvatar whey", "unflavoured whey", "whey protein", "whey"]},
-    {"item_name": "Chia Seeds", "category": "Nuts & Seeds", "default_qty": 250, "unit": "g", "aliases": ["chia seeds", "chia"]},
+    {"item_name": "Dry Soya Chunks / Granules", "category": "Pantry & Protein", "default_qty": 250, "unit": "g", "aliases": ["soya granules", "dry soya granules", "soya chunks", "dry soya chunks", "raw soya chunks", "soya"]},
+    {"item_name": "Dry Rajma, White Chole & Moong/Masoor Dal", "category": "Pantry & Protein", "default_qty": 500, "unit": "g", "aliases": ["rajma", "dry rajma", "boiled rajma", "chole", "chickpeas", "moong", "masoor", "dal", "urad dal"]},
+    {"item_name": "Avvatar Unflavoured Whey", "category": "Supplements", "default_qty": 1000, "unit": "g", "aliases": ["avvatar", "avvatar whey", "avvatar whey protein", "unflavoured whey", "whey protein", "whey"]},
+    {"item_name": "Chia Seeds", "category": "Nuts & Seeds", "default_qty": 250, "unit": "g", "aliases": ["chia seeds", "soaked chia seeds", "chia"]},
     {"item_name": "Walnuts", "category": "Nuts & Seeds", "default_qty": 150, "unit": "g", "aliases": ["walnuts", "walnut", "chopped walnuts", "roasted walnuts"]},
     {"item_name": "Almonds", "category": "Nuts & Seeds", "default_qty": 150, "unit": "g", "aliases": ["almonds", "almond", "badam"]},
     {"item_name": "Cashews", "category": "Nuts & Seeds", "default_qty": 100, "unit": "g", "aliases": ["cashews", "cashew", "kaju"]},
@@ -1819,90 +1826,158 @@ MASTER_GROCERY_ITEMS = [
     {"item_name": "Makhana (Fox Nuts)", "category": "Nuts & Seeds", "default_qty": 100, "unit": "g", "aliases": ["makhana", "fox nuts"]},
     {"item_name": "Besan (Gram Flour)", "category": "Pantry & Flours", "default_qty": 500, "unit": "g", "aliases": ["besan", "gram flour"]},
     {"item_name": "Suji / Rava (Semolina)", "category": "Pantry & Flours", "default_qty": 500, "unit": "g", "aliases": ["suji", "rava", "semolina"]},
-    {"item_name": "Whole-Wheat Atta", "category": "Pantry & Flours", "default_qty": 1000, "unit": "g", "aliases": ["atta", "whole-wheat atta", "roti", "rotis", "whole-wheat rotis"]},
-    {"item_name": "Rice (Raw)", "category": "Grains & Bread", "default_qty": 1000, "unit": "g", "aliases": ["rice", "cooked rice", "herbed rice"]},
+    {"item_name": "Whole-Wheat Atta", "category": "Pantry & Flours", "default_qty": 1000, "unit": "g", "aliases": ["atta", "whole-wheat atta", "chapati", "whole-wheat chapati", "roti", "rotis"]},
+    {"item_name": "Rice (Raw)", "category": "Grains & Bread", "default_qty": 1000, "unit": "g", "aliases": ["raw brown rice", "brown rice", "rice", "cooked rice", "herbed rice"]},
+    {"item_name": "Desi Ghee / Cooking Oil", "category": "Pantry & Condiments", "default_qty": 500, "unit": "g", "aliases": ["desi ghee", "ghee", "mustard oil", "olive oil", "cooking oil"]},
     {"item_name": "Mozzarella Cheese", "category": "Protein & Dairy", "default_qty": 200, "unit": "g", "aliases": ["mozzarella", "grated mozzarella", "cheese"]},
     {"item_name": "Basil Pesto", "category": "Pantry & Condiments", "default_qty": 150, "unit": "g", "aliases": ["basil pesto", "pesto"]},
 ]
 
 GO_TO_RECIPES_DB = [
+    # --- FINALIZED BREAKFAST FOLDER (3 RECIPES) ---
     {
-        "name": "Grilled Paneer & Crunchy Walnut Veggie Platter (Post-Workout)",
-        "alias": ["grilled paneer", "walnut veggie platter", "crunchy walnut", "post-workout platter"],
-        "cal": 545, "p": 33.0, "c": 12.0, "f": 40.0, "fib": 6.0, "type": "Dinner",
-        "notes": "Gut Score: 9/10 | Micros: Omega-3 ALA (walnuts), Calcium & B12 (paneer), Vitamin C & Sulforaphane (broccoli).",
+        "name": "Choline Egg Scramble, Chapati & Skyr Chia Bowl",
+        "alias": ["choline egg scramble", "egg scramble chapati", "skyr chia bowl"],
+        "cal": 574, "p": 56.5, "c": 43.4, "f": 19.1, "fib": 8.5, "type": "Breakfast", "slot": "breakfast",
+        "notes": "Gut Score: 9/10 | Drink warm jeera-lemon water 15 min before eating; eat eggs and spinach before the chapati to blunt glucose spikes.",
         "ingredients": [
-            {"name": "Low-Fat / Fresh Paneer", "qty": 150, "unit": "g"},
-            {"name": "French Beans", "qty": 80, "unit": "g"},
-            {"name": "Broccoli", "qty": 80, "unit": "g"},
-            {"name": "Bell Peppers / Capsicum", "qty": 60, "unit": "g"},
-            {"name": "Walnuts", "qty": 10, "unit": "g"},
-            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 3, "unit": "g"},
+            {"name": "Whole Eggs (2 Eggs)", "qty": 100, "unit": "g"},
+            {"name": "Egg Whites (5 Whites)", "qty": 165, "unit": "g"},
+            {"name": "Spinach (Palak)", "qty": 60, "unit": "g"},
+            {"name": "Tomato & Capsicum", "qty": 40, "unit": "g"},
+            {"name": "Desi Ghee", "qty": 4, "unit": "g"},
+            {"name": "Whole-Wheat Chapati", "qty": 55, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 160, "unit": "g"},
+            {"name": "Soaked Chia Seeds", "qty": 10, "unit": "g"},
         ]
     },
     {
-        "name": "Creamy Broccoli & Corn Toast + Skyr Fruit Bowl",
-        "alias": ["creamy broccoli", "corn toast", "skyr fruit bowl", "broccoli & corn toast"],
-        "cal": 590, "p": 36.0, "c": 78.0, "f": 14.0, "fib": 13.0, "type": "Breakfast",
-        "notes": "Gut Score: 8.5/10 | Micros: Potassium & Vitamin K (kiwi/broccoli), Polyphenols (pomegranate), Probiotics (Skyr).",
+        "name": "Chicken & Spinach Besan Chilla with Skyr",
+        "alias": ["chicken & spinach besan chilla", "chicken besan chilla", "besan chilla skyr"],
+        "cal": 549, "p": 63.5, "c": 42.3, "f": 12.9, "fib": 8.4, "type": "Breakfast", "slot": "breakfast",
+        "notes": "Gut Score: 9/10 | Season besan batter with ginger and ajwain to prevent gas while delivering 63.5g slow-digesting morning protein.",
         "ingredients": [
-            {"name": "Zero-Maida Whole-Wheat Bread", "qty": 90, "unit": "g"},
-            {"name": "Broccoli", "qty": 50, "unit": "g"},
-            {"name": "Sweet Corn", "qty": 50, "unit": "g"},
-            {"name": "Low-Fat / Fresh Paneer", "qty": 50, "unit": "g"},
-            {"name": "Cashews", "qty": 6, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 70, "unit": "g"},
-            {"name": "Golden Kiwi", "qty": 75, "unit": "g"},
-            {"name": "Dragon Fruit", "qty": 50, "unit": "g"},
-            {"name": "Pomegranate", "qty": 20, "unit": "g"},
-            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 10, "unit": "g"},
+            {"name": "Air-Fried Boneless Chicken Breast", "qty": 120, "unit": "g"},
+            {"name": "Besan (Gram Flour)", "qty": 55, "unit": "g"},
+            {"name": "Spinach (Palak)", "qty": 60, "unit": "g"},
+            {"name": "Grated Carrot", "qty": 40, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 110, "unit": "g"},
+            {"name": "Desi Ghee (for tawa)", "qty": 4, "unit": "g"},
         ]
     },
     {
-        "name": "Stir-Fried Broccoli, Mushroom & Paneer Bowl",
-        "alias": ["stir-fried broccoli", "stir fried broccoli", "mushroom & paneer bowl"],
-        "cal": 520, "p": 36.0, "c": 22.0, "f": 32.0, "fib": 7.0, "type": "Lunch",
-        "notes": "Gut Score: 8.5/10 | Micros: Selenium & Ergothioneine (mushrooms), Calcium, Iron. (+100g rice = +130 kcal)",
+        "name": "High-Protein Berry Chia Oats & Whey Bowl",
+        "alias": ["berry chia oats", "chia oats & whey", "whey oats bowl"],
+        "cal": 705, "p": 61.7, "c": 74.4, "f": 19.6, "fib": 12.3, "type": "Breakfast", "slot": "breakfast",
+        "notes": "Gut Score: 9.5/10 | Mixing whey directly into beta-glucan oats, soaked chia, and papaya prevents sluggish bowel transit from plain protein shakes.",
         "ingredients": [
-            {"name": "Button Mushrooms", "qty": 150, "unit": "g"},
-            {"name": "Low-Fat / Fresh Paneer", "qty": 150, "unit": "g"},
-            {"name": "Broccoli", "qty": 100, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 50, "unit": "g"},
-            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 3, "unit": "g"},
+            {"name": "Rolled Oats (Dry)", "qty": 55, "unit": "g"},
+            {"name": "Toned Milk (3% Fat)", "qty": 200, "unit": "ml"},
+            {"name": "Avvatar Whey Protein (1.25 Scoops)", "qty": 44, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 80, "unit": "g"},
+            {"name": "Soaked Chia Seeds", "qty": 10, "unit": "g"},
+            {"name": "Papaya", "qty": 80, "unit": "g"},
+            {"name": "Pomegranate", "qty": 40, "unit": "g"},
+            {"name": "Pumpkin Seeds", "qty": 6, "unit": "g"},
+        ]
+    },
+    # --- FINALIZED LUNCH FOLDER (3 RECIPES) ---
+    {
+        "name": "Double-Chicken Quinoa Power Bowl & Jeera Water",
+        "alias": ["double-chicken quinoa", "double chicken quinoa", "quinoa power bowl"],
+        "cal": 567, "p": 62.2, "c": 45.0, "f": 14.5, "fib": 8.8, "type": "Lunch", "slot": "lunch",
+        "notes": "Gut Score: 9/10 | Keep raw radish and crunchy salad anchored at lunch when digestive motility peaks; jeera-ajwain water aids motility without extra dairy.",
+        "ingredients": [
+            {"name": "Air-Fried Boneless Chicken Breast", "qty": 165, "unit": "g"},
+            {"name": "Raw Quinoa", "qty": 50, "unit": "g"},
+            {"name": "Stir-Fried Broccoli, Carrot, French Beans & Capsicum", "qty": 160, "unit": "g"},
+            {"name": "Mustard Oil", "qty": 5, "unit": "g"},
+            {"name": "White Radish (Mooli)", "qty": 40, "unit": "g"},
+            {"name": "Cucumber", "qty": 30, "unit": "g"},
+            {"name": "Warm Roasted Jeera-Ajwain Water", "qty": 250, "unit": "ml"},
         ]
     },
     {
-        "name": "Healthy Steamed Superfood Salad with Greek Yogurt Dressing",
-        "alias": ["healthy steamed superfood salad", "steamed superfood salad", "greek yogurt dressing salad"],
-        "cal": 415, "p": 28.0, "c": 22.0, "f": 24.0, "fib": 8.0, "type": "Lunch",
-        "notes": "Gut Score: 9.5/10 | Micros: Beta-carotene/Vitamin A (carrots), Vitamin C, Calcium, Probiotics.",
+        "name": "Chicken, Rajma & Brown Rice Skillet",
+        "alias": ["chicken rajma brown rice", "rajma & brown rice skillet", "chicken rajma skillet"],
+        "cal": 683, "p": 64.6, "c": 68.7, "f": 16.5, "fib": 9.9, "type": "Lunch", "slot": "lunch",
+        "notes": "Gut Score: 8.5/10 | Soak rajma overnight and cook with ginger and hing; trimmed cooking oil offsets the higher fat in normal homemade paneer.",
         "ingredients": [
-            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
-            {"name": "Broccoli", "qty": 60, "unit": "g"},
-            {"name": "Carrots", "qty": 40, "unit": "g"},
-            {"name": "French Beans", "qty": 40, "unit": "g"},
-            {"name": "Bell Peppers / Capsicum", "qty": 50, "unit": "g"},
-            {"name": "Sweet Corn", "qty": 25, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 60, "unit": "g"},
+            {"name": "Air-Fried Boneless Chicken Breast", "qty": 110, "unit": "g"},
+            {"name": "Dry Rajma (Soaked & Pressure-Cooked)", "qty": 45, "unit": "g"},
+            {"name": "Normal Homemade Paneer", "qty": 40, "unit": "g"},
+            {"name": "Raw Brown Rice", "qty": 40, "unit": "g"},
+            {"name": "Capsicum, Tomato & Onion", "qty": 100, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 80, "unit": "g"},
+            {"name": "Cucumber (for Raita)", "qty": 40, "unit": "g"},
+            {"name": "Cooking Oil / Ghee", "qty": 2, "unit": "g"},
         ]
     },
     {
-        "name": "High-Protein Broccoli, Paneer & Skyr Jar Salad",
-        "alias": ["jar salad", "skyr jar salad", "broccoli, paneer & skyr jar salad"],
-        "cal": 370, "p": 35.0, "c": 25.0, "f": 14.0, "fib": 7.0, "type": "Lunch",
-        "notes": "Gut Score: 9/10 | Micros: Calcium, Phosphorus, Folate, Vitamin C (zero oil).",
+        "name": "Tandoori Chicken & Hummus Besan Wrap",
+        "alias": ["tandoori chicken hummus wrap", "hummus besan wrap", "tandoori besan wrap"],
+        "cal": 592, "p": 70.1, "c": 46.8, "f": 13.0, "fib": 10.0, "type": "Lunch", "slot": "lunch",
+        "notes": "Gut Score: 9.5/10 | Besan-spinach flatbread replaces wheat/maida wraps to deliver 10g fiber and 70g lean protein.",
         "ingredients": [
-            {"name": "Broccoli", "qty": 100, "unit": "g"},
-            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 100, "unit": "g"},
-            {"name": "Sweet Corn", "qty": 40, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 120, "unit": "g"},
+            {"name": "Grilled Tandoori Boneless Chicken Breast", "qty": 145, "unit": "g"},
+            {"name": "Besan (Gram Flour)", "qty": 55, "unit": "g"},
+            {"name": "Blended Spinach Flatbread Base", "qty": 45, "unit": "g"},
+            {"name": "Chickpea-Beetroot Hummus", "qty": 35, "unit": "g"},
+            {"name": "Skyr-Mint Dressing", "qty": 75, "unit": "g"},
+            {"name": "Sautéed Onion & Capsicum", "qty": 70, "unit": "g"},
         ]
     },
+    # --- FINALIZED DINNER FOLDER (3 RECIPES) ---
+    {
+        "name": "Air-Fried Chicken, Lauki & Broccoli Bowl",
+        "alias": ["chicken lauki broccoli bowl", "lauki & broccoli bowl", "air-fried chicken lauki"],
+        "cal": 424, "p": 61.8, "c": 17.9, "f": 11.4, "fib": 6.6, "type": "Dinner", "slot": "dinner",
+        "notes": "Gut Score: 9.5/10 | Warm cooked lauki adds high moisture and soluble fiber without grains or raw evening roughage.",
+        "ingredients": [
+            {"name": "Air-Fried Boneless Chicken Breast", "qty": 150, "unit": "g"},
+            {"name": "Lauki (Bottle Gourd)", "qty": 130, "unit": "g"},
+            {"name": "Sautéed Spinach (Palak)", "qty": 50, "unit": "g"},
+            {"name": "Cauliflower", "qty": 70, "unit": "g"},
+            {"name": "Roasted Broccoli", "qty": 70, "unit": "g"},
+            {"name": "Spiced Skyr Dip", "qty": 90, "unit": "g"},
+            {"name": "Olive Oil / Desi Ghee", "qty": 5, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Chicken, Egg White & Mushroom Skyr Curry",
+        "alias": ["egg white mushroom skyr curry", "mushroom skyr curry", "chicken mushroom curry"],
+        "cal": 463, "p": 67.6, "c": 27.4, "f": 9.4, "fib": 6.8, "type": "Dinner", "slot": "dinner",
+        "notes": "Gut Score: 9/10 | High-volume cooked mushrooms and peas trigger satiety stretch receptors with under 10g fat for effortless evening digestion.",
+        "ingredients": [
+            {"name": "Cooked Boneless Chicken Breast", "qty": 100, "unit": "g"},
+            {"name": "Boiled Egg Whites (3 Whites)", "qty": 100, "unit": "g"},
+            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 140, "unit": "g"},
+            {"name": "Button Mushrooms", "qty": 180, "unit": "g"},
+            {"name": "Green Peas (Matar)", "qty": 75, "unit": "g"},
+            {"name": "Tomato, Onion & Capsicum", "qty": 80, "unit": "g"},
+            {"name": "Desi Ghee / Oil", "qty": 4, "unit": "g"},
+        ]
+    },
+    {
+        "name": "Chicken, Homemade Paneer & Soya Lauki Kebabs",
+        "alias": ["soya lauki kebabs", "homemade paneer lauki kebabs", "chicken paneer kebabs"],
+        "cal": 542, "p": 60.7, "c": 29.0, "f": 20.6, "fib": 9.1, "type": "Dinner", "slot": "dinner",
+        "notes": "Gut Score: 9/10 | Blending grated lauki and soya fiber into the chicken-paneer kebab softens the protein bolus; minimal tawa ghee accounts for homemade paneer fat.",
+        "ingredients": [
+            {"name": "Minced Boneless Chicken Breast", "qty": 105, "unit": "g"},
+            {"name": "Normal Homemade Paneer", "qty": 65, "unit": "g"},
+            {"name": "Dry Soya Granules (Boiled & Squeezed)", "qty": 20, "unit": "g"},
+            {"name": "Grated Squeezed Lauki (Bottle Gourd)", "qty": 180, "unit": "g"},
+            {"name": "Sautéed French Beans", "qty": 80, "unit": "g"},
+            {"name": "Besan (Binder)", "qty": 15, "unit": "g"},
+            {"name": "Desi Ghee (for pan-searing)", "qty": 2, "unit": "g"},
+        ]
+    },
+    # --- ADDITIONAL HIGH-PROTEIN & QUICK OPTIONS ---
     {
         "name": "Mushroom Mutter Masala with Creamy Skyr Finish",
         "alias": ["mushroom mutter masala", "mushroom matar", "creamy skyr finish"],
-        "cal": 450, "p": 35.0, "c": 34.0, "f": 18.0, "fib": 9.0, "type": "Dinner",
+        "cal": 450, "p": 35.0, "c": 34.0, "f": 18.0, "fib": 9.0, "type": "Dinner", "slot": "extra",
         "notes": "Gut Score: 9/10 | Micros: Vitamin D precursors & Selenium (mushrooms), B-vitamins, Zinc.",
         "ingredients": [
             {"name": "Button Mushrooms", "qty": 200, "unit": "g"},
@@ -1913,191 +1988,32 @@ GO_TO_RECIPES_DB = [
         ]
     },
     {
-        "name": "Creamy Mushroom over Herbed Rice",
-        "alias": ["creamy mushroom", "herbed rice", "creamy mushroom over herbed rice"],
-        "cal": 565, "p": 12.0, "c": 48.0, "f": 36.0, "fib": 4.0, "type": "Lunch",
-        "notes": "Gut Score: 6.5/10 | Micros: Niacin (B3), Pantothenic Acid (B5), Copper. (Pair with 1 scoop Avvatar Whey = +130 kcal/+28g P)",
-        "ingredients": [
-            {"name": "Button Mushrooms", "qty": 120, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
-            {"name": "Rice (Raw)", "qty": 50, "unit": "g"},
-        ]
-    },
-    {
-        "name": "Homemade Walnut-Basil Pesto & Mushroom Grilled Cheese",
-        "alias": ["walnut-basil pesto", "walnut basil pesto", "mushroom grilled cheese"],
-        "cal": 580, "p": 24.0, "c": 44.0, "f": 34.0, "fib": 6.0, "type": "Snack",
-        "notes": "Gut Score: 7.5/10 | Micros: Omega-3 fatty acids, Calcium, Vitamin K (basil).",
-        "ingredients": [
-            {"name": "Sourdough Bread", "qty": 80, "unit": "g"},
-            {"name": "Button Mushrooms", "qty": 100, "unit": "g"},
-            {"name": "Mozzarella Cheese", "qty": 35, "unit": "g"},
-            {"name": "Walnuts", "qty": 15, "unit": "g"},
-            {"name": "Herbs & Aromatics", "qty": 15, "unit": "g"},
-        ]
-    },
-    {
-        "name": "Caramelised Onion, Basil Pesto & Mozzarella Sourdough Toastie",
-        "alias": ["caramelised onion", "caramelized onion", "sourdough toastie", "mozzarella sourdough toastie"],
-        "cal": 565, "p": 21.0, "c": 48.0, "f": 32.0, "fib": 5.0, "type": "Snack",
-        "notes": "Gut Score: 7.5/10 | Micros: Quercetin (onions), Calcium, Vitamin E (pesto).",
-        "ingredients": [
-            {"name": "Sourdough Bread", "qty": 80, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 100, "unit": "g"},
-            {"name": "Mozzarella Cheese", "qty": 35, "unit": "g"},
-            {"name": "Basil Pesto", "qty": 20, "unit": "g"},
-        ]
-    },
-    {
-        "name": "Roasted Masala Soya Chunks Curry",
-        "alias": ["roasted masala soya chunks", "soya chunks curry", "masala soya"],
-        "cal": 540, "p": 38.0, "c": 48.0, "f": 21.0, "fib": 13.0, "type": "Lunch",
-        "notes": "Gut Score: 8/10 | Micros: Plant Iron, Isoflavones, Folate, Potassium.",
-        "ingredients": [
-            {"name": "Dry Soya Chunks", "qty": 60, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 50, "unit": "g"},
-            {"name": "Besan (Gram Flour)", "qty": 15, "unit": "g"},
-            {"name": "Bell Peppers / Capsicum", "qty": 60, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 140, "unit": "g"},
-        ]
-    },
-    {
-        "name": "Air-Fried Rainbow Veggies & Paneer over Spiced Skyr Bowl",
-        "alias": ["air-fried rainbow veggies", "rainbow veggies", "spiced skyr bowl"],
-        "cal": 550, "p": 50.0, "c": 36.0, "f": 22.0, "fib": 10.0, "type": "Dinner",
-        "notes": "Gut Score: 9.5/10 | Micros: Nitrates & Betalains (beetroot), Vitamin A, Calcium.",
-        "ingredients": [
-            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 225, "unit": "g"},
-            {"name": "Beetroot", "qty": 100, "unit": "g"},
-            {"name": "Carrots", "qty": 80, "unit": "g"},
-            {"name": "Cauliflower", "qty": 100, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 50, "unit": "g"},
-        ]
-    },
-    {
-        "name": "High-Protein Paneer & Spinach Stuffed Besan-Suji Chilla",
-        "alias": ["besan-suji chilla", "besan suji chilla", "paneer & spinach stuffed", "spinach stuffed chilla"],
-        "cal": 497, "p": 51.0, "c": 39.0, "f": 16.0, "fib": 7.5, "type": "Breakfast",
-        "notes": "Gut Score: 9/10 | Micros: Iron & Lutein (spinach), Calcium, Folate, Magnesium.",
-        "ingredients": [
-            {"name": "Besan (Gram Flour)", "qty": 40, "unit": "g"},
-            {"name": "Suji / Rava (Semolina)", "qty": 10, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 100, "unit": "g"},
-            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 20, "unit": "g"},
-            {"name": "Carrots", "qty": 20, "unit": "g"},
-            {"name": "Bell Peppers / Capsicum", "qty": 20, "unit": "g"},
-            {"name": "Spinach (Palak) + Sarson & Bathua", "qty": 50, "unit": "g"},
-            {"name": "Pumpkin, Hemp & White Sesame Seeds", "qty": 3, "unit": "g"},
-        ]
-    },
-    {
         "name": "Nepali-Style Soya Chukani (Tempered Yogurt & Soya Bowl)",
         "alias": ["nepali-style soya chukani", "soya chukani", "chukani", "tempered yogurt & soya"],
-        "cal": 445, "p": 39.0, "c": 26.0, "f": 20.0, "fib": 8.0, "type": "Dinner",
+        "cal": 445, "p": 39.0, "c": 26.0, "f": 20.0, "fib": 8.0, "type": "Dinner", "slot": "extra",
         "notes": "Gut Score: 9/10 | Micros: Curcumin (turmeric), Probiotics, Iron, Calcium.",
         "ingredients": [
-            {"name": "Dry Soya Chunks", "qty": 50, "unit": "g"},
+            {"name": "Dry Soya Chunks / Granules", "qty": 50, "unit": "g"},
             {"name": "Skyr / High-Protein Greek Yogurt", "qty": 125, "unit": "g"},
             {"name": "Onions, Tomatoes, Cucumber", "qty": 50, "unit": "g"},
         ]
     },
     {
-        "name": "Spicy Peri-Peri Chickpea, Paneer & Rice Skillet",
-        "alias": ["peri-peri chickpea", "peri peri chickpea", "chickpea, paneer & rice skillet"],
-        "cal": 565, "p": 34.0, "c": 64.0, "f": 19.0, "fib": 11.0, "type": "Lunch",
-        "notes": "Gut Score: 8.5/10 | Micros: Manganese, Folate, Zinc, Calcium.",
-        "ingredients": [
-            {"name": "Dry Rajma, White Chole & Moong/Masoor Dal", "qty": 50, "unit": "g"},
-            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
-            {"name": "Rice (Raw)", "qty": 50, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
-        ]
-    },
-    {
         "name": "Melt-in-Mouth High-Protein Lauki Kebabs (4 Kebabs)",
         "alias": ["lauki kebabs", "melt-in-mouth", "bottle gourd kebabs"],
-        "cal": 380, "p": 36.0, "c": 30.0, "f": 12.0, "fib": 8.0, "type": "Snack",
-        "notes": "Gut Score: 9.5/10 | Micros: Electrolytes/Potassium (lauki), Calcium, Iron.",
+        "cal": 380, "p": 36.0, "c": 30.0, "f": 12.0, "fib": 8.0, "type": "Snack", "slot": "extra",
+        "notes": "Gut Score: 9.5/10 | Micros: Electrolytes/Potassium (lauki), Calcium, Iron (normal homemade paneer).",
         "ingredients": [
             {"name": "Lauki (Bottle Gourd)", "qty": 200, "unit": "g"},
-            {"name": "Low-Fat / Fresh Paneer", "qty": 100, "unit": "g"},
+            {"name": "Normal Homemade Paneer", "qty": 100, "unit": "g"},
             {"name": "Besan (Gram Flour)", "qty": 35, "unit": "g"},
             {"name": "Onions, Tomatoes, Cucumber", "qty": 30, "unit": "g"},
         ]
     },
     {
-        "name": "Creamy Silken Tofu & Skyr Rava Upma",
-        "alias": ["silken tofu", "rava upma", "skyr rava upma", "tofu & skyr rava upma"],
-        "cal": 435, "p": 25.0, "c": 48.0, "f": 15.0, "fib": 7.0, "type": "Breakfast",
-        "notes": "Gut Score: 8.5/10 | Micros: Soy Isoflavones, Selenium, Probiotics, Vitamin A.",
-        "ingredients": [
-            {"name": "Suji / Rava (Semolina)", "qty": 50, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 100, "unit": "g"},
-            {"name": "Silken Tofu", "qty": 100, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
-            {"name": "Carrots", "qty": 30, "unit": "g"},
-            {"name": "Green Peas (Matar)", "qty": 30, "unit": "g"},
-        ]
-    },
-    {
-        "name": "15-Minute Garlic-Ginger Veggie Quinoa Stir-Fry",
-        "alias": ["quinoa stir-fry", "quinoa stir fry", "garlic-ginger veggie quinoa"],
-        "cal": 295, "p": 9.0, "c": 45.0, "f": 9.0, "fib": 7.0, "type": "Lunch",
-        "notes": "Gut Score: 9/10 | Micros: Magnesium, Manganese, Folate, Vitamin C. (Pair with 1.5 scoops Avvatar Whey = +195 kcal/+42g P)",
-        "ingredients": [
-            {"name": "Raw Quinoa", "qty": 55, "unit": "g"},
-            {"name": "Carrots", "qty": 40, "unit": "g"},
-            {"name": "French Beans", "qty": 40, "unit": "g"},
-            {"name": "Bell Peppers / Capsicum", "qty": 40, "unit": "g"},
-            {"name": "Sweet Corn", "qty": 25, "unit": "g"},
-        ]
-    },
-    {
-        "name": "Spinach-Paneer Besan Wrap + Classic / Beetroot / Avocado Hummus",
-        "alias": ["spinach-paneer besan wrap", "besan wrap", "hummus wrap"],
-        "cal": 465, "p": 31.0, "c": 44.0, "f": 18.0, "fib": 9.0, "type": "Lunch",
-        "notes": "Gut Score: 9/10 | Micros: Folate (B9), Iron, Vitamin E.",
-        "ingredients": [
-            {"name": "Besan (Gram Flour)", "qty": 45, "unit": "g"},
-            {"name": "Low-Fat / Fresh Paneer", "qty": 30, "unit": "g"},
-            {"name": "Spinach (Palak) + Sarson & Bathua", "qty": 30, "unit": "g"},
-            {"name": "Skyr / High-Protein Greek Yogurt", "qty": 50, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 30, "unit": "g"},
-            {"name": "Bell Peppers / Capsicum", "qty": 30, "unit": "g"},
-            {"name": "Dry Rajma, White Chole & Moong/Masoor Dal", "qty": 20, "unit": "g"},
-        ]
-    },
-    {
-        "name": "Punjabi Rajma Rice Bowl (Controlled Portion)",
-        "alias": ["punjabi rajma rice bowl", "rajma rice bowl"],
-        "cal": 465, "p": 15.0, "c": 76.0, "f": 10.0, "fib": 12.0, "type": "Lunch",
-        "notes": "Gut Score: 8/10 | Micros: Folate (B9), Molybdenum, Iron, Potassium. (Pair with 1 scoop Avvatar Whey = +130 kcal/+28g P)",
-        "ingredients": [
-            {"name": "Dry Rajma, White Chole & Moong/Masoor Dal", "qty": 55, "unit": "g"},
-            {"name": "Rice (Raw)", "qty": 50, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 110, "unit": "g"},
-        ]
-    },
-    {
-        "name": "Homestyle Mix Veg Sabzi with 2 Whole-Wheat Rotis",
-        "alias": ["homestyle mix veg", "mix veg sabzi", "mix veg"],
-        "cal": 410, "p": 13.0, "c": 64.0, "f": 11.0, "fib": 10.0, "type": "Dinner",
-        "notes": "Gut Score: 8.5/10 | Micros: Vitamin A (beta-carotene), Vitamin K, Manganese, Selenium. (Pair with 1.5 scoops Avvatar Whey = +195 kcal/+42g P)",
-        "ingredients": [
-            {"name": "Cauliflower", "qty": 60, "unit": "g"},
-            {"name": "Carrots", "qty": 60, "unit": "g"},
-            {"name": "French Beans", "qty": 60, "unit": "g"},
-            {"name": "Green Peas (Matar)", "qty": 40, "unit": "g"},
-            {"name": "Onions, Tomatoes, Cucumber", "qty": 40, "unit": "g"},
-            {"name": "Whole-Wheat Atta", "qty": 70, "unit": "g"},
-        ]
-    },
-    {
         "name": "Avvatar Original Whey Protein (1 Scoop / 35g)",
         "alias": ["avvatar", "avvatar whey", "avvatar original whey", "unflavoured whey"],
-        "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "type": "Snack",
+        "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "type": "Snack", "slot": "extra",
         "notes": "Parag Label (35g): 142.9 kcal | P 28g | C 3g | F 2.1g | Na 75mg | Ca 170mg | Chol 5.6mg.",
         "ingredients": [
             {"name": "Avvatar Unflavoured Whey", "qty": 35, "unit": "g"},
@@ -2118,27 +2034,33 @@ def _match_master_grocery_name(raw_name: str):
     return None
 
 DEFAULT_RECIPE_FOLDERS = [
-    {"name": "High Protein", "icon": "💪", "color": "#c48b28", "auto_keywords": "paneer,whey,soya,egg,tofu,skyr,chicken,high-protein", "sort_order": 1},
-    {"name": "Breakfast", "icon": "🍳", "color": "#10b981", "auto_keywords": "breakfast,chilla,upma,oats,toast,egg", "sort_order": 2},
-    {"name": "15-Min Quick", "icon": "⚡", "color": "#3b82f6", "auto_keywords": "15-minute,jar,wrap,salad,whey,platter,toastie", "sort_order": 3},
-    {"name": "Post-Workout", "icon": "🔥", "color": "#a855f7", "auto_keywords": "post-workout,whey,paneer,platter,quinoa", "sort_order": 4},
-    {"name": "Outing", "icon": "🍽️", "color": "#0f172a", "auto_keywords": "outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai", "sort_order": 5},
+    {"name": "Breakfast", "icon": "🍳", "color": "#10b981", "auto_keywords": "__slot_breakfast__", "sort_order": 1},
+    {"name": "Lunch", "icon": "🥗", "color": "#f59e0b", "auto_keywords": "__slot_lunch__", "sort_order": 2},
+    {"name": "Dinner", "icon": "🍲", "color": "#8b5cf6", "auto_keywords": "__slot_dinner__", "sort_order": 3},
+    {"name": "High Protein", "icon": "💪", "color": "#c48b28", "auto_keywords": "paneer,whey,soya,egg,tofu,skyr,chicken,high-protein", "sort_order": 4},
+    {"name": "15-Min Quick", "icon": "⚡", "color": "#3b82f6", "auto_keywords": "15-minute,jar,wrap,salad,whey,platter,toastie", "sort_order": 5},
+    {"name": "Post-Workout", "icon": "🔥", "color": "#a855f7", "auto_keywords": "post-workout,whey,paneer,platter,quinoa", "sort_order": 6},
+    {"name": "Outing", "icon": "🍽️", "color": "#0f172a", "auto_keywords": "outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai", "sort_order": 7},
 ]
 
 def ensure_default_recipe_folders(user_id: int, conn):
     c = conn.cursor()
-    c.execute('SELECT name FROM recipe_folders WHERE user_id = ?', (user_id,))
-    existing_names = {str(r['name']).strip().lower() for r in c.fetchall()}
+    c.execute('SELECT * FROM recipe_folders WHERE user_id = ?', (user_id,))
+    existing = {str(r['name']).strip().lower(): dict(r) for r in c.fetchall()}
     now_s = datetime.now().isoformat()
-    inserted = False
+    changed = False
     for f in DEFAULT_RECIPE_FOLDERS:
-        if f['name'].lower() not in existing_names:
+        low = f['name'].lower()
+        if low not in existing:
             c.execute('''
                 INSERT INTO recipe_folders (user_id, name, icon, color, auto_keywords, sort_order, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             ''', (user_id, f['name'], f['icon'], f['color'], f['auto_keywords'], f['sort_order'], now_s))
-            inserted = True
-    if inserted:
+            changed = True
+        elif low == 'breakfast' and existing[low].get('auto_keywords') == 'breakfast,chilla,upma,oats,toast,egg':
+            c.execute('UPDATE recipe_folders SET auto_keywords = ? WHERE id = ?', (f['auto_keywords'], existing[low]['id']))
+            changed = True
+    if changed:
         conn.commit()
 
 def _extract_json_ld_recipe(html_text: str):
@@ -3027,10 +2949,10 @@ OFFICIAL THREE-MEAL DIET PLAN RULES:
 1. Daily Timing Rule: 1 tbsp Apple Cider Vinegar diluted in water 15 minutes before Meal 1 and Meal 3.
 2. No snacking between meals.
 3. Excessive Hunger Emergency: 1 scoop whey protein in water with 1 tbsp coconut oil.
-4. Meal 1: 3 whole eggs + 3 egg whites + 1 scoop whey + 1 tbsp coconut oil + Salad + Carbohydrate (150g sweet potato OR 150g potato OR 150g cooked rice OR 2 rotis) + 50g Curd/Yogurt. Supplements: Calcium citrate + Magnesium + Vitamin D3.
-5. Meal 2: 200g+ seasonal fruit + 1/2 scoop whey + 30g peanuts. Supplement: 1 multivitamin.
-6. Meal 3 / Dinner: 200g paneer sautéed in ghee + 1 roti + Salad + 30g dry fruits/nuts. Supplement: ZMA with dinner.
-7. Before Bed: 1/2 spoon isabgol (psyllium husk) + 1/2 spoon chia seeds + Ashwagandha in water.
+4. Breakfast Options (Protein-first + front-loaded complex carbs): Choline Egg Scramble, Chapati & Skyr Chia Bowl (574 kcal, 56.5g P) / Chicken & Spinach Besan Chilla with Skyr (549 kcal, 63.5g P) / High-Protein Berry Chia Oats & Whey Bowl (705 kcal, 61.7g P).
+5. Lunch Options (Finish starchy carbs before 3-4 PM): Double-Chicken Quinoa Power Bowl & Jeera Water (567 kcal, 62.2g P) / Chicken, Rajma & Brown Rice Skillet with normal homemade paneer (683 kcal, 64.6g P) / Tandoori Chicken & Hummus Besan Wrap (592 kcal, 70.1g P).
+6. Dinner Options (Light, grain-free & warm cooked veggies): Air-Fried Chicken, Lauki & Broccoli Bowl (424 kcal, 61.8g P) / Chicken, Egg White & Mushroom Skyr Curry (463 kcal, 67.6g P) / Chicken, Homemade Paneer & Soya Lauki Kebabs (542 kcal, 60.7g P).
+7. Before Bed: 1/2 spoon isabgol (psyllium husk) + 1/2 spoon chia seeds + Ashwagandha in 300ml water.
 8. Weekly Flexibility: Once per week favorite cheat meal (1 meal only, not full day).
 
 1-MONTH WORKOUT PLAN GUIDELINES (4 Days Strength + 2 Days Cardio + 1 Day Active Rest):
@@ -3108,13 +3030,11 @@ Answer the user's questions with direct precision, referencing their exact data,
 
     if any(w in msg_low for w in ['meal 3', 'dinner', 'paneer']):
         return (
-            f"**Meal 3 / Dinner Protocol:**\n\n"
-            f"• **Timing Rule**: 1 tablespoon Apple Cider Vinegar diluted in water **15 minutes before** dinner.\n"
-            f"• **Main Dish**: 200g paneer, sautéed in ghee.\n"
-            f"• **Carb**: 1 roti.\n"
-            f"• **Sides & Nuts**: Fresh salad as desired + 30g dry fruits / nuts (almonds, walnuts).\n"
-            f"• **Supplement**: ZMA with dinner.\n\n"
-            f"Total nutrition estimate: **~760 kcal, 42g protein, 34g carbs, 48g fat**."
+            f"**Meal 3 / Dinner Rotation (Light, Grain-Free & Warm Cooked Vegetables Only):**\n\n"
+            f"• **Option 1**: Air-Fried Chicken, Lauki & Broccoli Bowl (424 kcal, 61.8g P, 6.6g Fiber)\n"
+            f"• **Option 2**: Chicken, Egg White & Mushroom Skyr Curry (463 kcal, 67.6g P, 6.8g Fiber)\n"
+            f"• **Option 3**: Chicken, Homemade Paneer & Soya Lauki Kebabs (542 kcal, 60.7g P, 9.1g Fiber — uses normal homemade paneer & minimal tawa ghee)\n"
+            f"• **Before Bed**: 1/2 spoon isabgol + 1/2 spoon chia seeds + ashwagandha in 300ml water."
         )
 
     if any(w in msg_low for w in ['bed', 'sleep', 'isabgol', 'ashwagandha']):

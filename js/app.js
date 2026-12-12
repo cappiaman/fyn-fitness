@@ -14206,12 +14206,19 @@ class FYNApp {
 
   doesRecipeBelongToFolder(r, folder) {
     if (!folder) return true;
-    const isOutingFolder = String(folder.name || '').trim().toLowerCase() === 'outing';
+    const fname = String(folder.name || '').trim().toLowerCase();
+    const isOutingFolder = fname === 'outing';
     const explicitIds = this.getFolderIdsForRecipe(r);
     if (explicitIds.includes(String(folder.id))) return true;
     if (r._isOutingItem) return isOutingFolder;
     if (isOutingFolder) {
       return String(r.source_type || '').toLowerCase() === 'outing_custom';
+    }
+    if (fname === 'breakfast' || fname === 'lunch' || fname === 'dinner') {
+      if (r._isCustomSaved) {
+        return String(r.meal_type || r.type || '').trim().toLowerCase() === fname;
+      }
+      return String(r.slot || '').toLowerCase() === fname;
     }
     const kwList = String(folder.auto_keywords || '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
     if (!kwList.length) return false;
@@ -14247,6 +14254,15 @@ class FYNApp {
 
   ensureOutingFolderInList() {
     if (!Array.isArray(this.recipeFolders)) this.recipeFolders = [];
+    const seen = new Set();
+    this.recipeFolders.forEach((f, idx) => {
+      const low = String(f.name || '').trim().toLowerCase();
+      if (low === 'lunch') f.id = 106;
+      else if (low === 'dinner') f.id = 107;
+      else if (low === 'outing') f.id = 105;
+      else if (Number(f.id) === 105 || seen.has(Number(f.id))) f.id = 200 + idx;
+      seen.add(Number(f.id));
+    });
     const idxOut = this.recipeFolders.findIndex(f => String(f.name || '').trim().toLowerCase() === 'outing');
     let outingObj = idxOut >= 0 ? this.recipeFolders.splice(idxOut, 1)[0] : {
       id: 105,
@@ -14270,8 +14286,10 @@ class FYNApp {
       this.savedCookbookRecipes = res?.recipes || [];
     } catch (_) {
       this.recipeFolders = [
-        { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,high-protein' },
-        { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: 'breakfast,chilla,upma,oats,toast,egg' },
+        { id: 102, name: 'Breakfast', icon: '🍳', color: '#10b981', auto_keywords: '__slot_breakfast__' },
+        { id: 106, name: 'Lunch', icon: '🥗', color: '#f59e0b', auto_keywords: '__slot_lunch__' },
+        { id: 107, name: 'Dinner', icon: '🍲', color: '#8b5cf6', auto_keywords: '__slot_dinner__' },
+        { id: 101, name: 'High Protein', icon: '💪', color: '#c48b28', auto_keywords: 'paneer,whey,soya,egg,tofu,skyr,chicken,high-protein' },
         { id: 103, name: '15-Min Quick', icon: '⚡', color: '#3b82f6', auto_keywords: '15-minute,jar,wrap,salad,whey,platter,toastie' },
         { id: 104, name: 'Post-Workout', icon: '🔥', color: '#a855f7', auto_keywords: 'post-workout,whey,paneer,platter,quinoa' },
         { id: 105, name: 'Outing', icon: '🍽️', color: '#0f172a', auto_keywords: 'outing,restaurant,cafe,mcdonald,burger king,domino,kfc,subway,blue tokai' }
@@ -14298,17 +14316,22 @@ class FYNApp {
     const n = String(r?.name || '').toLowerCase();
     const b = String(r?.brand || '').toLowerCase();
     if (/blue tokai|cappuccino|americano|latte|cortado|brew|vietnamese/.test(b + ' ' + n)) return 'images/recipes/whey-shake.jpg';
+    if (/berry chia oats/.test(n)) return 'images/recipes/whey-shake.jpg';
+    if (/choline egg/.test(n)) return 'images/recipes/skyr-breakfast.jpg';
+    if (/lauki & broccoli/.test(n)) return 'images/recipes/green-salad.jpg';
+    if (/skyr curry/.test(n)) return 'images/recipes/soya-curry.jpg';
+    if (/quinoa/.test(n)) return 'images/recipes/mushroom-quinoa.jpg';
+    if (/rajma|brown rice/.test(n)) return 'images/recipes/rajma-bowl.jpg';
+    if (/chilla|wrap|kebab/.test(n)) return 'images/recipes/chilla-wrap.jpg';
     if (/salad/.test(n)) return 'images/recipes/green-salad.jpg';
     if (/subway|sub |wrap|burger|whopper|zinger|mcdonald|sandwich/.test(b + ' ' + n)) return 'images/recipes/chilla-wrap.jpg';
     if (/domino|pizza|kfc|wings|chicken|paneer|rainbow/.test(b + ' ' + n)) return 'images/recipes/paneer-platter.jpg';
     if (/whey|shake|avvatar/.test(n)) return 'images/recipes/whey-shake.jpg';
     if (/salad|jar/.test(n)) return 'images/recipes/green-salad.jpg';
     if (/toast|skyr fruit|upma|cheese/.test(n)) return 'images/recipes/skyr-breakfast.jpg';
-    if (/chilla|wrap|kebab/.test(n)) return 'images/recipes/chilla-wrap.jpg';
     if (/soya|chukani/.test(n)) return 'images/recipes/soya-curry.jpg';
-    if (/mushroom|quinoa/.test(n)) return 'images/recipes/mushroom-quinoa.jpg';
-    if (/rajma|chickpea|peri-peri|mix veg|roti/.test(n)) return 'images/recipes/rajma-bowl.jpg';
-    if (/paneer|rainbow/.test(n)) return 'images/recipes/paneer-platter.jpg';
+    if (/mushroom/.test(n)) return 'images/recipes/mushroom-quinoa.jpg';
+    if (/chickpea|peri-peri|mix veg|roti/.test(n)) return 'images/recipes/rajma-bowl.jpg';
     return 'images/recipes/paneer-platter.jpg';
   }
 
