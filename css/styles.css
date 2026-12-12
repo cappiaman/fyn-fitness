@@ -6511,6 +6511,107 @@ body.light-theme .garmin-brand-pill {
   border-radius: 6px;
 }
 
+/* ===================================================================
+   DASHBOARD MACRO & FIBER THRESHOLD PROGRESS BARS + CLINICAL RDA NOTES
+   =================================================================== */
+.dash-fuel-thresholds,
+.dash-macro-thresholds-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  margin-top: 0.65rem;
+}
+
+.dash-macro-row {
+  display: grid;
+  grid-template-columns: 78px 82px 1fr 34px;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+}
+
+.dash-macro-row .m-lbl {
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.dash-macro-row .m-val {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.dash-macro-track {
+  height: 6px;
+  background: var(--border-light);
+  border-radius: 999px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.dash-macro-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.dash-macro-row .m-pct {
+  text-align: right;
+  font-weight: 800;
+  font-size: 0.71rem;
+}
+
+.dash-digestion-micro-bar {
+  margin-top: 0.55rem;
+  padding: 0.48rem 0.6rem;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dash-digestion-micro-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.dash-micro-pill {
+  padding: 0.14rem 0.42rem;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.nutrient-clinical-detail {
+  margin-top: 0.38rem;
+  padding: 0.48rem 0.6rem;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border-left: 3px solid var(--gold-dark);
+  font-size: 0.71rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+  .dash-macro-row {
+    grid-template-columns: 70px 76px 1fr 32px;
+    gap: 0.35rem;
+    font-size: 0.71rem;
+  }
+}
+
+
 
 
 

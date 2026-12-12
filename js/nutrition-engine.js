@@ -1,0 +1,995 @@
+/* ============================================================================
+   FYN Clinical Nutrition Engine
+   - Curated IFCT 2017 (ICMR-NIN) + HealthifyMe + USDA SR Legacy Per-100g DB
+   - Live Internet Fallback (USDA FoodData Central + OpenFoodFacts)
+   - Clause-Isolated, Negation-Safe & Composite-Dish Recipe Parser
+   - Medical Standard Dynamic Macro & Micronutrient Target Calculator
+   ============================================================================ */
+
+(function (global) {
+  'use strict';
+
+  const FYN_CLINICAL_FOODS = [
+    // --- Dairy & Indian Proteins ---
+    {
+      id: 'paneer', name: 'Paneer (Fresh)', category: 'Protein & Dairy',
+      kw: ['low fat paneer', 'low-fat paneer', 'fresh paneer', 'raw paneer', 'paneer', 'panner', 'paner', 'cottage cheese'],
+      unitG: { g: 1, pcs: 30, cube: 15, cup: 150, katori: 150, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 265, p: 18.3, c: 3.0, f: 20.8, fib: 0.0, na: 22, k: 130, ca: 480, phos: 330, fe: 0.2, mg: 22, zn: 2.7, chol: 60, b12: 0.8, vitd: 10, sat: 13.0, unsat: 7.8, omega3: 0.1 }
+    },
+    {
+      id: 'chaas', name: 'Homemade Chaas (Buttermilk)', category: 'Protein & Dairy',
+      kw: ['homemade chaas', 'spiced chaas', 'masala chaas', 'chaas', 'chhaas', 'chach', 'buttermilk', 'mattha'],
+      unitG: { ml: 1, g: 1, glass: 250, cup: 240, serving: 200 }, defaultQty: 200, defaultUnit: 'ml',
+      per100: { cal: 20, p: 1.1, c: 1.6, f: 0.9, fib: 0.0, na: 85, k: 75, ca: 52, phos: 40, fe: 0.05, mg: 6, zn: 0.2, chol: 4, b12: 0.15, vitd: 1, sat: 0.55, unsat: 0.35, omega3: 0.01 }
+    },
+    {
+      id: 'curd', name: 'Curd / Dahi', category: 'Protein & Dairy',
+      kw: ['hung curd', 'plain curd', 'greek yogurt', 'skyr', 'curd', 'dahi', 'yogurt'],
+      unitG: { g: 1, ml: 1, katori: 150, bowl: 150, cup: 240, tbsp: 15, tsp: 5 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 60, p: 3.5, c: 4.5, f: 3.0, fib: 0.0, na: 46, k: 155, ca: 149, phos: 93, fe: 0.1, mg: 12, zn: 0.59, chol: 13, b12: 0.4, vitd: 2, sat: 1.9, unsat: 1.0, omega3: 0.02 }
+    },
+    {
+      id: 'milk', name: 'Milk', category: 'Protein & Dairy',
+      kw: ['toned milk', 'skim milk', 'full cream milk', 'cow milk', 'milk', 'doodh'],
+      unitG: { ml: 1, g: 1, glass: 250, cup: 240, tbsp: 15, tsp: 5 }, defaultQty: 150, defaultUnit: 'ml',
+      per100: { cal: 65, p: 3.3, c: 4.8, f: 3.6, fib: 0.0, na: 44, k: 143, ca: 120, phos: 93, fe: 0.03, mg: 11, zn: 0.4, chol: 12, b12: 0.45, vitd: 40, sat: 2.1, unsat: 1.2, omega3: 0.03 }
+    },
+    {
+      id: 'whey', name: 'Avvatar Original Whey Protein', category: 'Supplements',
+      kw: ['avvatar original whey', 'avvatar whey', 'avvatar', 'whey protein', 'protein powder', 'protein shake', 'whey'],
+      unitG: { g: 1, scoop: 35, serving: 35, tbsp: 10 }, defaultQty: 1, defaultUnit: 'scoop',
+      per100: { cal: 408, p: 80.0, c: 8.6, f: 6.0, fib: 0.0, na: 214, k: 400, ca: 486, phos: 314, fe: 0.85, mg: 71, zn: 1.14, chol: 16, b12: 3.4, vitd: 0, sat: 3.7, unsat: 2.3, omega3: 0.0 }
+    },
+    {
+      id: 'mozzarella', name: 'Mozzarella / Cheese', category: 'Protein & Dairy',
+      kw: ['mozzarella cheese', 'cheddar cheese', 'mozzarella', 'cheese'],
+      unitG: { g: 1, slice: 20, cube: 20, tbsp: 8 }, defaultQty: 30, defaultUnit: 'g',
+      per100: { cal: 280, p: 22.0, c: 2.2, f: 20.0, fib: 0.0, na: 627, k: 76, ca: 505, phos: 354, fe: 0.4, mg: 20, zn: 2.9, chol: 79, b12: 2.2, vitd: 16, sat: 13.0, unsat: 6.5, omega3: 0.1 }
+    },
+
+    // --- Eggs, Poultry & Meat ---
+    {
+      id: 'egg_white', name: 'Egg Whites', category: 'Eggs & Poultry',
+      kw: ['boiled egg white', 'boiled egg whites', 'egg whites', 'egg white'],
+      unitG: { g: 1, pcs: 33, piece: 33, egg: 33, large: 33 }, defaultQty: 2, defaultUnit: 'pcs',
+      per100: { cal: 52, p: 10.9, c: 0.7, f: 0.2, fib: 0.0, na: 166, k: 163, ca: 7, phos: 15, fe: 0.08, mg: 11, zn: 0.03, chol: 0, b12: 0.09, vitd: 0, sat: 0.0, unsat: 0.1, omega3: 0.0 }
+    },
+    {
+      id: 'whole_egg', name: 'Whole Eggs', category: 'Eggs & Poultry',
+      kw: ['boiled whole egg', 'boiled whole eggs', 'boiled eggs', 'boiled egg', 'whole eggs', 'whole egg', 'eggs', 'egg', 'anda'],
+      unitG: { g: 1, pcs: 50, piece: 50, egg: 50, large: 50, medium: 44 }, defaultQty: 2, defaultUnit: 'pcs',
+      per100: { cal: 147, p: 12.6, c: 0.8, f: 9.9, fib: 0.0, na: 142, k: 138, ca: 56, phos: 198, fe: 1.75, mg: 12, zn: 1.29, chol: 372, b12: 1.1, vitd: 82, sat: 3.1, unsat: 6.2, omega3: 0.08 }
+    },
+    {
+      id: 'chicken', name: 'Chicken Breast (Cooked)', category: 'Eggs & Poultry',
+      kw: ['chicken breast', 'grilled chicken', 'boiled chicken', 'chicken', 'murgh'],
+      unitG: { g: 1, pcs: 150, piece: 150, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 165, p: 31.0, c: 0.0, f: 3.6, fib: 0.0, na: 74, k: 256, ca: 15, phos: 228, fe: 1.04, mg: 29, zn: 1.0, chol: 85, b12: 0.34, vitd: 5, sat: 1.0, unsat: 2.3, omega3: 0.05 }
+    },
+
+    // --- Indian Grains, Breads & Legumes ---
+    {
+      id: 'roti', name: 'Whole Wheat Chapati / Roti', category: 'Grains & Breads',
+      kw: ['whole wheat chapati', 'whole-wheat chapati', 'wheat chapati', 'wheat roti', 'whole wheat roti', 'chapatti', 'chapati', 'phulka', 'fulka', 'roti'],
+      unitG: { g: 1, pcs: 30, piece: 30, chapati: 30, roti: 30, medium: 35, small: 25, large: 45 }, defaultQty: 1, defaultUnit: 'pcs',
+      per100: { cal: 297, p: 9.8, c: 59.5, f: 1.5, fib: 7.2, na: 320, k: 220, ca: 28, phos: 195, fe: 3.1, mg: 68, zn: 1.6, chol: 0, b12: 0, vitd: 0, sat: 0.3, unsat: 1.0, omega3: 0.04 }
+    },
+    {
+      id: 'rice', name: 'Cooked Rice', category: 'Grains & Breads',
+      kw: ['brown rice', 'steamed rice', 'boiled rice', 'white rice', 'basmati rice', 'rice', 'chawal'],
+      unitG: { g: 1, katori: 150, bowl: 150, cup: 160, serving: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 130, p: 2.7, c: 28.0, f: 0.3, fib: 0.4, na: 1, k: 35, ca: 10, phos: 43, fe: 0.2, mg: 12, zn: 0.49, chol: 0, b12: 0, vitd: 0, sat: 0.1, unsat: 0.15, omega3: 0.01 }
+    },
+    {
+      id: 'oats', name: 'Rolled Oats (Dry)', category: 'Grains & Breads',
+      kw: ['rolled oats', 'oatmeal', 'oats'],
+      unitG: { g: 1, cup: 80, tbsp: 10, serving: 40 }, defaultQty: 40, defaultUnit: 'g',
+      per100: { cal: 375, p: 13.0, c: 67.0, f: 7.0, fib: 10.1, na: 2, k: 362, ca: 54, phos: 410, fe: 4.72, mg: 138, zn: 3.64, chol: 0, b12: 0, vitd: 0, sat: 1.2, unsat: 5.1, omega3: 0.11 }
+    },
+    {
+      id: 'hp_bread', name: 'High-Protein Bread', category: 'Grains & Breads',
+      kw: ['high-protein bread', 'high protein bread', 'protein bread'],
+      unitG: { g: 1, slice: 40, pcs: 40 }, defaultQty: 1, defaultUnit: 'slice',
+      per100: { cal: 275, p: 25.0, c: 30.0, f: 5.0, fib: 8.8, na: 420, k: 240, ca: 85, phos: 210, fe: 3.5, mg: 65, zn: 1.8, chol: 0, b12: 0, vitd: 0, sat: 0.8, unsat: 3.8, omega3: 0.5 }
+    },
+    {
+      id: 'bread', name: 'Whole Wheat Bread', category: 'Grains & Breads',
+      kw: ['whole-wheat bread', 'whole wheat bread', 'brown bread', 'sourdough', 'bread', 'toast'],
+      unitG: { g: 1, slice: 30, pcs: 30 }, defaultQty: 1, defaultUnit: 'slice',
+      per100: { cal: 250, p: 8.5, c: 46.0, f: 3.2, fib: 5.0, na: 450, k: 180, ca: 75, phos: 130, fe: 2.5, mg: 48, zn: 1.1, chol: 0, b12: 0, vitd: 0, sat: 0.6, unsat: 2.2, omega3: 0.08 }
+    },
+    {
+      id: 'quinoa', name: 'Cooked Quinoa', category: 'Grains & Breads',
+      kw: ['cooked quinoa', 'quinoa'],
+      unitG: { g: 1, cup: 185, bowl: 150 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 120, p: 4.4, c: 21.3, f: 1.9, fib: 2.8, na: 7, k: 172, ca: 17, phos: 152, fe: 1.49, mg: 64, zn: 1.09, chol: 0, b12: 0, vitd: 0, sat: 0.2, unsat: 1.5, omega3: 0.08 }
+    },
+    {
+      id: 'soya', name: 'Soya Chunks (Boiled)', category: 'Legumes & Plant Protein',
+      kw: ['soya chunks', 'soya chunk', 'soy chunks', 'soy chunk', 'nutrela', 'soya'],
+      unitG: { g: 1, cup: 100, bowl: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 115, p: 17.5, c: 11.0, f: 0.2, fib: 4.3, na: 12, k: 560, ca: 115, phos: 215, fe: 6.7, mg: 95, zn: 1.8, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.14, omega3: 0.02 }
+    },
+    {
+      id: 'tofu', name: 'Tofu (Firm / Silken)', category: 'Legumes & Plant Protein',
+      kw: ['silken tofu', 'tofu'],
+      unitG: { g: 1, pcs: 100, bowl: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 95, p: 10.0, c: 2.0, f: 5.0, fib: 0.8, na: 10, k: 145, ca: 220, phos: 125, fe: 2.1, mg: 38, zn: 1.0, chol: 0, b12: 0, vitd: 0, sat: 0.7, unsat: 4.1, omega3: 0.3 }
+    },
+    {
+      id: 'dal', name: 'Cooked Dal / Lentils', category: 'Legumes & Plant Protein',
+      kw: ['moong dal', 'toor dal', 'arhar dal', 'masoor dal', 'dal tadka', 'yellow dal', 'lentils', 'lentil', 'dal'],
+      unitG: { g: 1, katori: 150, bowl: 150, cup: 180 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 102, p: 6.0, c: 15.2, f: 1.8, fib: 3.1, na: 145, k: 245, ca: 24, phos: 95, fe: 1.8, mg: 32, zn: 0.9, chol: 0, b12: 0, vitd: 0, sat: 0.4, unsat: 1.2, omega3: 0.05 }
+    },
+    {
+      id: 'rajma', name: 'Rajma Curry (Kidney Beans)', category: 'Legumes & Plant Protein',
+      kw: ['rajma masala', 'boiled rajma', 'kidney beans', 'rajma'],
+      unitG: { g: 1, katori: 150, bowl: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 138, p: 7.4, c: 20.5, f: 2.9, fib: 5.8, na: 195, k: 340, ca: 42, phos: 125, fe: 2.4, mg: 41, zn: 1.0, chol: 0, b12: 0, vitd: 0, sat: 0.5, unsat: 2.2, omega3: 0.1 }
+    },
+    {
+      id: 'chole', name: 'Chana / Chickpeas (Cooked)', category: 'Legumes & Plant Protein',
+      kw: ['chana masala', 'boiled chickpeas', 'chickpeas', 'safed chana', 'chole', 'chana'],
+      unitG: { g: 1, katori: 150, bowl: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 156, p: 7.8, c: 24.0, f: 3.4, fib: 6.2, na: 210, k: 270, ca: 46, phos: 142, fe: 2.5, mg: 44, zn: 1.3, chol: 0, b12: 0, vitd: 0, sat: 0.5, unsat: 2.7, omega3: 0.06 }
+    },
+
+    // --- Cooking Fats & Oils ---
+    {
+      id: 'ghee', name: 'Desi Ghee', category: 'Fats & Oils',
+      kw: ['desi ghee', 'cow ghee', 'pure ghee', 'deshi ghee', 'ghee'],
+      unitG: { g: 1, tsp: 5, tbsp: 14 }, defaultQty: 5, defaultUnit: 'g',
+      per100: { cal: 900, p: 0.0, c: 0.0, f: 99.8, fib: 0.0, na: 0, k: 0, ca: 4, phos: 0, fe: 0, mg: 0, zn: 0, chol: 256, b12: 0, vitd: 25, sat: 61.9, unsat: 32.4, omega3: 1.4 }
+    },
+    {
+      id: 'mustard_oil', name: 'Mustard Oil / Cooking Oil', category: 'Fats & Oils',
+      kw: ['mustard oil', 'sarso oil', 'olive oil', 'coconut oil', 'cooking oil', 'oil', 'butter'],
+      unitG: { g: 1, ml: 0.92, tsp: 4.5, tbsp: 13.5 }, defaultQty: 5, defaultUnit: 'g',
+      per100: { cal: 884, p: 0.0, c: 0.0, f: 100.0, fib: 0.0, na: 0, k: 0, ca: 0, phos: 0, fe: 0, mg: 0, zn: 0, chol: 0, b12: 0, vitd: 0, sat: 11.6, unsat: 82.0, omega3: 5.9 }
+    },
+
+    // --- Indian & Global Vegetables (Exact per-100g USDA/IFCT) ---
+    {
+      id: 'potato', name: 'Potato (Boiled / Cooked)', category: 'Vegetables',
+      kw: ['boiled potato', 'potatoes', 'potato', 'aloo'],
+      unitG: { g: 1, medium: 150, pcs: 150, small: 100 }, defaultQty: 50, defaultUnit: 'g',
+      per100: { cal: 87, p: 1.9, c: 20.1, f: 0.1, fib: 1.8, na: 4, k: 379, ca: 5, phos: 44, fe: 0.31, mg: 22, zn: 0.3, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.05, omega3: 0.01 }
+    },
+    {
+      id: 'sweet_potato', name: 'Sweet Potato', category: 'Vegetables',
+      kw: ['sweet potato', 'shakarkandi'],
+      unitG: { g: 1, medium: 130, pcs: 130 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 86, p: 1.6, c: 20.1, f: 0.1, fib: 3.0, na: 55, k: 337, ca: 30, phos: 47, fe: 0.61, mg: 25, zn: 0.3, chol: 0, b12: 0, vitd: 0, sat: 0.02, unsat: 0.04, omega3: 0.0 }
+    },
+    {
+      id: 'carrot', name: 'Carrot (Gajar)', category: 'Vegetables',
+      kw: ['carrots', 'carrot', 'gajar'],
+      unitG: { g: 1, medium: 60, pcs: 60 }, defaultQty: 50, defaultUnit: 'g',
+      per100: { cal: 41, p: 0.9, c: 9.6, f: 0.2, fib: 2.8, na: 69, k: 320, ca: 33, phos: 35, fe: 0.3, mg: 12, zn: 0.24, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.13, omega3: 0.0 }
+    },
+    {
+      id: 'peas', name: 'Green Peas (Matar)', category: 'Vegetables',
+      kw: ['green peas', 'green pea', 'peas', 'pea', 'matar'],
+      unitG: { g: 1, tsp: 5, tbsp: 12, cup: 145, bowl: 100, pcs: 1 }, defaultQty: 30, defaultUnit: 'g',
+      per100: { cal: 81, p: 5.4, c: 14.5, f: 0.4, fib: 5.7, na: 5, k: 244, ca: 25, phos: 108, fe: 1.47, mg: 33, zn: 1.24, chol: 0, b12: 0, vitd: 0, sat: 0.07, unsat: 0.22, omega3: 0.04 }
+    },
+    {
+      id: 'cauliflower', name: 'Cauliflower (Gobi)', category: 'Vegetables',
+      kw: ['cauliflower', 'cauli flower', 'gobhi', 'gobi'],
+      unitG: { g: 1, pcs: 25, floret: 25, cup: 107 }, defaultQty: 50, defaultUnit: 'g',
+      per100: { cal: 25, p: 1.9, c: 5.0, f: 0.3, fib: 2.0, na: 30, k: 299, ca: 22, phos: 44, fe: 0.42, mg: 15, zn: 0.27, chol: 0, b12: 0, vitd: 0, sat: 0.13, unsat: 0.15, omega3: 0.04 }
+    },
+    {
+      id: 'capsicum', name: 'Capsicum (Bell Pepper)', category: 'Vegetables',
+      kw: ['bell pepper', 'bell peppers', 'capsicum', 'shimla mirch'],
+      unitG: { g: 1, pcs: 110, medium: 110 }, defaultQty: 40, defaultUnit: 'g',
+      per100: { cal: 26, p: 1.0, c: 6.0, f: 0.3, fib: 2.0, na: 3, k: 211, ca: 10, phos: 26, fe: 0.43, mg: 12, zn: 0.25, chol: 0, b12: 0, vitd: 0, sat: 0.06, unsat: 0.16, omega3: 0.03 }
+    },
+    {
+      id: 'radish', name: 'White Radish (Mooli)', category: 'Vegetables',
+      kw: ['raw white radish', 'white radish', 'radish', 'mooli', 'daikon'],
+      unitG: { g: 1, pcs: 120, slice: 10 }, defaultQty: 50, defaultUnit: 'g',
+      per100: { cal: 16, p: 0.7, c: 3.4, f: 0.1, fib: 1.6, na: 39, k: 233, ca: 25, phos: 20, fe: 0.34, mg: 10, zn: 0.28, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.05, omega3: 0.02 }
+    },
+    {
+      id: 'mix_sabzi', name: 'Mixed Veg Sabzi (Home-Cooked)', category: 'Vegetables',
+      kw: ['mixed veg sabzi', 'mix veg sabzi', 'mixed vegetable sabzi', 'mix veg', 'mixed sautéed veggies', 'mixed veggies', 'sauteed vegetables', 'vegetables', 'veggies', 'veggie', 'sabzi'],
+      unitG: { g: 1, katori: 150, bowl: 150, cup: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 92, p: 2.3, c: 11.5, f: 4.1, fib: 2.8, na: 185, k: 260, ca: 28, phos: 45, fe: 0.7, mg: 18, zn: 0.35, chol: 0, b12: 0, vitd: 0, sat: 0.5, unsat: 3.3, omega3: 0.18 }
+    },
+    {
+      id: 'mushroom', name: 'Mushrooms', category: 'Vegetables',
+      kw: ['button mushrooms', 'mushrooms', 'mushroom', 'khumb'],
+      unitG: { g: 1, pcs: 18, cup: 70 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 22, p: 3.1, c: 3.3, f: 0.3, fib: 1.0, na: 5, k: 318, ca: 3, phos: 86, fe: 0.5, mg: 9, zn: 0.52, chol: 0, b12: 0.04, vitd: 7, sat: 0.05, unsat: 0.16, omega3: 0.0 }
+    },
+    {
+      id: 'tomato', name: 'Tomatoes', category: 'Vegetables',
+      kw: ['tomatoes', 'tomato', 'tamatar'],
+      unitG: { g: 1, pcs: 100, medium: 100 }, defaultQty: 80, defaultUnit: 'g',
+      per100: { cal: 18, p: 0.9, c: 3.9, f: 0.2, fib: 1.2, na: 5, k: 237, ca: 10, phos: 24, fe: 0.27, mg: 11, zn: 0.17, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.12, omega3: 0.0 }
+    },
+    {
+      id: 'onion', name: 'Onion (Pyaz)', category: 'Vegetables',
+      kw: ['onions', 'onion', 'pyaz'],
+      unitG: { g: 1, pcs: 90, medium: 90 }, defaultQty: 60, defaultUnit: 'g',
+      per100: { cal: 40, p: 1.1, c: 9.3, f: 0.1, fib: 1.7, na: 4, k: 146, ca: 23, phos: 29, fe: 0.21, mg: 10, zn: 0.17, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.05, omega3: 0.0 }
+    },
+    {
+      id: 'cucumber', name: 'Cucumber (Kheera)', category: 'Vegetables',
+      kw: ['cucumbers', 'cucumber', 'kheera'],
+      unitG: { g: 1, pcs: 150, medium: 150 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 15, p: 0.7, c: 3.6, f: 0.1, fib: 0.5, na: 2, k: 147, ca: 16, phos: 24, fe: 0.28, mg: 13, zn: 0.2, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.04, omega3: 0.0 }
+    },
+    {
+      id: 'sweet_corn', name: 'Sweet Corn', category: 'Vegetables',
+      kw: ['sweet corn', 'corn'],
+      unitG: { g: 1, cup: 150, tbsp: 12 }, defaultQty: 50, defaultUnit: 'g',
+      per100: { cal: 86, p: 3.3, c: 19.0, f: 1.2, fib: 2.4, na: 15, k: 270, ca: 2, phos: 89, fe: 0.52, mg: 37, zn: 0.45, chol: 0, b12: 0, vitd: 0, sat: 0.18, unsat: 0.9, omega3: 0.02 }
+    },
+    {
+      id: 'green_beans', name: 'Green Beans', category: 'Vegetables',
+      kw: ['french beans', 'green beans', 'beans', 'bean'],
+      unitG: { g: 1, cup: 110, bowl: 100 }, defaultQty: 50, defaultUnit: 'g',
+      per100: { cal: 31, p: 1.8, c: 7.0, f: 0.2, fib: 2.7, na: 6, k: 211, ca: 37, phos: 38, fe: 1.03, mg: 25, zn: 0.24, chol: 0, b12: 0, vitd: 0, sat: 0.05, unsat: 0.12, omega3: 0.04 }
+    },
+    {
+      id: 'broccoli', name: 'Broccoli', category: 'Vegetables',
+      kw: ['broccoli'],
+      unitG: { g: 1, cup: 90, floret: 20, pcs: 25 }, defaultQty: 80, defaultUnit: 'g',
+      per100: { cal: 34, p: 2.8, c: 6.6, f: 0.4, fib: 2.6, na: 33, k: 316, ca: 47, phos: 66, fe: 0.73, mg: 21, zn: 0.41, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.2, omega3: 0.02 }
+    },
+    {
+      id: 'spinach', name: 'Spinach (Palak)', category: 'Vegetables',
+      kw: ['spinach', 'palak'],
+      unitG: { g: 1, cup: 30, bowl: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 23, p: 2.9, c: 3.6, f: 0.4, fib: 2.2, na: 79, k: 558, ca: 99, phos: 49, fe: 2.71, mg: 79, zn: 0.53, chol: 0, b12: 0, vitd: 0, sat: 0.06, unsat: 0.2, omega3: 0.14 }
+    },
+    {
+      id: 'beetroot', name: 'Beetroot', category: 'Vegetables',
+      kw: ['beetroot', 'beet'],
+      unitG: { g: 1, pcs: 85, medium: 85 }, defaultQty: 80, defaultUnit: 'g',
+      per100: { cal: 43, p: 1.6, c: 9.6, f: 0.2, fib: 2.8, na: 78, k: 325, ca: 16, phos: 40, fe: 0.8, mg: 23, zn: 0.35, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.1, omega3: 0.0 }
+    },
+    {
+      id: 'lauki', name: 'Lauki (Bottle Gourd)', category: 'Vegetables',
+      kw: ['bottle gourd', 'lauki', 'dudhi', 'ghiya'],
+      unitG: { g: 1, bowl: 150, katori: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 15, p: 0.6, c: 3.4, f: 0.0, fib: 1.1, na: 2, k: 150, ca: 26, phos: 13, fe: 0.2, mg: 11, zn: 0.7, chol: 0, b12: 0, vitd: 0, sat: 0.0, unsat: 0.0, omega3: 0.0 }
+    },
+    {
+      id: 'salad', name: 'Fresh Green Salad', category: 'Vegetables',
+      kw: ['green salad', 'kachumber', 'salad'],
+      unitG: { g: 1, bowl: 150, plate: 150 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 20, p: 1.1, c: 4.0, f: 0.2, fib: 1.8, na: 12, k: 220, ca: 24, phos: 28, fe: 0.55, mg: 16, zn: 0.22, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.1, omega3: 0.02 }
+    },
+
+    // --- Seeds & Nuts (USDA SR Legacy Exact) ---
+    {
+      id: 'chia', name: 'Chia Seeds', category: 'Nuts & Seeds',
+      kw: ['black chia seeds', 'chia seeds', 'chia seed', 'chia'],
+      unitG: { g: 1, tsp: 5, tbsp: 12 }, defaultQty: 5, defaultUnit: 'g',
+      per100: { cal: 486, p: 16.5, c: 42.1, f: 30.7, fib: 34.4, na: 16, k: 407, ca: 631, phos: 860, fe: 7.72, mg: 335, zn: 4.58, chol: 0, b12: 0, vitd: 0, sat: 3.33, unsat: 27.37, omega3: 17.83 }
+    },
+    {
+      id: 'sesame', name: 'Sesame Seeds (Til)', category: 'Nuts & Seeds',
+      kw: ['white sesame seeds', 'sesame seeds', 'sesame seed', 'sesame', 'til'],
+      unitG: { g: 1, tsp: 5, tbsp: 12 }, defaultQty: 5, defaultUnit: 'g',
+      per100: { cal: 573, p: 17.7, c: 23.4, f: 49.7, fib: 11.8, na: 11, k: 468, ca: 975, phos: 629, fe: 14.55, mg: 351, zn: 7.75, chol: 0, b12: 0, vitd: 0, sat: 6.96, unsat: 40.5, omega3: 0.38 }
+    },
+    {
+      id: 'flax', name: 'Flaxseeds (Alsi)', category: 'Nuts & Seeds',
+      kw: ['flax seeds', 'flaxseeds', 'flaxseed', 'alsi'],
+      unitG: { g: 1, tsp: 5, tbsp: 10 }, defaultQty: 10, defaultUnit: 'g',
+      per100: { cal: 534, p: 18.3, c: 28.9, f: 42.2, fib: 27.3, na: 30, k: 813, ca: 255, phos: 642, fe: 5.73, mg: 392, zn: 4.34, chol: 0, b12: 0, vitd: 0, sat: 3.7, unsat: 36.6, omega3: 22.8 }
+    },
+    {
+      id: 'almonds', name: 'Almonds (Badam)', category: 'Nuts & Seeds',
+      kw: ['almonds', 'almond', 'badam'],
+      unitG: { g: 1, pcs: 1.2, piece: 1.2 }, defaultQty: 15, defaultUnit: 'g',
+      per100: { cal: 579, p: 21.2, c: 21.6, f: 49.9, fib: 12.5, na: 1, k: 733, ca: 269, phos: 481, fe: 3.71, mg: 270, zn: 3.12, chol: 0, b12: 0, vitd: 0, sat: 3.8, unsat: 43.9, omega3: 0.0 }
+    },
+    {
+      id: 'walnuts', name: 'Walnuts (Akhrot)', category: 'Nuts & Seeds',
+      kw: ['walnuts', 'walnut', 'akhrot'],
+      unitG: { g: 1, pcs: 4, half: 2.5 }, defaultQty: 15, defaultUnit: 'g',
+      per100: { cal: 654, p: 15.2, c: 13.7, f: 65.2, fib: 6.7, na: 2, k: 441, ca: 98, phos: 346, fe: 2.91, mg: 158, zn: 3.09, chol: 0, b12: 0, vitd: 0, sat: 6.1, unsat: 56.1, omega3: 9.08 }
+    },
+    {
+      id: 'peanuts', name: 'Peanuts / Peanut Butter', category: 'Nuts & Seeds',
+      kw: ['peanut butter', 'salted peanuts', 'roasted peanuts', 'peanuts', 'peanut', 'mungfali'],
+      unitG: { g: 1, tbsp: 16, tsp: 5.5, serving: 30 }, defaultQty: 30, defaultUnit: 'g',
+      per100: { cal: 567, p: 25.8, c: 16.1, f: 49.2, fib: 8.5, na: 18, k: 705, ca: 92, phos: 376, fe: 4.58, mg: 168, zn: 3.27, chol: 0, b12: 0, vitd: 0, sat: 6.3, unsat: 40.0, omega3: 0.0 }
+    },
+
+    // --- Fruits ---
+    {
+      id: 'banana', name: 'Banana (Kela)', category: 'Fruits',
+      kw: ['banana', 'kela'],
+      unitG: { g: 1, pcs: 118, medium: 118, small: 95, large: 135 }, defaultQty: 1, defaultUnit: 'pcs',
+      per100: { cal: 89, p: 1.1, c: 22.8, f: 0.3, fib: 2.6, na: 1, k: 358, ca: 5, phos: 22, fe: 0.26, mg: 27, zn: 0.15, chol: 0, b12: 0, vitd: 0, sat: 0.1, unsat: 0.1, omega3: 0.03 }
+    },
+    {
+      id: 'apple', name: 'Apple (Seb)', category: 'Fruits',
+      kw: ['apple', 'seb'],
+      unitG: { g: 1, pcs: 150, medium: 150 }, defaultQty: 1, defaultUnit: 'pcs',
+      per100: { cal: 52, p: 0.3, c: 13.8, f: 0.2, fib: 2.4, na: 1, k: 107, ca: 6, phos: 11, fe: 0.12, mg: 5, zn: 0.04, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.07, omega3: 0.01 }
+    },
+    {
+      id: 'pomegranate', name: 'Pomegranate (Anar)', category: 'Fruits',
+      kw: ['pomegranate', 'anar'],
+      unitG: { g: 1, cup: 140, bowl: 120 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 83, p: 1.7, c: 18.7, f: 1.2, fib: 4.0, na: 3, k: 236, ca: 10, phos: 36, fe: 0.3, mg: 12, zn: 0.35, chol: 0, b12: 0, vitd: 0, sat: 0.12, unsat: 0.8, omega3: 0.0 }
+    },
+    {
+      id: 'papaya', name: 'Papaya (Papita)', category: 'Fruits',
+      kw: ['papaya', 'papita'],
+      unitG: { g: 1, cup: 145, bowl: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 43, p: 0.5, c: 10.8, f: 0.3, fib: 1.7, na: 8, k: 182, ca: 20, phos: 10, fe: 0.25, mg: 21, zn: 0.08, chol: 0, b12: 0, vitd: 0, sat: 0.08, unsat: 0.1, omega3: 0.02 }
+    },
+
+    // --- Indian Cooked Meals (HealthifyMe Standard) ---
+    {
+      id: 'poha', name: 'Kanda Poha', category: 'Cooked Indian Meals',
+      kw: ['kanda poha', 'poha', 'flattened rice'],
+      unitG: { g: 1, plate: 150, bowl: 150 }, defaultQty: 150, defaultUnit: 'g',
+      per100: { cal: 158, p: 3.1, c: 28.5, f: 3.6, fib: 1.6, na: 220, k: 140, ca: 18, phos: 65, fe: 2.1, mg: 24, zn: 0.55, chol: 0, b12: 0, vitd: 0, sat: 0.5, unsat: 2.9, omega3: 0.05 }
+    },
+    {
+      id: 'besan_chilla', name: 'Besan Chilla', category: 'Cooked Indian Meals',
+      kw: ['besan chilla', 'chilla', 'cheela'],
+      unitG: { g: 1, pcs: 65, piece: 65 }, defaultQty: 1, defaultUnit: 'pcs',
+      per100: { cal: 215, p: 10.2, c: 25.0, f: 7.4, fib: 4.8, na: 210, k: 310, ca: 35, phos: 135, fe: 2.4, mg: 65, zn: 1.2, chol: 0, b12: 0, vitd: 0, sat: 1.0, unsat: 5.9, omega3: 0.1 }
+    },
+    {
+      id: 'idli', name: 'Steamed Idli', category: 'Cooked Indian Meals',
+      kw: ['idlis', 'idli'],
+      unitG: { g: 1, pcs: 45, piece: 45 }, defaultQty: 2, defaultUnit: 'pcs',
+      per100: { cal: 146, p: 4.5, c: 29.0, f: 0.8, fib: 1.4, na: 240, k: 95, ca: 18, phos: 60, fe: 0.9, mg: 22, zn: 0.45, chol: 0, b12: 0, vitd: 0, sat: 0.15, unsat: 0.55, omega3: 0.01 }
+    },
+    {
+      id: 'dosa', name: 'Plain / Masala Dosa', category: 'Cooked Indian Meals',
+      kw: ['masala dosa', 'plain dosa', 'sada dosa', 'dosa'],
+      unitG: { g: 1, pcs: 100, piece: 100 }, defaultQty: 1, defaultUnit: 'pcs',
+      per100: { cal: 178, p: 3.9, c: 28.5, f: 5.4, fib: 1.8, na: 295, k: 135, ca: 22, phos: 65, fe: 1.1, mg: 25, zn: 0.5, chol: 0, b12: 0, vitd: 0, sat: 0.9, unsat: 4.1, omega3: 0.04 }
+    },
+
+    // --- Zero-Cal Hydration ---
+    {
+      id: 'water', name: 'Plain Drinking Water', category: 'Hydration',
+      kw: ['plain drinking water', 'drinking water', 'plain water', 'water'],
+      unitG: { ml: 1, g: 1, glass: 250, cup: 240 }, defaultQty: 150, defaultUnit: 'ml',
+      per100: { cal: 0, p: 0, c: 0, f: 0, fib: 0, na: 0, k: 0, ca: 0, phos: 0, fe: 0, mg: 0, zn: 0, chol: 0, b12: 0, vitd: 0, sat: 0, unsat: 0, omega3: 0 }
+    }
+  ];
+
+  // Fast cache for USDA / OpenFoodFacts online lookups per browser session
+  const ONLINE_FOOD_CACHE = {};
+
+  function round1(v) { return Math.round((Number(v) || 0) * 10) / 10; }
+  function round2(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+
+  function matchLocalClinicalFood(query) {
+    const q = String(query || '').toLowerCase().trim();
+    if (!q) return null;
+    let best = null;
+    let bestScore = 0;
+    for (const food of FYN_CLINICAL_FOODS) {
+      for (const k of food.kw) {
+        const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b${esc}\\b`, 'i').test(q)) {
+          const score = k.length + (q === k ? 100 : 0);
+          if (score > bestScore) {
+            best = food;
+            bestScore = score;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  function resolveGramWeight(food, numVal, unitTok) {
+    const num = Math.max(0, Number(numVal) || 0);
+    const u = String(unitTok || '').toLowerCase().trim();
+    const map = (food && food.unitG) || {};
+    if (u === 'g' || u === 'gm' || u === 'gms' || u === 'gram' || u === 'grams') return num;
+    if (u === 'ml') return num * (map.ml || 1);
+    if (u === 'kg') return num * 1000;
+    if (map[u]) return num * map[u];
+    if (u === 'pcs' || u === 'pc' || u === 'piece' || u === 'pieces') return num * (map.pcs || map.piece || map.medium || 100);
+    if (u === 'tsp') return num * (map.tsp || 5);
+    if (u === 'tbsp') return num * (map.tbsp || 13);
+    if (u === 'scoop' || u === 'scoops') return num * (map.scoop || 35);
+    if (u === 'slice' || u === 'slices') return num * (map.slice || 30);
+    if (u === 'katori') return num * (map.katori || 150);
+    if (u === 'bowl' || u === 'bowls') return num * (map.bowl || 150);
+    if (u === 'cup' || u === 'cups') return num * (map.cup || 150);
+    if (u === 'glass') return num * (map.glass || 250);
+    if (u === 'floret' || u === 'florets') return num * (map.floret || 25);
+    if (u === 'serving' || u === 'servings') return num * (map.serving || 100);
+    return num * (map.pcs || 100);
+  }
+
+  function scalePer100(per100, grams, labelName, qtyStr, sourceLabel = 'IFCT / HealthifyMe & USDA') {
+    const factor = Math.max(0, Number(grams) || 0) / 100;
+    const p = per100 || {};
+    return {
+      ingredient: labelName,
+      quantity: qtyStr,
+      weight_g: round1(grams),
+      calories: Math.round((p.cal || 0) * factor),
+      protein: round1((p.p || 0) * factor),
+      carbs: round1((p.c || 0) * factor),
+      fat: round1((p.f || 0) * factor),
+      fiber: round1((p.fib || 0) * factor),
+      source: sourceLabel,
+      per100: { ...p },
+      micros: {
+        sodium_mg: Math.round((p.na || 0) * factor),
+        potassium_mg: Math.round((p.k || 0) * factor),
+        calcium_mg: Math.round((p.ca || 0) * factor),
+        phosphorus_mg: Math.round((p.phos || 0) * factor),
+        iron_mg: round2((p.fe || 0) * factor),
+        magnesium_mg: Math.round((p.mg || 0) * factor),
+        zinc_mg: round2((p.zn || 0) * factor),
+        cholesterol_mg: Math.round((p.chol || 0) * factor),
+        vitamin_b12_mcg: round2((p.b12 || 0) * factor),
+        vitamin_d_iu: Math.round((p.vitd || 0) * factor),
+        saturated_fat_g: round2((p.sat || (p.f || 0) * 0.35) * factor),
+        unsaturated_fat_g: round2((p.unsat || (p.f || 0) * 0.65) * factor),
+        omega3_g: round2((p.omega3 || 0) * factor)
+      }
+    };
+  }
+
+  async function fetchOnlineNutritionPer100(foodQuery) {
+    const cleanQ = String(foodQuery || '').replace(/\d+(?:\.\d+)?\s*(?:g|gm|gms|grams|ml|pcs?|pieces?|tbsp|tsp|scoop|scoops|cup|cups|bowl|katori)\b/gi, '').trim();
+    if (!cleanQ || cleanQ.length < 2) return null;
+    const cacheKey = cleanQ.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ONLINE_FOOD_CACHE, cacheKey)) {
+      return ONLINE_FOOD_CACHE[cacheKey];
+    }
+
+    // 1. Live USDA FoodData Central Search API (100g standard macros + micros)
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+      const usdaUrl = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&pageSize=3&query=${encodeURIComponent(cleanQ)}`;
+      const res = await fetch(usdaUrl, ctrl ? { signal: ctrl.signal } : undefined);
+      if (timer) clearTimeout(timer);
+      if (res.ok) {
+        const json = await res.json();
+        const hit = (json.foods || [])[0];
+        if (hit && Array.isArray(hit.foodNutrients)) {
+          const getN = (names, unitFilter) => {
+            for (const fn of hit.foodNutrients) {
+              const nm = String(fn.nutrientName || '').toLowerCase();
+              const un = String(fn.unitName || '').toLowerCase();
+              if (names.some(n => nm.includes(n)) && (!unitFilter || un === unitFilter)) {
+                return Number(fn.value || 0);
+              }
+            }
+            return 0;
+          };
+          const per100 = {
+            cal: Math.round(getN(['energy'], 'kcal') || getN(['energy']) || 0),
+            p: round1(getN(['protein'])),
+            c: round1(getN(['carbohydrate'])),
+            f: round1(getN(['total lipid', 'fat'])),
+            fib: round1(getN(['fiber'])),
+            na: Math.round(getN(['sodium'])),
+            k: Math.round(getN(['potassium'])),
+            ca: Math.round(getN(['calcium'])),
+            phos: Math.round(getN(['phosphorus'])),
+            fe: round2(getN(['iron'])),
+            mg: Math.round(getN(['magnesium'])),
+            zn: round2(getN(['zinc'])),
+            chol: Math.round(getN(['cholesterol'])),
+            b12: round2(getN(['vitamin b-12', 'b12'])),
+            vitd: Math.round(getN(['vitamin d'])),
+            sat: round2(getN(['saturated'])),
+            unsat: 0,
+            omega3: 0
+          };
+          per100.unsat = round2(Math.max(0, per100.f - per100.sat));
+          if (per100.cal > 0 || per100.p > 0 || per100.c > 0) {
+            const out = { name: hit.description || cleanQ, per100, source: 'USDA FoodData Central (Live)' };
+            ONLINE_FOOD_CACHE[cacheKey] = out;
+            return out;
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback to OpenFoodFacts Live Search API
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+      const offUrl = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(cleanQ)}&search_simple=1&action=process&json=1&page_size=3`;
+      const res = await fetch(offUrl, ctrl ? { signal: ctrl.signal } : undefined);
+      if (timer) clearTimeout(timer);
+      if (res.ok) {
+        const json = await res.json();
+        const prod = (json.products || []).find(p => p.nutriments && (p.nutriments['energy-kcal_100g'] || p.nutriments['energy-kcal']));
+        if (prod && prod.nutriments) {
+          const n = prod.nutriments;
+          const fTotal = round1(n.fat_100g || 0);
+          const fSat = round2(n['saturated-fat_100g'] || fTotal * 0.35);
+          const per100 = {
+            cal: Math.round(n['energy-kcal_100g'] || 0),
+            p: round1(n.proteins_100g || 0),
+            c: round1(n.carbohydrates_100g || 0),
+            f: fTotal,
+            fib: round1(n.fiber_100g || 0),
+            na: Math.round((n.sodium_100g || 0) * 1000),
+            k: Math.round((n.potassium_100g || 0) * 1000),
+            ca: Math.round((n.calcium_100g || 0) * 1000),
+            phos: Math.round((n.phosphorus_100g || 0) * 1000),
+            fe: round2((n.iron_100g || 0) * 1000),
+            mg: Math.round((n.magnesium_100g || 0) * 1000),
+            zn: round2((n.zinc_100g || 0) * 1000),
+            chol: Math.round((n.cholesterol_100g || 0) * 1000),
+            b12: 0,
+            vitd: 0,
+            sat: fSat,
+            unsat: round2(Math.max(0, fTotal - fSat)),
+            omega3: 0
+          };
+          if (per100.cal > 0) {
+            const out = { name: prod.product_name || cleanQ, per100, source: 'OpenFoodFacts Live DB' };
+            ONLINE_FOOD_CACHE[cacheKey] = out;
+            return out;
+          }
+        }
+      }
+    } catch (_) {}
+
+    ONLINE_FOOD_CACHE[cacheKey] = null;
+    return null;
+  }
+
+  function normalizeVoiceText(rawText) {
+    const wordMap = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', half: '0.5' };
+    let text = String(rawText || '')
+      .replace(/\b(?:note\s*:|do\s+not\b|don'?t\b)[^\n]*/gi, ' ')
+      .replace(/\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b/gi, ' ');
+    text = text.toLowerCase();
+    text = text.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b/g, m => wordMap[m] || m);
+    text = text
+      .replace(/(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?/gi, '$1 g ')
+      .replace(/(\d+(?:\.\d+)?)\s*(?:ml)\b\.?/gi, '$1 ml ')
+      .replace(/\((?![^)]*\d+\s*(?:g|ml|scoop|slice|piece|chapati|roti)\b)[^)]*\)/gi, ' ');
+    return text.replace(/\s+/g, ' ').trim();
+  }
+
+  // Split complex narrations cleanly while preserving "made with a, b, c, and d" composite dishes
+  function splitNutritionClauses(rawText) {
+    const clean = String(rawText || '')
+      .replace(/\b(?:note\s*:|do\s+not\b|don'?t\b)[^\n]*/gi, ' ')
+      .replace(/\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b/gi, ' ');
+
+    const wordMap = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', half: '0.5' };
+    let norm = clean
+      .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b/gi, m => wordMap[m.toLowerCase()] || m)
+      .replace(/(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?/gi, '$1 g ')
+      .replace(/(\d+(?:\.\d+)?)\s*(?:ml)\b\.?/gi, '$1 ml ')
+      .replace(/\bfor\s+(?:breakfast|lunch|dinner|snack)\b\s*,?\s*(?:i\s+had|i\s+ate|had|ate)?\s*/gi, '');
+
+    // Protect "made with ... cooked in ..." blocks from comma-splitting before splitting top-level items
+    const compositeMarkers = [];
+    norm = norm.replace(/(\d+(?:\.\d+)?\s*(?:g|ml|katori|bowl|cup)\s+(?:of\s+)?[^,;.\n]*?\b(?:made\s+with|made\s+from|prepared\s+with)\b[^.\n]*?(?:\b(?:cooked|pressure[- ]cooked|sauteed|sautéed|fried|boiled|made)\s+(?:in|with)\s+[a-z\s]+oil\b|[a-z\s]+oil\b|\bghee\b)?)(?=\s*,\s*\d|\s*,\s*and\s+\d|\s*\.|\s*$)/gi, (full) => {
+      const idx = compositeMarkers.length;
+      compositeMarkers.push(full.trim());
+      return `\n__COMPOSITE_${idx}__\n`;
+    });
+
+    const parts = norm
+      .split(/[\n;•—]+|(?:\s+-\s+)|(?:^\s*-\s*)|,\s*(?:and\s+)?|\s+\b(?:with|plus)\b\s+(?=\d)/im)
+      .map(s => s.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+
+    return parts.map(p => {
+      const m = p.match(/^__COMPOSITE_(\d+)__$/);
+      if (m) return { type: 'composite', text: compositeMarkers[Number(m[1])] || p };
+      return { type: 'single', text: p };
+    });
+  }
+
+  function expandCompositeDish(clauseText) {
+    const wtMatch = clauseText.match(/(\d+(?:\.\d+)?)\s*(g|ml|katori|bowl|cup)\b/i);
+    if (!wtMatch) return null;
+    const rawNum = parseFloat(wtMatch[1]) || 150;
+    const rawUnit = wtMatch[2].toLowerCase();
+    const totalGrams = rawUnit === 'g' || rawUnit === 'ml' ? rawNum : rawNum * 150;
+
+    // Detect named sub-ingredients inside the composite description
+    const afterMade = clauseText.split(/\b(?:made\s+with|made\s+from|prepared\s+with)\b/i)[1] || clauseText;
+    const oilFoods = [];
+    const baseFoods = [];
+    const seenIds = new Set();
+
+    // Sort longest keywords first across all curated foods
+    for (const food of FYN_CLINICAL_FOODS) {
+      if (food.id === 'mix_sabzi' || food.id === 'water' || food.id === 'salad') continue;
+      const hit = food.kw.some(k => new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(afterMade));
+      if (hit && !seenIds.has(food.id)) {
+        seenIds.add(food.id);
+        if (food.category === 'Fats & Oils') oilFoods.push(food);
+        else baseFoods.push(food);
+      }
+    }
+
+    if (baseFoods.length === 0) {
+      const mixFood = FYN_CLINICAL_FOODS.find(f => f.id === 'mix_sabzi');
+      return mixFood ? [scalePer100(mixFood.per100, totalGrams, mixFood.name, `${round1(totalGrams)}g`, 'IFCT / HealthifyMe Mixed Dish')] : null;
+    }
+
+    const oilGrams = oilFoods.length > 0 ? Math.min(8, Math.max(3, round1(totalGrams * 0.04))) : 0;
+    const remainingG = Math.max(10, totalGrams - oilGrams);
+
+    // Slight natural weight distribution (starchy root like potato slightly higher share than capsicum/peas)
+    const rawWeights = baseFoods.map(f => (f.id === 'potato' || f.id === 'cauliflower' ? 1.3 : f.id === 'capsicum' ? 0.75 : 1.0));
+    const weightSum = rawWeights.reduce((a, b) => a + b, 0) || 1;
+
+    const results = [];
+    let allocated = 0;
+    baseFoods.forEach((food, idx) => {
+      const g = idx === baseFoods.length - 1
+        ? round1(remainingG - allocated)
+        : Math.max(5, Math.round((remainingG * rawWeights[idx]) / weightSum));
+      allocated += g;
+      results.push(scalePer100(food.per100, Math.max(1, g), food.name, `${Math.max(1, g)}g`, 'IFCT / HealthifyMe Sabzi Split'));
+    });
+
+    if (oilFoods.length > 0) {
+      const perOilG = round1(oilGrams / oilFoods.length);
+      oilFoods.forEach(oil => {
+        results.push(scalePer100(oil.per100, perOilG, oil.name, `${perOilG}g`, 'IFCT / HealthifyMe Cooking Oil'));
+      });
+    }
+    return results;
+  }
+
+  function parseSingleFoodClause(clauseText) {
+    const working = String(clauseText || '').trim();
+    if (!working) return [];
+
+    // 1. Check for explicit "weighing X g/ml" override (e.g. "1 whole wheat chapati weighing 58 g")
+    const weighingMatch = working.match(/\bweighing\s+(\d+(?:\.\d+)?)\s*(g|ml)\b/i);
+
+    const hits = [];
+    let remainingText = working;
+    const sortedFoods = [...FYN_CLINICAL_FOODS].sort((a, b) => Math.max(...b.kw.map(k => k.length)) - Math.max(...a.kw.map(k => k.length)));
+    const adjRx = '(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|black|white|green|drinking)\\s+){0,5}';
+
+    for (const food of sortedFoods) {
+      let matchedKw = null;
+      for (const k of food.kw) {
+        const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b${esc}\\b`, 'i').test(remainingText)) {
+          matchedKw = k;
+          break;
+        }
+      }
+      if (!matchedKw) continue;
+
+      let chosenNum = food.defaultQty || 100;
+      let chosenUnit = food.defaultUnit || 'g';
+      let explicitSpan = null;
+
+      if (weighingMatch) {
+        chosenNum = parseFloat(weighingMatch[1]);
+        chosenUnit = weighingMatch[2].toLowerCase();
+        explicitSpan = weighingMatch[0];
+      } else {
+        for (const k of food.kw) {
+          const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const preRx = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets|large|medium|small)?\\s*(?:of\\s+)?${adjRx}\\b${esc}\\b`, 'i');
+          const postRx = new RegExp(`\\b${esc}\\b\\s*(?::|-|about|weighing)?\\s*(\\d+(?:\\.\\d+)?)\\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|katori|bowl|cup|tbsp|tsp)?`, 'i');
+          const m = remainingText.match(preRx) || remainingText.match(postRx);
+          if (m) {
+            chosenNum = parseFloat(m[1]) || chosenNum;
+            chosenUnit = (m[2] || '').toLowerCase() || (chosenNum > 8 && food.unitG.g && !food.unitG.pcs ? 'g' : (food.defaultUnit || 'g'));
+            if (chosenUnit === 'piece' || chosenUnit === 'pieces' || chosenUnit === 'pc') chosenUnit = 'pcs';
+            if (chosenUnit === 'chapati' || chosenUnit === 'roti') chosenUnit = 'pcs';
+            if (chosenUnit === 'scoops') chosenUnit = 'scoop';
+            if (chosenUnit === 'slices') chosenUnit = 'slice';
+            explicitSpan = m[0];
+            break;
+          }
+        }
+      }
+
+      if (explicitSpan) {
+        remainingText = remainingText.replace(explicitSpan, ' ');
+      }
+      const escHit = matchedKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      remainingText = remainingText.replace(new RegExp(`\\b${escHit}\\b`, 'gi'), ' ');
+
+      const grams = resolveGramWeight(food, chosenNum, chosenUnit);
+      const dispUnit = (chosenUnit === 'g' || chosenUnit === 'ml') ? chosenUnit : ` ${chosenUnit}`;
+      const qtyStr = `${Number.isInteger(chosenNum) ? chosenNum : +chosenNum.toFixed(1)}${dispUnit}`;
+      hits.push({ ...scalePer100(food.per100, grams, food.name, qtyStr), _explicit: !!explicitSpan });
+    }
+    return hits;
+  }
+
+  async function parseVoiceAndLabelsClient(images = [], voiceText = '', defaultMealType = 'Lunch', geminiKey = '') {
+    const voiceClean = String(voiceText || '').trim();
+
+    // 1. Try Live Gemini AI if user configured a key (with strict gram + micro accuracy prompt)
+    if (geminiKey && (images.length > 0 || voiceClean)) {
+      try {
+        const parts = [];
+        const prompt = `You are an expert clinical Indian dietitian calibrated to IFCT 2017 (NIN), HealthifyMe & USDA FoodData Central.
+Analyze the user's packaging images and spoken/typed meal narration:
+"${voiceClean || 'Ingredients from uploaded packaging labels.'}"
+
+CRITICAL RULES:
+1. Extract exact weight in grams (g) or ml for EVERY ingredient mentioned (e.g., if user says "one whole wheat chapati weighing 58 grams", weight MUST be 58g -> ~172 kcal, NEVER multiply 58 by per-piece calories!).
+2. Use realistic IFCT/USDA per-100g composition for every Indian item (Paneer 265 kcal/100g, Whole wheat chapati ~297 kcal/100g, Desi ghee 900 kcal/100g, Chaas/buttermilk ~20 kcal/100ml, Green peas 81 kcal/100g, White radish 16 kcal/100g).
+3. Respect exclusions like "no milk", "no sugar", and "Note: Do not...". Do NOT invent ingredients not stated.
+4. Provide per-ingredient "calories", "protein", "carbs", "fat", "fiber" plus "micros" summing accurately to ingredients.
+
+Respond ONLY with valid JSON:
+{
+  "dish_name": string,
+  "meal_type": "Breakfast" | "Lunch" | "Dinner" | "Snack",
+  "serving_size": string,
+  "calories": int,
+  "protein": float,
+  "carbs": float,
+  "fat": float,
+  "fiber": float,
+  "micros": {
+    "sodium_mg": float, "potassium_mg": float, "calcium_mg": float, "phosphorus_mg": float,
+    "iron_mg": float, "magnesium_mg": float, "zinc_mg": float, "cholesterol_mg": float,
+    "vitamin_b12_mcg": float, "vitamin_d_iu": float, "saturated_fat_g": float, "unsaturated_fat_g": float, "omega3_g": float
+  },
+  "ingredients_breakdown": [
+    {"ingredient": string, "quantity": string, "calories": int, "protein": float, "carbs": float, "fat": float, "fiber": float, "source": string}
+  ],
+  "cooking_method_notes": string,
+  "clinical_dietitian_summary": string,
+  "health_score": int
+}`;
+        parts.push({ text: prompt });
+        for (const img of images) {
+          let b64 = typeof img === 'string' ? img : (img.data || '');
+          let mimeType = img.mimeType || 'image/jpeg';
+          if (b64.startsWith('data:')) {
+            const mm = b64.match(/^data:([^;]+);base64,/);
+            if (mm) mimeType = mm[1];
+            b64 = b64.replace(/^data:[^;]+;base64,/, '');
+          }
+          if (b64) parts.push({ inlineData: { mimeType, data: b64 } });
+        }
+
+        for (const modelName of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']) {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } })
+          });
+          if (resp.ok) {
+            const resJson = await resp.json();
+            const raw = resJson.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const cleanJson = raw.replace(/^```json\s*|\s*```$/g, '').trim();
+            const data = JSON.parse(cleanJson);
+            // Sanity guard: if Gemini overestimated calories wildly above 4000 kcal on small weights, let curated parser verify
+            if (Array.isArray(data.ingredients_breakdown) && data.ingredients_breakdown.length > 0 && Number(data.calories || 0) < 3500) {
+              data._source = `gemini-recipe-ai (${modelName})`;
+              return data;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('[Gemini AI Fallback]:', e);
+      }
+    }
+
+    // 2. Curated IFCT/HealthifyMe + Clause-Isolated Parser + Live USDA/OpenFoodFacts Online Fallback
+    const clauses = splitNutritionClauses(voiceClean);
+    const entryMap = {};
+    const order = [];
+
+    const addItem = (item) => {
+      const key = item.ingredient;
+      if (entryMap[key]) {
+        // Combine additive quantities cleanly unless repeated duplicate without qty
+        if (!entryMap[key]._explicit || item._explicit) {
+          entryMap[key] = item;
+        }
+      } else {
+        order.push(key);
+        entryMap[key] = item;
+      }
+    };
+
+    for (const cl of clauses) {
+      if (cl.type === 'composite') {
+        const subItems = expandCompositeDish(cl.text);
+        if (subItems && subItems.length) {
+          subItems.forEach(addItem);
+          continue;
+        }
+      }
+      const singles = parseSingleFoodClause(cl.text);
+      if (singles.length > 0) {
+        singles.forEach(addItem);
+      } else if (cl.text.length > 2 && !/^(?:for|lunch|dinner|breakfast|snack|made|cooked|fresh|homemade)$/i.test(cl.text)) {
+        // Try Live Internet USDA / OpenFoodFacts DB for unrecognized single ingredient clause
+        const qtyM = cl.text.match(/(\d+(?:\.\d+)?)\s*(g|ml|tsp|tbsp|scoop|pcs?)?\s*(.+)/i);
+        const qNum = qtyM ? parseFloat(qtyM[1]) : 100;
+        const qUnit = qtyM && qtyM[2] ? qtyM[2].toLowerCase() : 'g';
+        const qName = (qtyM ? qtyM[3] : cl.text).replace(/\bof\b/gi, '').trim();
+        if (qName.length >= 2) {
+          const online = await fetchOnlineNutritionPer100(qName);
+          if (online) {
+            const grams = resolveGramWeight({ unitG: { g: 1, ml: 1, tsp: 5, tbsp: 13, scoop: 35, pcs: 100 } }, qNum, qUnit);
+            addItem(scalePer100(online.per100, grams, online.name, `${qNum}${qUnit}`, online.source));
+          }
+        }
+      }
+    }
+
+    const nonWaterOrder = order.filter(n => n !== 'Plain Drinking Water');
+    const finalItems = [];
+    let totCal = 0, totP = 0, totC = 0, totF = 0, totFib = 0;
+    const microsSum = {
+      sodium_mg: 0, potassium_mg: 0, calcium_mg: 0, phosphorus_mg: 0,
+      iron_mg: 0, magnesium_mg: 0, zinc_mg: 0, cholesterol_mg: 0,
+      vitamin_b12_mcg: 0, vitamin_d_iu: 0, saturated_fat_g: 0, unsaturated_fat_g: 0, omega3_g: 0
+    };
+
+    for (const key of order) {
+      if (key === 'Plain Drinking Water' && nonWaterOrder.length > 0) continue;
+      const it = entryMap[key];
+      if (!it) continue;
+      totCal += Number(it.calories || 0);
+      totP += Number(it.protein || 0);
+      totC += Number(it.carbs || 0);
+      totF += Number(it.fat || 0);
+      totFib += Number(it.fiber || 0);
+      if (it.micros) {
+        Object.keys(microsSum).forEach(mk => {
+          microsSum[mk] += Number(it.micros[mk] || 0);
+        });
+      }
+      finalItems.push({
+        ingredient: it.ingredient,
+        quantity: it.quantity,
+        weight_g: it.weight_g,
+        calories: it.calories,
+        protein: it.protein,
+        carbs: it.carbs,
+        fat: it.fat,
+        fiber: it.fiber,
+        source: it.source,
+        per100: it.per100,
+        micros: it.micros
+      });
+    }
+
+    if (finalItems.length === 0) {
+      finalItems.push({
+        ingredient: 'Custom Prepared Dish',
+        quantity: '100g',
+        weight_g: 100,
+        calories: 220, protein: 10, carbs: 26, fat: 8, fiber: 3,
+        source: 'Voice Instructions',
+        per100: { cal: 220, p: 10, c: 26, f: 8, fib: 3, na: 180, k: 220, ca: 45, phos: 120, fe: 1.4, mg: 28, zn: 1.0, chol: 10, b12: 0.2, vitd: 0, sat: 2.5, unsat: 5.0, omega3: 0.1 }
+      });
+      totCal = 220; totP = 10; totC = 26; totF = 8; totFib = 3;
+      microsSum.sodium_mg = 180; microsSum.potassium_mg = 220; microsSum.calcium_mg = 45; microsSum.phosphorus_mg = 120;
+      microsSum.iron_mg = 1.4; microsSum.magnesium_mg = 28; microsSum.zinc_mg = 1.0;
+    }
+
+    const vtLow = voiceClean.toLowerCase();
+    let mType = defaultMealType;
+    if (/\bbreakfast\b/.test(vtLow)) mType = 'Breakfast';
+    else if (/\bsnack\b/.test(vtLow)) mType = 'Snack';
+    else if (/\bdinner\b/.test(vtLow)) mType = 'Dinner';
+    else if (/\blunch\b/.test(vtLow)) mType = 'Lunch';
+
+    let dishTitle = 'Homestyle Balanced Meal';
+    if (nonWaterOrder.length === 1) {
+      dishTitle = order.includes('Plain Drinking Water') ? `${nonWaterOrder[0]} Water` : `${nonWaterOrder[0]} Portion`;
+    } else if (nonWaterOrder.length >= 2) {
+      dishTitle = `${nonWaterOrder.slice(0, 2).join(' & ')}${nonWaterOrder.length > 2 ? ' Balanced Meal' : ''}`;
+    }
+
+    Object.keys(microsSum).forEach(mk => {
+      microsSum[mk] = mk.endsWith('_mg') && !['iron_mg', 'zinc_mg'].includes(mk)
+        ? Math.round(microsSum[mk])
+        : round2(microsSum[mk]);
+    });
+
+    return {
+      dish_name: dishTitle,
+      meal_type: mType,
+      serving_size: '1 complete prepared serving',
+      calories: Math.round(totCal),
+      protein: round1(totP),
+      carbs: round1(totC),
+      fat: round1(totF),
+      fiber: round1(totFib),
+      micros: microsSum,
+      ingredients_breakdown: finalItems,
+      cooking_method_notes: voiceClean || 'Prepared according to user narration.',
+      clinical_dietitian_summary: `Clinical total: ${Math.round(totCal)} kcal • ${round1(totP)}g Protein • ${round1(totC)}g Carbs • ${round1(totF)}g Fat • ${round1(totFib)}g Dietary Fiber.`,
+      health_score: totP >= 25 || totFib >= 5 ? 9 : 8,
+      _source: 'ifct-usda-clinical-engine'
+    };
+  }
+
+  // Clinical Medical Standard Target Calculator (Weight, Calorie Target & Medical History Aware)
+  function computeClinicalNutritionTargets({ calories = 2150, weightKg = 74, goalWeightKg = 74, heightCm = 175, burnKcal = 500, medicalHistory = '', savedTargets = {} } = {}) {
+    const cal = Math.max(1000, Math.round(Number(calories) || 2150));
+    const curW = Math.max(35, Number(weightKg) || 74);
+    const goalW = Math.max(35, Number(goalWeightKg) || curW);
+    const refWeight = curW > goalW * 1.15 ? (goalW + (curW - goalW) * 0.35) : curW;
+    const med = String(medicalHistory || '').toLowerCase();
+
+    // IOM / ICMR-NIN / AHA Standards:
+    // Fiber: 14g per 1,000 kcal (minimum 25g, e.g. 2150 kcal = 30g/day)
+    const fiber = Math.max(25, Math.round((cal / 1000) * 14));
+    // Protein: ~1.6g/kg adjusted reference weight (bounded 22%-34% of calories)
+    const medProt = Math.min(Math.round((cal * 0.34) / 4), Math.max(Math.round((cal * 0.22) / 4), Math.round(refWeight * 1.65)));
+    // Healthy Fats: 27% of calories
+    const medFat = Math.max(40, Math.round((cal * 0.27) / 9));
+    // Carbs: remaining calorie budget
+    const medCarbs = Math.max(80, Math.round((cal - medProt * 4 - medFat * 9) / 4));
+    // Water: 35 ml/kg adjusted weight + exercise sweat allowance (min 2500ml)
+    const waterMl = Math.max(2500, Math.round(refWeight * 35 + (Number(burnKcal) || 500) * 0.8));
+
+    // Medical Micronutrient RDAs (ICMR-NIN & USDA DRI)
+    const hasBpFlag = /hypertension|high bp|blood pressure/.test(med);
+    const hasCholFlag = /cholesterol|lipid|triglyceride|fatty liver/.test(med);
+    const hasAnemiaFlag = /anemia|low iron|ferritin/.test(med);
+    const hasBoneFlag = /osteop|calcium|vit d|vitamin d|joint/.test(med);
+
+    const rdas = {
+      sodium: hasBpFlag ? 1500 : 2000,
+      cholesterol: hasCholFlag ? 200 : 300,
+      calcium: hasBoneFlag ? 1200 : 1000,
+      magnesium: Math.round(Math.max(400, Math.min(440, refWeight * 4.8))),
+      zinc: 17,
+      iron: hasAnemiaFlag ? 29 : 19,
+      potassium: Math.max(3500, Math.round(cal * 1.65)),
+      phosphorus: 700,
+      b12: 2.4,
+      omega3: 1.6
+    };
+
+    return {
+      calories: cal,
+      protein: Number(savedTargets.protein) > 0 ? Math.round(Number(savedTargets.protein)) : medProt,
+      carbs: Number(savedTargets.carbs) > 0 ? Math.round(Number(savedTargets.carbs)) : medCarbs,
+      fat: Number(savedTargets.fat) > 0 ? Math.round(Number(savedTargets.fat)) : medFat,
+      fiber: Number(savedTargets.fiber) > 0 ? Math.round(Number(savedTargets.fiber)) : fiber,
+      water_ml: Number(savedTargets.water_ml) > 0 ? Math.round(Number(savedTargets.water_ml)) : waterMl,
+      recommended_protein: medProt,
+      recommended_carbs: medCarbs,
+      recommended_fat: medFat,
+      recommended_fiber: fiber,
+      recommended_water_ml: waterMl,
+      rdas
+    };
+  }
+
+  global.FYN_NUTRITION_ENGINE = {
+    FOODS: FYN_CLINICAL_FOODS,
+    matchLocalClinicalFood,
+    resolveGramWeight,
+    scalePer100,
+    fetchOnlineNutritionPer100,
+    normalizeVoiceText,
+    splitNutritionClauses,
+    parseVoiceAndLabelsClient,
+    computeClinicalNutritionTargets
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

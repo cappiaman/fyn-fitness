@@ -1176,29 +1176,397 @@ def heuristic_vision_extract(category: str):
     return {}
 
 # -------------------------------------------------------------
+# Clinical IFCT 2017 / HealthifyMe / USDA Per-100g Nutrition DB
+# + Live Internet USDA FoodData Central & OpenFoodFacts Fallback
+# -------------------------------------------------------------
+_ONLINE_FOOD_CACHE_PY = {}
+
+CLINICAL_FOODS_PY = [
+    {"id": "paneer", "name": "Paneer (Fresh)", "cat": "Protein & Dairy", "kw": ["low fat paneer", "low-fat paneer", "fresh paneer", "raw paneer", "paneer", "panner", "paner", "cottage cheese"], "unit_g": {"g": 1, "pcs": 30, "cube": 15, "cup": 150, "katori": 150, "serving": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "na": 22, "k": 130, "ca": 480, "phos": 330, "fe": 0.2, "mg": 22, "zn": 2.7, "chol": 60, "b12": 0.8, "vitd": 10, "sat": 13.0, "unsat": 7.8, "omega3": 0.1}},
+    {"id": "chaas", "name": "Homemade Chaas (Buttermilk)", "cat": "Protein & Dairy", "kw": ["homemade chaas", "spiced chaas", "masala chaas", "chaas", "chhaas", "chach", "buttermilk", "mattha"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "serving": 200}, "default_qty": 200, "default_unit": "ml", "per100": {"cal": 20, "p": 1.1, "c": 1.6, "f": 0.9, "fib": 0.0, "na": 85, "k": 75, "ca": 52, "phos": 40, "fe": 0.05, "mg": 6, "zn": 0.2, "chol": 4, "b12": 0.15, "vitd": 1, "sat": 0.55, "unsat": 0.35, "omega3": 0.01}},
+    {"id": "curd", "name": "Curd / Dahi", "cat": "Protein & Dairy", "kw": ["hung curd", "plain curd", "greek yogurt", "skyr", "curd", "dahi", "yogurt"], "unit_g": {"g": 1, "ml": 1, "katori": 150, "bowl": 150, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "na": 46, "k": 155, "ca": 149, "phos": 93, "fe": 0.1, "mg": 12, "zn": 0.59, "chol": 13, "b12": 0.4, "vitd": 2, "sat": 1.9, "unsat": 1.0, "omega3": 0.02}},
+    {"id": "milk", "name": "Milk", "cat": "Protein & Dairy", "kw": ["toned milk", "skim milk", "full cream milk", "cow milk", "milk", "doodh"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "na": 44, "k": 143, "ca": 120, "phos": 93, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 12, "b12": 0.45, "vitd": 40, "sat": 2.1, "unsat": 1.2, "omega3": 0.03}},
+    {"id": "whey", "name": "Avvatar Original Whey Protein", "cat": "Supplements", "kw": ["avvatar original whey", "avvatar whey", "avvatar", "whey protein", "protein powder", "protein shake", "whey"], "unit_g": {"g": 1, "scoop": 35, "serving": 35, "tbsp": 10}, "default_qty": 1, "default_unit": "scoop", "per100": {"cal": 408, "p": 80.0, "c": 8.6, "f": 6.0, "fib": 0.0, "na": 214, "k": 400, "ca": 486, "phos": 314, "fe": 0.85, "mg": 71, "zn": 1.14, "chol": 16, "b12": 3.4, "vitd": 0, "sat": 3.7, "unsat": 2.3, "omega3": 0.0}},
+    {"id": "mozzarella", "name": "Mozzarella / Cheese", "cat": "Protein & Dairy", "kw": ["mozzarella cheese", "cheddar cheese", "mozzarella", "cheese"], "unit_g": {"g": 1, "slice": 20, "cube": 20, "tbsp": 8}, "default_qty": 30, "default_unit": "g", "per100": {"cal": 280, "p": 22.0, "c": 2.2, "f": 20.0, "fib": 0.0, "na": 627, "k": 76, "ca": 505, "phos": 354, "fe": 0.4, "mg": 20, "zn": 2.9, "chol": 79, "b12": 2.2, "vitd": 16, "sat": 13.0, "unsat": 6.5, "omega3": 0.1}},
+    {"id": "egg_white", "name": "Egg Whites", "cat": "Eggs & Poultry", "kw": ["boiled egg white", "boiled egg whites", "egg whites", "egg white"], "unit_g": {"g": 1, "pcs": 33, "piece": 33, "egg": 33, "large": 33}, "default_qty": 2, "default_unit": "pcs", "per100": {"cal": 52, "p": 10.9, "c": 0.7, "f": 0.2, "fib": 0.0, "na": 166, "k": 163, "ca": 7, "phos": 15, "fe": 0.08, "mg": 11, "zn": 0.03, "chol": 0, "b12": 0.09, "vitd": 0, "sat": 0.0, "unsat": 0.1, "omega3": 0.0}},
+    {"id": "whole_egg", "name": "Whole Eggs", "cat": "Eggs & Poultry", "kw": ["boiled whole egg", "boiled whole eggs", "boiled eggs", "boiled egg", "whole eggs", "whole egg", "eggs", "egg", "anda"], "unit_g": {"g": 1, "pcs": 50, "piece": 50, "egg": 50, "large": 50, "medium": 44}, "default_qty": 2, "default_unit": "pcs", "per100": {"cal": 147, "p": 12.6, "c": 0.8, "f": 9.9, "fib": 0.0, "na": 142, "k": 138, "ca": 56, "phos": 198, "fe": 1.75, "mg": 12, "zn": 1.29, "chol": 372, "b12": 1.1, "vitd": 82, "sat": 3.1, "unsat": 6.2, "omega3": 0.08}},
+    {"id": "chicken", "name": "Chicken Breast (Cooked)", "cat": "Eggs & Poultry", "kw": ["chicken breast", "grilled chicken", "boiled chicken", "chicken", "murgh"], "unit_g": {"g": 1, "pcs": 150, "piece": 150, "serving": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 165, "p": 31.0, "c": 0.0, "f": 3.6, "fib": 0.0, "na": 74, "k": 256, "ca": 15, "phos": 228, "fe": 1.04, "mg": 29, "zn": 1.0, "chol": 85, "b12": 0.34, "vitd": 5, "sat": 1.0, "unsat": 2.3, "omega3": 0.05}},
+    {"id": "roti", "name": "Whole Wheat Chapati / Roti", "cat": "Grains & Breads", "kw": ["whole wheat chapati", "whole-wheat chapati", "wheat chapati", "wheat roti", "whole wheat roti", "chapatti", "chapati", "phulka", "fulka", "roti"], "unit_g": {"g": 1, "pcs": 30, "piece": 30, "chapati": 30, "roti": 30, "medium": 35, "small": 25, "large": 45}, "default_qty": 1, "default_unit": "pcs", "per100": {"cal": 297, "p": 9.8, "c": 59.5, "f": 1.5, "fib": 7.2, "na": 320, "k": 220, "ca": 28, "phos": 195, "fe": 3.1, "mg": 68, "zn": 1.6, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.3, "unsat": 1.0, "omega3": 0.04}},
+    {"id": "rice", "name": "Cooked Rice", "cat": "Grains & Breads", "kw": ["brown rice", "steamed rice", "boiled rice", "white rice", "basmati rice", "rice", "chawal"], "unit_g": {"g": 1, "katori": 150, "bowl": 150, "cup": 160, "serving": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 130, "p": 2.7, "c": 28.0, "f": 0.3, "fib": 0.4, "na": 1, "k": 35, "ca": 10, "phos": 43, "fe": 0.2, "mg": 12, "zn": 0.49, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.1, "unsat": 0.15, "omega3": 0.01}},
+    {"id": "oats", "name": "Rolled Oats (Dry)", "cat": "Grains & Breads", "kw": ["rolled oats", "oatmeal", "oats"], "unit_g": {"g": 1, "cup": 80, "tbsp": 10, "serving": 40}, "default_qty": 40, "default_unit": "g", "per100": {"cal": 375, "p": 13.0, "c": 67.0, "f": 7.0, "fib": 10.1, "na": 2, "k": 362, "ca": 54, "phos": 410, "fe": 4.72, "mg": 138, "zn": 3.64, "chol": 0, "b12": 0, "vitd": 0, "sat": 1.2, "unsat": 5.1, "omega3": 0.11}},
+    {"id": "hp_bread", "name": "High-Protein Bread", "cat": "Grains & Breads", "kw": ["high-protein bread", "high protein bread", "protein bread"], "unit_g": {"g": 1, "slice": 40, "pcs": 40}, "default_qty": 1, "default_unit": "slice", "per100": {"cal": 275, "p": 25.0, "c": 30.0, "f": 5.0, "fib": 8.8, "na": 420, "k": 240, "ca": 85, "phos": 210, "fe": 3.5, "mg": 65, "zn": 1.8, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.8, "unsat": 3.8, "omega3": 0.5}},
+    {"id": "bread", "name": "Whole Wheat Bread", "cat": "Grains & Breads", "kw": ["whole-wheat bread", "whole wheat bread", "brown bread", "sourdough", "bread", "toast"], "unit_g": {"g": 1, "slice": 30, "pcs": 30}, "default_qty": 1, "default_unit": "slice", "per100": {"cal": 250, "p": 8.5, "c": 46.0, "f": 3.2, "fib": 5.0, "na": 450, "k": 180, "ca": 75, "phos": 130, "fe": 2.5, "mg": 48, "zn": 1.1, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.6, "unsat": 2.2, "omega3": 0.08}},
+    {"id": "quinoa", "name": "Cooked Quinoa", "cat": "Grains & Breads", "kw": ["cooked quinoa", "quinoa"], "unit_g": {"g": 1, "cup": 185, "bowl": 150}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 120, "p": 4.4, "c": 21.3, "f": 1.9, "fib": 2.8, "na": 7, "k": 172, "ca": 17, "phos": 152, "fe": 1.49, "mg": 64, "zn": 1.09, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.2, "unsat": 1.5, "omega3": 0.08}},
+    {"id": "soya", "name": "Soya Chunks (Boiled)", "cat": "Legumes & Plant Protein", "kw": ["soya chunks", "soya chunk", "soy chunks", "soy chunk", "nutrela", "soya"], "unit_g": {"g": 1, "cup": 100, "bowl": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 115, "p": 17.5, "c": 11.0, "f": 0.2, "fib": 4.3, "na": 12, "k": 560, "ca": 115, "phos": 215, "fe": 6.7, "mg": 95, "zn": 1.8, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.04, "unsat": 0.14, "omega3": 0.02}},
+    {"id": "tofu", "name": "Tofu (Firm / Silken)", "cat": "Legumes & Plant Protein", "kw": ["silken tofu", "tofu"], "unit_g": {"g": 1, "pcs": 100, "bowl": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 95, "p": 10.0, "c": 2.0, "f": 5.0, "fib": 0.8, "na": 10, "k": 145, "ca": 220, "phos": 125, "fe": 2.1, "mg": 38, "zn": 1.0, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.7, "unsat": 4.1, "omega3": 0.3}},
+    {"id": "dal", "name": "Cooked Dal / Lentils", "cat": "Legumes & Plant Protein", "kw": ["moong dal", "toor dal", "arhar dal", "masoor dal", "dal tadka", "yellow dal", "lentils", "lentil", "dal"], "unit_g": {"g": 1, "katori": 150, "bowl": 150, "cup": 180}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 102, "p": 6.0, "c": 15.2, "f": 1.8, "fib": 3.1, "na": 145, "k": 245, "ca": 24, "phos": 95, "fe": 1.8, "mg": 32, "zn": 0.9, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.4, "unsat": 1.2, "omega3": 0.05}},
+    {"id": "rajma", "name": "Rajma Curry (Kidney Beans)", "cat": "Legumes & Plant Protein", "kw": ["rajma masala", "boiled rajma", "kidney beans", "rajma"], "unit_g": {"g": 1, "katori": 150, "bowl": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 138, "p": 7.4, "c": 20.5, "f": 2.9, "fib": 5.8, "na": 195, "k": 340, "ca": 42, "phos": 125, "fe": 2.4, "mg": 41, "zn": 1.0, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.5, "unsat": 2.2, "omega3": 0.1}},
+    {"id": "chole", "name": "Chana / Chickpeas (Cooked)", "cat": "Legumes & Plant Protein", "kw": ["chana masala", "boiled chickpeas", "chickpeas", "safed chana", "chole", "chana"], "unit_g": {"g": 1, "katori": 150, "bowl": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 156, "p": 7.8, "c": 24.0, "f": 3.4, "fib": 6.2, "na": 210, "k": 270, "ca": 46, "phos": 142, "fe": 2.5, "mg": 44, "zn": 1.3, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.5, "unsat": 2.7, "omega3": 0.06}},
+    {"id": "ghee", "name": "Desi Ghee", "cat": "Fats & Oils", "kw": ["desi ghee", "cow ghee", "pure ghee", "deshi ghee", "ghee"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 14}, "default_qty": 5, "default_unit": "g", "per100": {"cal": 900, "p": 0.0, "c": 0.0, "f": 99.8, "fib": 0.0, "na": 0, "k": 0, "ca": 4, "phos": 0, "fe": 0, "mg": 0, "zn": 0, "chol": 256, "b12": 0, "vitd": 25, "sat": 61.9, "unsat": 32.4, "omega3": 1.4}},
+    {"id": "mustard_oil", "name": "Mustard Oil / Cooking Oil", "cat": "Fats & Oils", "kw": ["mustard oil", "sarso oil", "olive oil", "coconut oil", "cooking oil", "oil", "butter"], "unit_g": {"g": 1, "ml": 0.92, "tsp": 4.5, "tbsp": 13.5}, "default_qty": 5, "default_unit": "g", "per100": {"cal": 884, "p": 0.0, "c": 0.0, "f": 100.0, "fib": 0.0, "na": 0, "k": 0, "ca": 0, "phos": 0, "fe": 0, "mg": 0, "zn": 0, "chol": 0, "b12": 0, "vitd": 0, "sat": 11.6, "unsat": 82.0, "omega3": 5.9}},
+    {"id": "potato", "name": "Potato (Boiled / Cooked)", "cat": "Vegetables", "kw": ["boiled potato", "potatoes", "potato", "aloo"], "unit_g": {"g": 1, "medium": 150, "pcs": 150, "small": 100}, "default_qty": 50, "default_unit": "g", "per100": {"cal": 87, "p": 1.9, "c": 20.1, "f": 0.1, "fib": 1.8, "na": 4, "k": 379, "ca": 5, "phos": 44, "fe": 0.31, "mg": 22, "zn": 0.3, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.03, "unsat": 0.05, "omega3": 0.01}},
+    {"id": "sweet_potato", "name": "Sweet Potato", "cat": "Vegetables", "kw": ["sweet potato", "shakarkandi"], "unit_g": {"g": 1, "medium": 130, "pcs": 130}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 86, "p": 1.6, "c": 20.1, "f": 0.1, "fib": 3.0, "na": 55, "k": 337, "ca": 30, "phos": 47, "fe": 0.61, "mg": 25, "zn": 0.3, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.02, "unsat": 0.04, "omega3": 0.0}},
+    {"id": "carrot", "name": "Carrot (Gajar)", "cat": "Vegetables", "kw": ["carrots", "carrot", "gajar"], "unit_g": {"g": 1, "medium": 60, "pcs": 60}, "default_qty": 50, "default_unit": "g", "per100": {"cal": 41, "p": 0.9, "c": 9.6, "f": 0.2, "fib": 2.8, "na": 69, "k": 320, "ca": 33, "phos": 35, "fe": 0.3, "mg": 12, "zn": 0.24, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.04, "unsat": 0.13, "omega3": 0.0}},
+    {"id": "peas", "name": "Green Peas (Matar)", "cat": "Vegetables", "kw": ["green peas", "green pea", "peas", "pea", "matar"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 12, "cup": 145, "bowl": 100, "pcs": 1}, "default_qty": 30, "default_unit": "g", "per100": {"cal": 81, "p": 5.4, "c": 14.5, "f": 0.4, "fib": 5.7, "na": 5, "k": 244, "ca": 25, "phos": 108, "fe": 1.47, "mg": 33, "zn": 1.24, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.07, "unsat": 0.22, "omega3": 0.04}},
+    {"id": "cauliflower", "name": "Cauliflower (Gobi)", "cat": "Vegetables", "kw": ["cauliflower", "cauli flower", "gobhi", "gobi"], "unit_g": {"g": 1, "pcs": 25, "floret": 25, "cup": 107}, "default_qty": 50, "default_unit": "g", "per100": {"cal": 25, "p": 1.9, "c": 5.0, "f": 0.3, "fib": 2.0, "na": 30, "k": 299, "ca": 22, "phos": 44, "fe": 0.42, "mg": 15, "zn": 0.27, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.13, "unsat": 0.15, "omega3": 0.04}},
+    {"id": "capsicum", "name": "Capsicum (Bell Pepper)", "cat": "Vegetables", "kw": ["bell pepper", "bell peppers", "capsicum", "shimla mirch"], "unit_g": {"g": 1, "pcs": 110, "medium": 110}, "default_qty": 40, "default_unit": "g", "per100": {"cal": 26, "p": 1.0, "c": 6.0, "f": 0.3, "fib": 2.0, "na": 3, "k": 211, "ca": 10, "phos": 26, "fe": 0.43, "mg": 12, "zn": 0.25, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.06, "unsat": 0.16, "omega3": 0.03}},
+    {"id": "radish", "name": "White Radish (Mooli)", "cat": "Vegetables", "kw": ["raw white radish", "white radish", "radish", "mooli", "daikon"], "unit_g": {"g": 1, "pcs": 120, "slice": 10}, "default_qty": 50, "default_unit": "g", "per100": {"cal": 16, "p": 0.7, "c": 3.4, "f": 0.1, "fib": 1.6, "na": 39, "k": 233, "ca": 25, "phos": 20, "fe": 0.34, "mg": 10, "zn": 0.28, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.03, "unsat": 0.05, "omega3": 0.02}},
+    {"id": "mix_sabzi", "name": "Mixed Veg Sabzi (Home-Cooked)", "cat": "Vegetables", "kw": ["mixed veg sabzi", "mix veg sabzi", "mixed vegetable sabzi", "mix veg", "mixed sautéed veggies", "mixed veggies", "sauteed vegetables", "vegetables", "veggies", "veggie", "sabzi"], "unit_g": {"g": 1, "katori": 150, "bowl": 150, "cup": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 92, "p": 2.3, "c": 11.5, "f": 4.1, "fib": 2.8, "na": 185, "k": 260, "ca": 28, "phos": 45, "fe": 0.7, "mg": 18, "zn": 0.35, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.5, "unsat": 3.3, "omega3": 0.18}},
+    {"id": "mushroom", "name": "Mushrooms", "cat": "Vegetables", "kw": ["button mushrooms", "mushrooms", "mushroom", "khumb"], "unit_g": {"g": 1, "pcs": 18, "cup": 70}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 22, "p": 3.1, "c": 3.3, "f": 0.3, "fib": 1.0, "na": 5, "k": 318, "ca": 3, "phos": 86, "fe": 0.5, "mg": 9, "zn": 0.52, "chol": 0, "b12": 0.04, "vitd": 7, "sat": 0.05, "unsat": 0.16, "omega3": 0.0}},
+    {"id": "tomato", "name": "Tomatoes", "cat": "Vegetables", "kw": ["tomatoes", "tomato", "tamatar"], "unit_g": {"g": 1, "pcs": 100, "medium": 100}, "default_qty": 80, "default_unit": "g", "per100": {"cal": 18, "p": 0.9, "c": 3.9, "f": 0.2, "fib": 1.2, "na": 5, "k": 237, "ca": 10, "phos": 24, "fe": 0.27, "mg": 11, "zn": 0.17, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.03, "unsat": 0.12, "omega3": 0.0}},
+    {"id": "onion", "name": "Onion (Pyaz)", "cat": "Vegetables", "kw": ["onions", "onion", "pyaz"], "unit_g": {"g": 1, "pcs": 90, "medium": 90}, "default_qty": 60, "default_unit": "g", "per100": {"cal": 40, "p": 1.1, "c": 9.3, "f": 0.1, "fib": 1.7, "na": 4, "k": 146, "ca": 23, "phos": 29, "fe": 0.21, "mg": 10, "zn": 0.17, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.04, "unsat": 0.05, "omega3": 0.0}},
+    {"id": "cucumber", "name": "Cucumber (Kheera)", "cat": "Vegetables", "kw": ["cucumbers", "cucumber", "kheera"], "unit_g": {"g": 1, "pcs": 150, "medium": 150}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 15, "p": 0.7, "c": 3.6, "f": 0.1, "fib": 0.5, "na": 2, "k": 147, "ca": 16, "phos": 24, "fe": 0.28, "mg": 13, "zn": 0.2, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.04, "unsat": 0.04, "omega3": 0.0}},
+    {"id": "sweet_corn", "name": "Sweet Corn", "cat": "Vegetables", "kw": ["sweet corn", "corn"], "unit_g": {"g": 1, "cup": 150, "tbsp": 12}, "default_qty": 50, "default_unit": "g", "per100": {"cal": 86, "p": 3.3, "c": 19.0, "f": 1.2, "fib": 2.4, "na": 15, "k": 270, "ca": 2, "phos": 89, "fe": 0.52, "mg": 37, "zn": 0.45, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.18, "unsat": 0.9, "omega3": 0.02}},
+    {"id": "green_beans", "name": "Green Beans", "cat": "Vegetables", "kw": ["french beans", "green beans", "beans", "bean"], "unit_g": {"g": 1, "cup": 110, "bowl": 100}, "default_qty": 50, "default_unit": "g", "per100": {"cal": 31, "p": 1.8, "c": 7.0, "f": 0.2, "fib": 2.7, "na": 6, "k": 211, "ca": 37, "phos": 38, "fe": 1.03, "mg": 25, "zn": 0.24, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.05, "unsat": 0.12, "omega3": 0.04}},
+    {"id": "broccoli", "name": "Broccoli", "cat": "Vegetables", "kw": ["broccoli"], "unit_g": {"g": 1, "cup": 90, "floret": 20, "pcs": 25}, "default_qty": 80, "default_unit": "g", "per100": {"cal": 34, "p": 2.8, "c": 6.6, "f": 0.4, "fib": 2.6, "na": 33, "k": 316, "ca": 47, "phos": 66, "fe": 0.73, "mg": 21, "zn": 0.41, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.04, "unsat": 0.2, "omega3": 0.02}},
+    {"id": "spinach", "name": "Spinach (Palak)", "cat": "Vegetables", "kw": ["spinach", "palak"], "unit_g": {"g": 1, "cup": 30, "bowl": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 23, "p": 2.9, "c": 3.6, "f": 0.4, "fib": 2.2, "na": 79, "k": 558, "ca": 99, "phos": 49, "fe": 2.71, "mg": 79, "zn": 0.53, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.06, "unsat": 0.2, "omega3": 0.14}},
+    {"id": "chia", "name": "Chia Seeds", "cat": "Nuts & Seeds", "kw": ["black chia seeds", "chia seeds", "chia seed", "chia"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 12}, "default_qty": 5, "default_unit": "g", "per100": {"cal": 486, "p": 16.5, "c": 42.1, "f": 30.7, "fib": 34.4, "na": 16, "k": 407, "ca": 631, "phos": 860, "fe": 7.72, "mg": 335, "zn": 4.58, "chol": 0, "b12": 0, "vitd": 0, "sat": 3.33, "unsat": 27.37, "omega3": 17.83}},
+    {"id": "sesame", "name": "Sesame Seeds (Til)", "cat": "Nuts & Seeds", "kw": ["white sesame seeds", "sesame seeds", "sesame seed", "sesame", "til"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 12}, "default_qty": 5, "default_unit": "g", "per100": {"cal": 573, "p": 17.7, "c": 23.4, "f": 49.7, "fib": 11.8, "na": 11, "k": 468, "ca": 975, "phos": 629, "fe": 14.55, "mg": 351, "zn": 7.75, "chol": 0, "b12": 0, "vitd": 0, "sat": 6.96, "unsat": 40.5, "omega3": 0.38}},
+    {"id": "flax", "name": "Flaxseeds (Alsi)", "cat": "Nuts & Seeds", "kw": ["flax seeds", "flaxseeds", "flaxseed", "alsi"], "unit_g": {"g": 1, "tsp": 5, "tbsp": 10}, "default_qty": 10, "default_unit": "g", "per100": {"cal": 534, "p": 18.3, "c": 28.9, "f": 42.2, "fib": 27.3, "na": 30, "k": 813, "ca": 255, "phos": 642, "fe": 5.73, "mg": 392, "zn": 4.34, "chol": 0, "b12": 0, "vitd": 0, "sat": 3.7, "unsat": 36.6, "omega3": 22.8}},
+    {"id": "almonds", "name": "Almonds (Badam)", "cat": "Nuts & Seeds", "kw": ["almonds", "almond", "badam"], "unit_g": {"g": 1, "pcs": 1.2, "piece": 1.2}, "default_qty": 15, "default_unit": "g", "per100": {"cal": 579, "p": 21.2, "c": 21.6, "f": 49.9, "fib": 12.5, "na": 1, "k": 733, "ca": 269, "phos": 481, "fe": 3.71, "mg": 270, "zn": 3.12, "chol": 0, "b12": 0, "vitd": 0, "sat": 3.8, "unsat": 43.9, "omega3": 0.0}},
+    {"id": "walnuts", "name": "Walnuts (Akhrot)", "cat": "Nuts & Seeds", "kw": ["walnuts", "walnut", "akhrot"], "unit_g": {"g": 1, "pcs": 4, "half": 2.5}, "default_qty": 15, "default_unit": "g", "per100": {"cal": 654, "p": 15.2, "c": 13.7, "f": 65.2, "fib": 6.7, "na": 2, "k": 441, "ca": 98, "phos": 346, "fe": 2.91, "mg": 158, "zn": 3.09, "chol": 0, "b12": 0, "vitd": 0, "sat": 6.1, "unsat": 56.1, "omega3": 9.08}},
+    {"id": "peanuts", "name": "Peanuts / Peanut Butter", "cat": "Nuts & Seeds", "kw": ["peanut butter", "salted peanuts", "roasted peanuts", "peanuts", "peanut", "mungfali"], "unit_g": {"g": 1, "tbsp": 16, "tsp": 5.5, "serving": 30}, "default_qty": 30, "default_unit": "g", "per100": {"cal": 567, "p": 25.8, "c": 16.1, "f": 49.2, "fib": 8.5, "na": 18, "k": 705, "ca": 92, "phos": 376, "fe": 4.58, "mg": 168, "zn": 3.27, "chol": 0, "b12": 0, "vitd": 0, "sat": 6.3, "unsat": 40.0, "omega3": 0.0}},
+    {"id": "banana", "name": "Banana (Kela)", "cat": "Fruits", "kw": ["banana", "kela"], "unit_g": {"g": 1, "pcs": 118, "medium": 118, "small": 95, "large": 135}, "default_qty": 1, "default_unit": "pcs", "per100": {"cal": 89, "p": 1.1, "c": 22.8, "f": 0.3, "fib": 2.6, "na": 1, "k": 358, "ca": 5, "phos": 22, "fe": 0.26, "mg": 27, "zn": 0.15, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.1, "unsat": 0.1, "omega3": 0.03}},
+    {"id": "apple", "name": "Apple (Seb)", "cat": "Fruits", "kw": ["apple", "seb"], "unit_g": {"g": 1, "pcs": 150, "medium": 150}, "default_qty": 1, "default_unit": "pcs", "per100": {"cal": 52, "p": 0.3, "c": 13.8, "f": 0.2, "fib": 2.4, "na": 1, "k": 107, "ca": 6, "phos": 11, "fe": 0.12, "mg": 5, "zn": 0.04, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.03, "unsat": 0.07, "omega3": 0.01}},
+    {"id": "pomegranate", "name": "Pomegranate (Anar)", "cat": "Fruits", "kw": ["pomegranate", "anar"], "unit_g": {"g": 1, "cup": 140, "bowl": 120}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 83, "p": 1.7, "c": 18.7, "f": 1.2, "fib": 4.0, "na": 3, "k": 236, "ca": 10, "phos": 36, "fe": 0.3, "mg": 12, "zn": 0.35, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.12, "unsat": 0.8, "omega3": 0.0}},
+    {"id": "papaya", "name": "Papaya (Papita)", "cat": "Fruits", "kw": ["papaya", "papita"], "unit_g": {"g": 1, "cup": 145, "bowl": 150}, "default_qty": 150, "default_unit": "g", "per100": {"cal": 43, "p": 0.5, "c": 10.8, "f": 0.3, "fib": 1.7, "na": 8, "k": 182, "ca": 20, "phos": 10, "fe": 0.25, "mg": 21, "zn": 0.08, "chol": 0, "b12": 0, "vitd": 0, "sat": 0.08, "unsat": 0.1, "omega3": 0.02}},
+    {"id": "water", "name": "Plain Drinking Water", "cat": "Hydration", "kw": ["plain drinking water", "drinking water", "plain water", "water"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 0, "p": 0, "c": 0, "f": 0, "fib": 0, "na": 0, "k": 0, "ca": 0, "phos": 0, "fe": 0, "mg": 0, "zn": 0, "chol": 0, "b12": 0, "vitd": 0, "sat": 0, "unsat": 0, "omega3": 0}},
+]
+
+def _match_clinical_food_py(query: str):
+    q = (query or "").strip().lower()
+    if not q:
+        return None
+    best, best_score = None, 0
+    for f in CLINICAL_FOODS_PY:
+        for k in f["kw"]:
+            if re.search(rf'\b{re.escape(k)}\b', q):
+                sc = len(k) + (100 if q == k else 0)
+                if sc > best_score:
+                    best, best_score = f, sc
+    return best
+
+def _resolve_grams_py(food: dict, num_val: float, unit_tok: str) -> float:
+    num = max(0.0, float(num_val or 0))
+    u = (unit_tok or "").lower().strip()
+    mp = (food or {}).get("unit_g", {})
+    if u in ("g", "gm", "gms", "gram", "grams"):
+        return num
+    if u == "ml":
+        return num * mp.get("ml", 1)
+    if u == "kg":
+        return num * 1000.0
+    if u in mp:
+        return num * mp[u]
+    defaults = {"pcs": mp.get("pcs", mp.get("piece", mp.get("medium", 100))), "pc": mp.get("pcs", 100), "piece": mp.get("pcs", 100), "pieces": mp.get("pcs", 100), "tsp": mp.get("tsp", 5), "tbsp": mp.get("tbsp", 13), "scoop": mp.get("scoop", 35), "scoops": mp.get("scoop", 35), "slice": mp.get("slice", 30), "katori": mp.get("katori", 150), "bowl": mp.get("bowl", 150), "cup": mp.get("cup", 150), "glass": mp.get("glass", 250)}
+    return num * defaults.get(u, mp.get("pcs", 100))
+
+def _scale_per100_py(p100: dict, grams: float, label_name: str, qty_str: str, source_label: str = "IFCT 2017 / HealthifyMe & USDA"):
+    fac = max(0.0, float(grams or 0)) / 100.0
+    p = p100 or {}
+    return {
+        "ingredient": label_name,
+        "quantity": qty_str,
+        "weight_g": round(grams, 1),
+        "calories": int(round((p.get("cal", 0)) * fac)),
+        "protein": round((p.get("p", 0)) * fac, 1),
+        "carbs": round((p.get("c", 0)) * fac, 1),
+        "fat": round((p.get("f", 0)) * fac, 1),
+        "fiber": round((p.get("fib", 0)) * fac, 1),
+        "source": source_label,
+        "per100": dict(p),
+        "micros": {
+            "sodium_mg": int(round((p.get("na", 0)) * fac)),
+            "potassium_mg": int(round((p.get("k", 0)) * fac)),
+            "calcium_mg": int(round((p.get("ca", 0)) * fac)),
+            "phosphorus_mg": int(round((p.get("phos", 0)) * fac)),
+            "iron_mg": round((p.get("fe", 0)) * fac, 2),
+            "magnesium_mg": int(round((p.get("mg", 0)) * fac)),
+            "zinc_mg": round((p.get("zn", 0)) * fac, 2),
+            "cholesterol_mg": int(round((p.get("chol", 0)) * fac)),
+            "vitamin_b12_mcg": round((p.get("b12", 0)) * fac, 2),
+            "vitamin_d_iu": int(round((p.get("vitd", 0)) * fac)),
+            "saturated_fat_g": round((p.get("sat", p.get("f", 0) * 0.35)) * fac, 2),
+            "unsaturated_fat_g": round((p.get("unsat", p.get("f", 0) * 0.65)) * fac, 2),
+            "omega3_g": round((p.get("omega3", 0)) * fac, 2),
+        }
+    }
+
+def _fetch_online_nutrition_py(food_query: str):
+    clean_q = re.sub(r'\d+(?:\.\d+)?\s*(?:g|gm|gms|grams|ml|pcs?|pieces?|tbsp|tsp|scoop|scoops|cup|cups|bowl|katori)\b', '', food_query or '', flags=re.IGNORECASE).strip()
+    if len(clean_q) < 2:
+        return None
+    ckey = clean_q.lower()
+    if ckey in _ONLINE_FOOD_CACHE_PY:
+        return _ONLINE_FOOD_CACHE_PY[ckey]
+    import urllib.parse
+    # 1. USDA FoodData Central Live API
+    try:
+        u = f"https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&pageSize=3&query={urllib.parse.quote(clean_q)}"
+        req = urllib.request.Request(u, headers={"User-Agent": "FYNHealth/1.0"})
+        with urllib.request.urlopen(req, timeout=3.5) as resp:
+            j = json.loads(resp.read().decode("utf-8"))
+            hit = (j.get("foods") or [None])[0]
+            if hit and hit.get("foodNutrients"):
+                def get_n(names, ufilter=None):
+                    for fn in hit["foodNutrients"]:
+                        nm = (fn.get("nutrientName") or "").lower()
+                        un = (fn.get("unitName") or "").lower()
+                        if any(n in nm for n in names) and (not ufilter or un == ufilter):
+                            return float(fn.get("value") or 0)
+                    return 0.0
+                f_tot = round(get_n(["total lipid", "fat"]), 1)
+                f_sat = round(get_n(["saturated"]), 2)
+                p100 = {
+                    "cal": round(get_n(["energy"], "kcal") or get_n(["energy"])),
+                    "p": round(get_n(["protein"]), 1),
+                    "c": round(get_n(["carbohydrate"]), 1),
+                    "f": f_tot,
+                    "fib": round(get_n(["fiber"]), 1),
+                    "na": round(get_n(["sodium"])),
+                    "k": round(get_n(["potassium"])),
+                    "ca": round(get_n(["calcium"])),
+                    "phos": round(get_n(["phosphorus"])),
+                    "fe": round(get_n(["iron"]), 2),
+                    "mg": round(get_n(["magnesium"])),
+                    "zn": round(get_n(["zinc"]), 2),
+                    "chol": round(get_n(["cholesterol"])),
+                    "b12": round(get_n(["vitamin b-12", "b12"]), 2),
+                    "vitd": round(get_n(["vitamin d"])),
+                    "sat": f_sat,
+                    "unsat": round(max(0.0, f_tot - f_sat), 2),
+                    "omega3": 0.0
+                }
+                if p100["cal"] > 0 or p100["p"] > 0:
+                    out = {"name": hit.get("description") or clean_q, "per100": p100, "source": "USDA FoodData Central (Live)"}
+                    _ONLINE_FOOD_CACHE_PY[ckey] = out
+                    return out
+    except Exception:
+        pass
+    # 2. OpenFoodFacts Live API
+    try:
+        u = f"https://world.openfoodfacts.org/cgi/search.pl?search_terms={urllib.parse.quote(clean_q)}&search_simple=1&action=process&json=1&page_size=3"
+        req = urllib.request.Request(u, headers={"User-Agent": "FYNHealth/1.0"})
+        with urllib.request.urlopen(req, timeout=3.5) as resp:
+            j = json.loads(resp.read().decode("utf-8"))
+            prod = next((pr for pr in (j.get("products") or []) if pr.get("nutriments") and pr["nutriments"].get("energy-kcal_100g")), None)
+            if prod:
+                n = prod["nutriments"]
+                f_tot = round(float(n.get("fat_100g") or 0), 1)
+                f_sat = round(float(n.get("saturated-fat_100g") or f_tot * 0.35), 2)
+                p100 = {
+                    "cal": round(float(n.get("energy-kcal_100g") or 0)),
+                    "p": round(float(n.get("proteins_100g") or 0), 1),
+                    "c": round(float(n.get("carbohydrates_100g") or 0), 1),
+                    "f": f_tot,
+                    "fib": round(float(n.get("fiber_100g") or 0), 1),
+                    "na": round(float(n.get("sodium_100g") or 0) * 1000),
+                    "k": round(float(n.get("potassium_100g") or 0) * 1000),
+                    "ca": round(float(n.get("calcium_100g") or 0) * 1000),
+                    "phos": round(float(n.get("phosphorus_100g") or 0) * 1000),
+                    "fe": round(float(n.get("iron_100g") or 0) * 1000, 2),
+                    "mg": round(float(n.get("magnesium_100g") or 0) * 1000),
+                    "zn": round(float(n.get("zinc_100g") or 0) * 1000, 2),
+                    "chol": round(float(n.get("cholesterol_100g") or 0) * 1000),
+                    "b12": 0.0, "vitd": 0, "sat": f_sat, "unsat": round(max(0.0, f_tot - f_sat), 2), "omega3": 0.0
+                }
+                if p100["cal"] > 0:
+                    out = {"name": prod.get("product_name") or clean_q, "per100": p100, "source": "OpenFoodFacts Live DB"}
+                    _ONLINE_FOOD_CACHE_PY[ckey] = out
+                    return out
+    except Exception:
+        pass
+    _ONLINE_FOOD_CACHE_PY[ckey] = None
+    return None
+
+def _parse_voice_clinical_py(voice_clean: str, default_meal_type: str = "Lunch"):
+    wmap = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "half": "0.5"}
+    san = re.sub(r'\b(?:note\s*:|do\s+not\b|don\'?t\b)[^\n]*', ' ', voice_clean or '', flags=re.IGNORECASE)
+    san = re.sub(r'\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b', ' ', san, flags=re.IGNORECASE)
+    san = re.sub(r'\b(' + '|'.join(wmap.keys()) + r')\b', lambda m: wmap[m.group(0).lower()], san, flags=re.IGNORECASE)
+    san = re.sub(r'(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?', r'\1 g ', san, flags=re.IGNORECASE)
+    san = re.sub(r'(\d+(?:\.\d+)?)\s*(?:ml)\b\.?', r'\1 ml ', san, flags=re.IGNORECASE)
+    san = re.sub(r'\bfor\s+(?:breakfast|lunch|dinner|snack)\b\s*,?\s*(?:i\s+had|i\s+ate|had|ate)?\s*', '', san, flags=re.IGNORECASE)
+
+    comp_markers = []
+    def _save_comp(m):
+        idx = len(comp_markers)
+        comp_markers.append(m.group(0).strip())
+        return f"\n__COMPOSITE_{idx}__\n"
+    comp_rx = r'(\d+(?:\.\d+)?\s*(?:g|ml|katori|bowl|cup)\s+(?:of\s+)?[^,;.\n]*?\b(?:made\s+with|made\s+from|prepared\s+with)\b[^.\n]*?(?:\b(?:cooked|pressure[- ]cooked|sauteed|sautéed|fried|boiled|made)\s+(?:in|with)\s+[a-z\s]+oil\b|[a-z\s]+oil\b|\bghee\b)?)(?=\s*,\s*\d|\s*,\s*and\s+\d|\s*\.|\s*$)'
+    norm = re.sub(comp_rx, _save_comp, san, flags=re.IGNORECASE)
+    parts = [re.sub(r'\s+', ' ', s).strip() for s in re.split(r'[\n;•—]+|(?:\s+-\s+)|(?:^\s*-\s*)|,\s*(?:and\s+)?|\s+\b(?:with|plus)\b\s+(?=\d)', norm, flags=re.MULTILINE | re.IGNORECASE) if s.strip()]
+
+    entry_map = {}
+    order = []
+    sorted_foods = sorted(CLINICAL_FOODS_PY, key=lambda x: max(len(k) for k in x["kw"]), reverse=True)
+    adj_rx = r'(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|black|white|green|drinking)\s+){0,5}'
+
+    def _add_item(it):
+        nm = it["ingredient"]
+        if nm in entry_map:
+            if not entry_map[nm].get("_explicit") or it.get("_explicit"):
+                entry_map[nm] = it
+        else:
+            order.append(nm)
+            entry_map[nm] = it
+
+    for ptxt in parts:
+        cm = re.match(r'^__COMPOSITE_(\d+)__$', ptxt)
+        if cm:
+            ctext = comp_markers[int(cm.group(1))]
+            wtm = re.search(r'(\d+(?:\.\d+)?)\s*(g|ml|katori|bowl|cup)\b', ctext, flags=re.IGNORECASE)
+            tot_g = float(wtm.group(1)) if (wtm and wtm.group(2).lower() in ('g', 'ml')) else (float(wtm.group(1)) * 150.0 if wtm else 150.0)
+            after_made = re.split(r'\b(?:made\s+with|made\s+from|prepared\s+with)\b', ctext, flags=re.IGNORECASE)[-1]
+            oil_foods, base_foods, seen_ids = [], [], set()
+            for cf in CLINICAL_FOODS_PY:
+                if cf["id"] in ("mix_sabzi", "water", "salad"):
+                    continue
+                if any(re.search(rf'\b{re.escape(k)}\b', after_made, flags=re.IGNORECASE) for k in cf["kw"]) and cf["id"] not in seen_ids:
+                    seen_ids.add(cf["id"])
+                    if cf["cat"] == "Fats & Oils":
+                        oil_foods.append(cf)
+                    else:
+                        base_foods.append(cf)
+            if base_foods:
+                oil_g = min(8.0, max(3.0, round(tot_g * 0.04, 1))) if oil_foods else 0.0
+                rem_g = max(10.0, tot_g - oil_g)
+                rweights = [1.3 if f["id"] in ("potato", "cauliflower") else (0.75 if f["id"] == "capsicum" else 1.0) for f in base_foods]
+                wsum = sum(rweights) or 1.0
+                alloc = 0.0
+                for idx, bf in enumerate(base_foods):
+                    g = round(rem_g - alloc, 1) if idx == len(base_foods) - 1 else float(max(5, int(round((rem_g * rweights[idx]) / wsum))))
+                    alloc += g
+                    _add_item({**_scale_per100_py(bf["per100"], max(1.0, g), bf["name"], f"{int(g) if float(g).is_integer() else g}g", "IFCT / HealthifyMe Sabzi Split"), "_explicit": True})
+                if oil_foods:
+                    pog = round(oil_g / len(oil_foods), 1)
+                    for of in oil_foods:
+                        _add_item({**_scale_per100_py(of["per100"], pog, of["name"], f"{pog}g", "IFCT / HealthifyMe Cooking Oil"), "_explicit": True})
+                continue
+
+        # Single food clause
+        w_override = re.search(r'\bweighing\s+(\d+(?:\.\d+)?)\s*(g|ml)\b', ptxt, flags=re.IGNORECASE)
+        rem_txt = ptxt
+        found_any = False
+        for cf in sorted_foods:
+            hit_kw = next((k for k in cf["kw"] if re.search(rf'\b{re.escape(k)}\b', rem_txt, flags=re.IGNORECASE)), None)
+            if not hit_kw:
+                continue
+            found_any = True
+            cnum, cunit, espan = cf["default_qty"], cf["default_unit"], None
+            if w_override:
+                cnum, cunit, espan = float(w_override.group(1)), w_override.group(2).lower(), w_override.group(0)
+            else:
+                for k in cf["kw"]:
+                    ek = re.escape(k)
+                    pre = rf'(\d+(?:\.\d+)?)\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets|large|medium|small)?\s*(?:of\s+)?{adj_rx}\b{ek}\b'
+                    post = rf'\b{ek}\b\s*(?::|-|about|weighing)?\s*(\d+(?:\.\d+)?)\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|katori|bowl|cup|tbsp|tsp)?'
+                    m = re.search(pre, rem_txt, flags=re.IGNORECASE) or re.search(post, rem_txt, flags=re.IGNORECASE)
+                    if m:
+                        cnum = float(m.group(1)) or cnum
+                        cunit = (m.group(2) or '').lower() or ('g' if cnum > 8 and 'g' in cf['unit_g'] and 'pcs' not in cf['unit_g'] else cf['default_unit'])
+                        if cunit in ('piece', 'pieces', 'pc', 'chapati', 'roti'):
+                            cunit = 'pcs'
+                        elif cunit == 'scoops':
+                            cunit = 'scoop'
+                        elif cunit == 'slices':
+                            cunit = 'slice'
+                        espan = m.group(0)
+                        break
+            if espan:
+                rem_txt = rem_txt.replace(espan, ' ', 1)
+            rem_txt = re.sub(rf'\b{re.escape(hit_kw)}\b', ' ', rem_txt, flags=re.IGNORECASE)
+            grams = _resolve_grams_py(cf, cnum, cunit)
+            du = cunit if cunit in ('g', 'ml') else f' {cunit}'
+            qstr = f"{int(cnum) if float(cnum).is_integer() else round(cnum, 1)}{du}"
+            _add_item({**_scale_per100_py(cf["per100"], grams, cf["name"], qstr), "_explicit": bool(espan)})
+
+        if not found_any and len(ptxt) > 2 and not re.match(r'^(?:for|lunch|dinner|breakfast|snack|made|cooked|fresh|homemade)$', ptxt, flags=re.IGNORECASE):
+            qm = re.match(r'(\d+(?:\.\d+)?)\s*(g|ml|tsp|tbsp|scoop|pcs?)?\s*(.+)', ptxt, flags=re.IGNORECASE)
+            qn = float(qm.group(1)) if qm else 100.0
+            qu = qm.group(2).lower() if (qm and qm.group(2)) else 'g'
+            qnm = re.sub(r'\bof\b', '', qm.group(3) if qm else ptxt, flags=re.IGNORECASE).strip()
+            online = _fetch_online_nutrition_py(qnm)
+            if online:
+                grams = _resolve_grams_py({"unit_g": {"g": 1, "ml": 1, "tsp": 5, "tbsp": 13, "scoop": 35, "pcs": 100}}, qn, qu)
+                _add_item({**_scale_per100_py(online["per100"], grams, online["name"], f"{int(qn) if qn.is_integer() else qn}{qu}", online["source"]), "_explicit": bool(qm)})
+
+    non_water = [n for n in order if n != "Plain Drinking Water"]
+    final_items = []
+    tot_cal, tot_p, tot_c, tot_f, tot_fib = 0, 0.0, 0.0, 0.0, 0.0
+    msum = {"sodium_mg": 0.0, "potassium_mg": 0.0, "calcium_mg": 0.0, "phosphorus_mg": 0.0, "iron_mg": 0.0, "magnesium_mg": 0.0, "zinc_mg": 0.0, "cholesterol_mg": 0.0, "vitamin_b12_mcg": 0.0, "vitamin_d_iu": 0.0, "saturated_fat_g": 0.0, "unsaturated_fat_g": 0.0, "omega3_g": 0.0}
+
+    for key in order:
+        if key == "Plain Drinking Water" and non_water:
+            continue
+        it = entry_map.get(key)
+        if not it:
+            continue
+        tot_cal += int(it.get("calories", 0))
+        tot_p += float(it.get("protein", 0))
+        tot_c += float(it.get("carbs", 0))
+        tot_f += float(it.get("fat", 0))
+        tot_fib += float(it.get("fiber", 0))
+        for mk in msum:
+            msum[mk] += float((it.get("micros") or {}).get(mk, 0))
+        final_items.append({k: v for k, v in it.items() if not k.startswith("_")})
+
+    if not final_items:
+        p100_fb = {"cal": 220, "p": 10, "c": 26, "f": 8, "fib": 3, "na": 180, "k": 220, "ca": 45, "phos": 120, "fe": 1.4, "mg": 28, "zn": 1.0, "chol": 10, "b12": 0.2, "vitd": 0, "sat": 2.5, "unsat": 5.0, "omega3": 0.1}
+        final_items.append(_scale_per100_py(p100_fb, 100.0, "Custom Prepared Dish", "100g", "Voice Instructions"))
+        tot_cal, tot_p, tot_c, tot_f, tot_fib = 220, 10.0, 26.0, 8.0, 3.0
+        msum.update({"sodium_mg": 180, "potassium_mg": 220, "calcium_mg": 45, "phosphorus_mg": 120, "iron_mg": 1.4, "magnesium_mg": 28, "zinc_mg": 1.0})
+
+    vt_low = (voice_clean or "").lower()
+    m_type = "Breakfast" if re.search(r'\bbreakfast\b', vt_low) else ("Snack" if re.search(r'\bsnack\b', vt_low) else ("Dinner" if re.search(r'\bdinner\b', vt_low) else ("Lunch" if re.search(r'\blunch\b', vt_low) else default_meal_type)))
+    if len(non_water) == 1:
+        dish_title = f"{non_water[0]} Water" if "Plain Drinking Water" in order else f"{non_water[0]} Portion"
+    elif len(non_water) >= 2:
+        dish_title = f"{' & '.join(non_water[:2])}{' Balanced Meal' if len(non_water) > 2 else ''}"
+    else:
+        dish_title = "Homestyle Balanced Meal"
+
+    for mk in msum:
+        msum[mk] = int(round(msum[mk])) if mk.endswith("_mg") and mk not in ("iron_mg", "zinc_mg") else round(msum[mk], 2)
+
+    return {
+        "dish_name": dish_title,
+        "meal_type": m_type,
+        "serving_size": "1 complete prepared serving",
+        "calories": int(round(tot_cal)),
+        "protein": round(tot_p, 1),
+        "carbs": round(tot_c, 1),
+        "fat": round(tot_f, 1),
+        "fiber": round(tot_fib, 1),
+        "micros": msum,
+        "ingredients_breakdown": final_items,
+        "cooking_method_notes": voice_clean or "Prepared according to user narration.",
+        "clinical_dietitian_summary": f"Clinical total: {int(round(tot_cal))} kcal • {round(tot_p, 1)}g Protein • {round(tot_c, 1)}g Carbs • {round(tot_f, 1)}g Fat • {round(tot_fib, 1)}g Dietary Fiber.",
+        "health_score": 9 if tot_p >= 25 or tot_fib >= 5 else 8,
+        "_source": "ifct-usda-clinical-engine"
+    }
+
+# -------------------------------------------------------------
 # Recipe AI Lab: Multimodal Voice & Packaging Nutrition Analyzer
 # -------------------------------------------------------------
 def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key: str = "", default_meal_type: str = "Lunch"):
     key = api_key or os.environ.get("GEMINI_API_KEY", "")
     voice_clean = (voice_text or "").strip()
     
-    # 1. Try Gemini 1.5/2.0 Flash Multimodal Analysis
+    # 1. Try Gemini 1.5/2.0/2.5 Flash Multimodal Analysis
     if key and (images or voice_clean):
         try:
             parts = []
             prompt = (
-                "You are an expert clinical dietitian, culinary food scientist, and sports nutritionist.\n"
-                "The user has provided photos of ingredient packaging and nutrition facts labels, along with a voice explanation of what they did with those ingredients and how they prepared the dish.\n\n"
-                f"User's Voice Recipe Description:\n\"{voice_clean or 'Ingredients used as shown in packaging labels.'}\"\n\n"
-                "Your task:\n"
-                "1. Read the nutrition facts from the packaging labels (calories, protein, carbs, fat, fiber, and micronutrients per 100g or serving).\n"
-                "2. Parse the voice explanation for quantities, portion sizes, additions (e.g., oil, ghee, butter, seasonings, water), and cooking methods (sautéing, boiling, grilling, blending, baking).\n"
-                "3. Formulate an appetizing, culinary-accurate Name of the finished dish.\n"
-                "4. Calculate exact cumulative Total Calories, Protein (g), Carbohydrates (g), Fat (g), and Fiber (g) for the entire prepared dish.\n"
-                "5. Estimate the complete micronutrient profile (Sodium, Potassium, Calcium, Iron, Magnesium, Zinc, Vitamin B12, Vitamin D, Saturated vs Unsaturated Fat).\n"
-                "6. Break down every individual ingredient with its quantity and macro contribution.\n"
-                "7. Provide a concise clinical dietitian summary and a Health Score from 1 to 10.\n\n"
-                "Respond ONLY with a valid JSON object matching this schema (no markdown formatting, no backticks):\n"
+                "You are an expert clinical Indian dietitian calibrated to IFCT 2017 (NIN), HealthifyMe & USDA FoodData Central.\n"
+                "Analyze the user's packaging images and spoken/typed meal narration:\n"
+                f"\"{voice_clean or 'Ingredients used as shown in packaging labels.'}\"\n\n"
+                "CRITICAL RULES:\n"
+                "1. Extract exact weight in grams (g) or ml for EVERY ingredient mentioned (e.g., if user says 'one whole wheat chapati weighing 58 grams', weight MUST be 58g -> ~172 kcal, NEVER multiply 58 by per-piece calories!).\n"
+                "2. Use realistic IFCT/USDA per-100g composition for every Indian item (Paneer 265 kcal/100g, Whole wheat chapati ~297 kcal/100g, Desi ghee 900 kcal/100g, Chaas/buttermilk ~20 kcal/100ml, Green peas 81 kcal/100g, White radish 16 kcal/100g).\n"
+                "3. Respect exclusions like 'no milk', 'no sugar', and 'Note: Do not...'. Do NOT invent ingredients not stated.\n"
+                "4. Break down every ingredient with realistic calories, protein, carbs, fat, fiber and complete micros.\n\n"
+                "Respond ONLY with a valid JSON object matching this schema (no markdown, no backticks):\n"
                 "{\n"
                 "  \"dish_name\": string,\n"
                 "  \"meal_type\": \"Breakfast\" | \"Lunch\" | \"Dinner\" | \"Snack\",\n"
@@ -1212,16 +1580,19 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                 "    \"sodium_mg\": float,\n"
                 "    \"potassium_mg\": float,\n"
                 "    \"calcium_mg\": float,\n"
+                "    \"phosphorus_mg\": float,\n"
                 "    \"iron_mg\": float,\n"
                 "    \"magnesium_mg\": float,\n"
                 "    \"zinc_mg\": float,\n"
+                "    \"cholesterol_mg\": float,\n"
                 "    \"vitamin_b12_mcg\": float,\n"
                 "    \"vitamin_d_iu\": float,\n"
                 "    \"saturated_fat_g\": float,\n"
-                "    \"unsaturated_fat_g\": float\n"
+                "    \"unsaturated_fat_g\": float,\n"
+                "    \"omega3_g\": float\n"
                 "  },\n"
                 "  \"ingredients_breakdown\": [\n"
-                "    {\"ingredient\": string, \"quantity\": string, \"calories\": int, \"protein\": float, \"carbs\": float, \"fat\": float, \"source\": string}\n"
+                "    {\"ingredient\": string, \"quantity\": string, \"calories\": int, \"protein\": float, \"carbs\": float, \"fat\": float, \"fiber\": float, \"source\": string}\n"
                 "  ],\n"
                 "  \"cooking_method_notes\": string,\n"
                 "  \"clinical_dietitian_summary\": string,\n"
@@ -1256,7 +1627,7 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
                     payload = {
                         "contents": [{"parts": parts}],
-                        "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"}
+                        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}
                     }
                     req = urllib.request.Request(
                         url, data=json.dumps(payload).encode('utf-8'),
@@ -1268,282 +1639,16 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                         raw_text = res_json['candidates'][0]['content']['parts'][0]['text']
                         clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
                         data = json.loads(clean_text)
-                        data['_source'] = f'gemini-recipe-ai ({model_name})'
-                        return data
+                        if isinstance(data.get('ingredients_breakdown'), list) and data['ingredients_breakdown'] and float(data.get('calories') or 0) < 3500:
+                            data['_source'] = f'gemini-recipe-ai ({model_name})'
+                            return data
                 except Exception:
                     continue
         except Exception as e:
-            print(f"[Gemini Recipe AI Warning]: {e}. Falling back to Rule-Based Culinary Heuristic.")
+            print(f"[Gemini Recipe AI Warning]: {e}. Falling back to IFCT/USDA Clinical Engine.")
 
-    # 2. Rule-Based & OCR Fallback Culinary Engine (Clause-isolated, negation-safe USDA & HealthifyMe Parser)
-    word_num_map = {
-        "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
-        "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "half": "0.5"
-    }
-    sanitized = re.sub(r'\b(?:note\s*:|do\s+not\b|don\'?t\b)[^\n]*', ' ', voice_clean, flags=re.IGNORECASE)
-    sanitized = re.sub(r'\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b', ' ', sanitized, flags=re.IGNORECASE)
-    vt_norm = sanitized.lower()
-    vt_norm = re.sub(r'\b(' + '|'.join(word_num_map.keys()) + r')\b', lambda m: word_num_map[m.group(0)], vt_norm)
-    vt_norm = re.sub(r'(\d+(?:\.\d+)?)\s*(?:grms?|grams?|gms?|gm|g)\b\.?', r'\1 g ', vt_norm)
-    vt_norm = re.sub(r'(\d+(?:\.\d+)?)\s*(?:ml)\b\.?', r'\1 ml ', vt_norm)
-    vt_norm = re.sub(r'\((?![^)]*\d+\s*(?:g|ml|scoop|slice|piece)\b)[^)]*\)', ' ', vt_norm)
-    vt_low = vt_norm
-
-    raw_clauses = [re.sub(r'\s+', ' ', cl).strip() for cl in re.split(r'[\n;•—]+|(?:\s+-\s+)|(?:^\s*-\s*)', vt_norm, flags=re.MULTILINE) if cl.strip()]
-
-    dish_title = "Chef's Custom Recipe"
-    ingredients = []
-    tot_cal, tot_p, tot_c, tot_f, tot_fib = 0, 0.0, 0.0, 0.0, 0.0
-    sum_na = sum_k = sum_ca = sum_phos = sum_fe = sum_mg = sum_zn = sum_b12 = sum_vitd = sum_sat = sum_unsat = sum_omega3 = 0.0
-    has_explicit_micros = False
-
-    rules = [
-        {"kw": ["egg white", "egg whites"], "name": "Egg Whites", "cal": 17, "p": 3.6, "c": 0.2, "f": 0.1, "fib": 0.0, "unit": "1 egg white", "base": 1, "mode": "count"},
-        {"kw": ["whole egg", "whole eggs", "eggs", "egg", "anda"], "name": "Whole Eggs", "cal": 74, "p": 6.3, "c": 0.4, "f": 5.0, "fib": 0.0, "unit": "1 large egg", "base": 1, "mode": "count"},
-        {"kw": ["soya chunks", "soya chunk", "soy chunks", "soy chunk", "nutrela", "soya"], "name": "Soya Chunks (Boiled)", "cal": 115, "p": 17.5, "c": 11.0, "f": 0.2, "fib": 4.3, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["silken tofu", "tofu"], "name": "Tofu", "cal": 95, "p": 10.0, "c": 2.0, "f": 5.0, "fib": 0.8, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["high-protein bread", "high protein bread", "protein bread"], "name": "High-Protein Bread", "cal": 110, "p": 10.0, "c": 12.0, "f": 2.0, "fib": 3.5, "unit": "1 slice", "base": 1, "mode": "count"},
-        {"kw": ["paneer", "panner", "cottage cheese"], "name": "Paneer", "cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight", "micros100": {"na": 22, "k": 130, "ca": 480, "p": 330, "fe": 0.2, "mg": 22, "zn": 2.7, "b12": 0.8, "vitd": 10, "sat": 13.0, "unsat": 7.8, "omega3": 0.1}},
-        {"kw": ["chicken breast", "chicken", "murgh"], "name": "Chicken Breast", "cal": 165, "p": 31.0, "c": 0.0, "f": 3.6, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["rolled oats", "oatmeal", "oats"], "name": "Rolled Oats", "cal": 375, "p": 12.5, "c": 67.5, "f": 7.5, "fib": 10.0, "unit": "40g", "base": 100, "mode": "weight", "default_g": 40},
-        {"kw": ["avvatar whey", "avvatar", "whey protein", "protein powder", "protein shake", "whey"], "name": "Avvatar Original Whey Protein", "cal": 143, "p": 28.0, "c": 3.0, "f": 2.1, "fib": 0.0, "unit": "1 scoop (35g)", "base": 1, "mode": "count", "micros100": {"na": 75, "k": 140, "ca": 170, "p": 110, "fe": 0.3, "mg": 25, "zn": 0.4, "b12": 1.2, "vitd": 0, "sat": 1.3, "unsat": 0.8, "omega3": 0}},
-        {"kw": ["rice", "chawal"], "name": "Cooked Rice", "cal": 130, "p": 2.7, "c": 28.0, "f": 0.3, "fib": 0.4, "unit": "150g", "base": 100, "mode": "weight", "default_g": 150},
-        {"kw": ["roti", "chapati", "phulka"], "name": "Wheat Roti", "cal": 85, "p": 3.0, "c": 18.0, "f": 0.4, "fib": 2.2, "unit": "1 piece", "base": 1, "mode": "count"},
-        {"kw": ["bread", "toast", "sourdough"], "name": "Bread / Toast", "cal": 75, "p": 2.5, "c": 14.0, "f": 1.0, "fib": 1.5, "unit": "1 slice", "base": 1, "mode": "count"},
-        {"kw": ["button mushrooms", "mushroom", "mushrooms", "khumb"], "name": "Mushrooms", "cal": 22, "p": 3.1, "c": 3.3, "f": 0.3, "fib": 1.0, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["tomatoes", "tomato", "tamatar"], "name": "Tomatoes", "cal": 18, "p": 0.9, "c": 3.9, "f": 0.2, "fib": 1.2, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["onions", "onion", "pyaz"], "name": "Onion", "cal": 40, "p": 1.1, "c": 9.3, "f": 0.1, "fib": 1.7, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["cucumbers", "cucumber", "kheera"], "name": "Cucumber", "cal": 15, "p": 0.7, "c": 3.6, "f": 0.1, "fib": 0.5, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["sweet corn", "corn"], "name": "Sweet Corn", "cal": 86, "p": 3.3, "c": 19.0, "f": 1.2, "fib": 2.4, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["bell pepper", "capsicum", "shimla mirch"], "name": "Capsicum", "cal": 26, "p": 1.0, "c": 6.0, "f": 0.3, "fib": 2.0, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["green beans", "french beans", "beans", "bean"], "name": "Green Beans", "cal": 31, "p": 1.8, "c": 7.0, "f": 0.2, "fib": 2.7, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["carrots", "carrot", "gajar"], "name": "Carrot", "cal": 41, "p": 0.9, "c": 9.6, "f": 0.2, "fib": 2.8, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["broccoli"], "name": "Broccoli", "cal": 34, "p": 2.8, "c": 6.6, "f": 0.4, "fib": 2.6, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["spinach", "palak"], "name": "Spinach", "cal": 23, "p": 2.9, "c": 3.6, "f": 0.4, "fib": 2.2, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["sesame seeds", "sesame", "til"], "name": "Sesame Seeds", "cal": 29, "p": 0.9, "c": 1.2, "f": 2.5, "fib": 0.6, "unit": "1 tsp", "base": 1, "mode": "tsp_or_weight", "p100_cal": 573, "p100_p": 17.7, "p100_c": 23.4, "p100_f": 49.7, "p100_fib": 11.8},
-        {"kw": ["chia seeds", "chia seed", "chia"], "name": "Chia Seeds", "cal": 24, "p": 0.8, "c": 2.1, "f": 1.5, "fib": 1.7, "unit": "5g", "base": 1, "mode": "tsp_or_weight", "p100_cal": 486, "p100_p": 16.5, "p100_c": 42.1, "p100_f": 30.7, "p100_fib": 34.4, "default_g": 5, "micros100": {"na": 16, "k": 407, "ca": 631, "p": 860, "fe": 7.72, "mg": 335, "zn": 4.58, "b12": 0, "vitd": 0, "sat": 3.33, "unsat": 27.37, "omega3": 17.83}},
-        {"kw": ["drinking water", "plain water", "water"], "name": "Plain Drinking Water", "cal": 0, "p": 0.0, "c": 0.0, "f": 0.0, "fib": 0.0, "unit": "150ml", "base": 100, "mode": "weight", "default_g": 150, "micros100": {"na": 0, "k": 0, "ca": 0, "p": 0, "fe": 0, "mg": 0, "zn": 0, "b12": 0, "vitd": 0, "sat": 0, "unsat": 0, "omega3": 0}},
-        {"kw": ["mixed veggies", "veggies", "vegetables", "veggie", "salad"], "name": "Mixed Sautéed Veggies", "cal": 45, "p": 2.0, "c": 8.5, "f": 0.4, "fib": 3.0, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["dal", "lentil", "moong", "toor"], "name": "Cooked Dal / Lentils", "cal": 100, "p": 6.0, "c": 16.0, "f": 1.3, "fib": 2.7, "unit": "150g", "base": 100, "mode": "weight", "default_g": 150},
-        {"kw": ["milk", "doodh"], "name": "Milk", "cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "unit": "100ml", "base": 100, "mode": "weight"},
-        {"kw": ["olive oil", "ghee", "butter", "oil"], "name": "Cooking Fat (Ghee/Oil)", "cal": 115, "p": 0.0, "c": 0.0, "f": 13.0, "fib": 0.0, "unit": "1 tbsp", "base": 1, "mode": "count"},
-        {"kw": ["greek yogurt", "hung curd", "skyr", "curd", "dahi", "yogurt"], "name": "Curd / Yogurt", "cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "unit": "100g", "base": 100, "mode": "weight"},
-        {"kw": ["peanut butter", "peanuts", "peanut"], "name": "Peanuts / Peanut Butter", "cal": 95, "p": 4.0, "c": 3.0, "f": 8.0, "fib": 1.0, "unit": "1 tbsp", "base": 1, "mode": "count"},
-        {"kw": ["banana", "kela"], "name": "Banana", "cal": 89, "p": 1.1, "c": 23.0, "f": 0.3, "fib": 2.6, "unit": "1 medium", "base": 1, "mode": "count"},
-        {"kw": ["sweet potato", "shakarkandi"], "name": "Sweet Potato", "cal": 86, "p": 1.6, "c": 20.0, "f": 0.1, "fib": 3.0, "unit": "100g", "base": 100, "mode": "weight"}
-    ]
-
-    matched_names = []
-    matched_entries = {}
-    prep_adj = r'(?:(?:boiled|cooked|steamed|raw|fresh|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole|dry|black|white|drinking)\s+){0,4}'
-    veggie_names = {"Tomatoes", "Onion", "Cucumber", "Sweet Corn", "Capsicum", "Green Beans", "Carrot", "Broccoli", "Spinach"}
-
-    for clause_text in raw_clauses:
-        working_text = clause_text
-        for r in rules:
-            if r["name"] == "Bread / Toast" and "High-Protein Bread" in matched_names:
-                continue
-            if r["name"] == "Whole Eggs" and "Egg Whites" in matched_names and not re.search(r'\bwhole\s+eggs?\b', working_text):
-                continue
-            if r["name"] == "Mixed Sautéed Veggies" and any(v in matched_names for v in veggie_names):
-                continue
-
-            hit_kw = next((k for k in r["kw"] if re.search(rf'\b{re.escape(k)}\b', working_text)), None)
-            if not hit_kw:
-                continue
-
-            qty_multiplier = (r["default_g"] / 100.0) if (r["mode"] == "tsp_or_weight" and r.get("default_g")) else ((r["default_g"] / r["base"]) if r.get("default_g") else 1.0)
-            qty_str = r["unit"]
-            use_100g = bool(r["mode"] == "tsp_or_weight" and r.get("default_g"))
-            matched_span = None
-
-            for k in r["kw"]:
-                esc = re.escape(k)
-                pre_rx = rf'(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups|spoon|spoons|bowl|bowls|large|medium|small)?\s*(?:of\s+)?{prep_adj}\b{esc}\b'
-                post_rx = rf'\b{esc}\b\s*(?::|-|about)?\s*(\d+(?:\.\d+)?)\s*(g|ml|scoop|scoops|slice|slices|piece|pieces|tbsp|tsp|cup|cups)?'
-                match = re.search(pre_rx, working_text) or re.search(post_rx, working_text)
-                if match:
-                    val = float(match.group(1))
-                    unit_tok = (match.group(2) or '').lower()
-                    matched_span = match.group(0)
-                    if val > 0:
-                        if r["mode"] == "weight" and (unit_tok in ('g', 'ml') or val > 5):
-                            qty_multiplier = val / r["base"]
-                            qty_str = f"{int(round(val))}{'ml' if unit_tok == 'ml' else 'g'}"
-                        elif r["mode"] == "tsp_or_weight":
-                            if unit_tok == 'g' or (unit_tok not in ('tsp', 'tbsp') and val >= 5 and r["name"] == "Chia Seeds") or (not unit_tok and val > 5):
-                                use_100g = True
-                                qty_multiplier = val / 100.0
-                                qty_str = f"{int(round(val)) if val.is_integer() else round(val, 1)}g"
-                            elif unit_tok == 'tbsp':
-                                use_100g = True
-                                qty_multiplier = (val * 12.0) / 100.0
-                                qty_str = f"{int(val) if val.is_integer() else val} tbsp ({int(round(val * 12))}g)"
-                            else:
-                                use_100g = bool(r.get("default_g"))
-                                qty_multiplier = (val * 5.0) / 100.0 if r.get("default_g") else (val * 2 if unit_tok == 'tbsp' else val)
-                                qty_str = f"{val} tsp ({int(round(val * 5))}g)" if r.get("default_g") else f"{int(val) if val.is_integer() else val} {unit_tok or 'tsp'}"
-                        else:
-                            qty_multiplier = val
-                            sing = re.sub(r'^1\s+', '', r["unit"])
-                            plural = 's' if val != 1 and not sing.endswith('s') else ''
-                            qty_str = f"{int(val) if val.is_integer() else val} {sing}{plural}"
-                    break
-
-            if matched_span:
-                working_text = working_text.replace(matched_span, ' ', 1)
-            else:
-                working_text = re.sub(rf'\b{re.escape(hit_kw)}\b', ' ', working_text, count=1)
-
-            b_cal = r["p100_cal"] if use_100g else r["cal"]
-            b_p = r["p100_p"] if use_100g else r["p"]
-            b_c = r["p100_c"] if use_100g else r["c"]
-            b_f = r["p100_f"] if use_100g else r["f"]
-            b_fib = r["p100_fib"] if use_100g else r["fib"]
-
-            item_cal = int(round(b_cal * qty_multiplier))
-            item_p = round(b_p * qty_multiplier, 1)
-            item_c = round(b_c * qty_multiplier, 1)
-            item_f = round(b_f * qty_multiplier, 1)
-            item_fib = round(b_fib * qty_multiplier, 1)
-            has_explicit_qty = bool(matched_span)
-
-            if r["name"] in matched_entries:
-                if matched_entries[r["name"]]["_explicit"] or not has_explicit_qty:
-                    continue
-            else:
-                matched_names.append(r["name"])
-
-            matched_entries[r["name"]] = {
-                "ingredient": r["name"],
-                "quantity": qty_str,
-                "calories": item_cal,
-                "protein": item_p,
-                "carbs": item_c,
-                "fat": item_f,
-                "fiber": item_fib,
-                "source": "Voice Recipe & Packaging Analysis",
-                "_explicit": has_explicit_qty,
-                "_micros100": r.get("micros100"),
-                "_mult": qty_multiplier
-            }
-
-    non_water_names = [n for n in matched_names if n != "Plain Drinking Water"]
-    for m_name in matched_names:
-        if m_name == "Plain Drinking Water" and len(non_water_names) > 0:
-            continue
-        entry = matched_entries.get(m_name)
-        if not entry:
-            continue
-        tot_cal += entry["calories"]
-        tot_p += entry["protein"]
-        tot_c += entry["carbs"]
-        tot_f += entry["fat"]
-        tot_fib += entry["fiber"]
-        m100 = entry["_micros100"]
-        if m100:
-            has_explicit_micros = True
-            qm = entry["_mult"]
-            sum_na += (m100.get("na", 0) * qm)
-            sum_k += (m100.get("k", 0) * qm)
-            sum_ca += (m100.get("ca", 0) * qm)
-            sum_phos += (m100.get("p", 0) * qm)
-            sum_fe += (m100.get("fe", 0) * qm)
-            sum_mg += (m100.get("mg", 0) * qm)
-            sum_zn += (m100.get("zn", 0) * qm)
-            sum_b12 += (m100.get("b12", 0) * qm)
-            sum_vitd += (m100.get("vitd", 0) * qm)
-            sum_sat += (m100.get("sat", 0) * qm)
-            sum_unsat += (m100.get("unsat", 0) * qm)
-            sum_omega3 += (m100.get("omega3", 0) * qm)
-        ingredients.append({k: v for k, v in entry.items() if not k.startswith("_")})
-    if not ingredients:
-        tot_cal, tot_p, tot_c, tot_f, tot_fib = 420, 22.0, 48.0, 14.0, 5.0
-        ingredients.append({
-            "ingredient": "Custom Prepared Dish Ingredients",
-            "quantity": "1 serving",
-            "calories": tot_cal,
-            "protein": tot_p,
-            "carbs": tot_c,
-            "fat": tot_f,
-            "fiber": tot_fib,
-            "source": "Voice Instructions"
-        })
-        dish_title = "Homestyle Healthy Preparation"
-    else:
-        style_suffix = "Curry Bowl" if re.search(r'\bcurry\b', vt_low) else ("Sandwich" if "sandwich" in vt_low else ("Salad" if "salad" in vt_low else ("Water" if ("Plain Drinking Water" in matched_names and len(non_water_names) == 1) else "Bowl")))
-        if len(non_water_names) == 1:
-            dish_title = f"{non_water_names[0]} Water" if style_suffix == "Water" else f"Prepared {non_water_names[0]} {style_suffix if style_suffix != 'Bowl' else 'Specialty'}"
-        elif len(non_water_names) == 2:
-            dish_title = f"{non_water_names[0]} & {non_water_names[1]} {style_suffix if style_suffix != 'Bowl' else 'Fusion'}"
-        elif len(non_water_names) > 2:
-            proteins = [n for n in non_water_names if n in ("Egg Whites", "Whole Eggs", "Soya Chunks (Boiled)", "Tofu", "Paneer", "Chicken Breast", "Avvatar Original Whey Protein")]
-            carbs = [n for n in non_water_names if n in ("Cooked Rice", "Wheat Roti", "Rolled Oats", "High-Protein Bread", "Sweet Potato")]
-            if proteins and carbs:
-                dish_title = f"{' & '.join(proteins[:2])} with {carbs[0]} {style_suffix}"
-            else:
-                dish_title = f"High-Protein {non_water_names[0]} & {non_water_names[1]} {style_suffix}"
-        else:
-            dish_title = "Hydration & Plain Water"
-
-    m_type = default_meal_type
-    if re.search(r'\bbreakfast\b', vt_low):
-        m_type = "Breakfast"
-    elif re.search(r'\bsnack\b', vt_low):
-        m_type = "Snack"
-    elif re.search(r'\bdinner\b', vt_low):
-        m_type = "Dinner"
-    elif re.search(r'\blunch\b', vt_low):
-        m_type = "Lunch"
-
-    # Compute Micronutrient Estimates
-    if has_explicit_micros and len(non_water_names) <= 2:
-        micros = {
-            "sodium_mg": round(sum_na),
-            "potassium_mg": round(sum_k),
-            "calcium_mg": round(sum_ca),
-            "phosphorus_mg": round(sum_phos),
-            "iron_mg": round(sum_fe, 2),
-            "magnesium_mg": round(sum_mg),
-            "zinc_mg": round(sum_zn, 2),
-            "vitamin_b12_mcg": round(sum_b12, 2),
-            "vitamin_d_iu": round(sum_vitd),
-            "saturated_fat_g": round(sum_sat, 2),
-            "unsaturated_fat_g": round(sum_unsat, 2),
-            "omega3_g": round(sum_omega3, 2)
-        }
-    else:
-        micros = {
-            "sodium_mg": max(1, round(tot_cal * 0.9 + sum_na)),
-            "potassium_mg": round(tot_p * 20.0 + tot_c * 7.0 + sum_k),
-            "calcium_mg": round(tot_p * 8.0 + tot_cal * 0.12 + sum_ca),
-            "phosphorus_mg": round(tot_p * 10.0 + sum_phos),
-            "iron_mg": round(tot_c * 0.06 + tot_cal * 0.004 + sum_fe, 2),
-            "magnesium_mg": round(tot_cal * 0.16 + sum_mg),
-            "zinc_mg": round(tot_p * 0.1 + tot_cal * 0.002 + sum_zn, 2),
-            "vitamin_b12_mcg": round(tot_p * 0.04 + sum_b12, 2),
-            "vitamin_d_iu": 40.0 if "egg" in vt_low or "milk" in vt_low else (round(sum_vitd) or 0.0),
-            "saturated_fat_g": round(sum_sat or (tot_f * 0.35), 2),
-            "unsaturated_fat_g": round(sum_unsat or (tot_f * 0.65), 2),
-            "omega3_g": round(sum_omega3, 2)
-        }
-
-    return {
-        "dish_name": dish_title,
-        "meal_type": m_type,
-        "serving_size": "1 complete prepared serving",
-        "calories": int(tot_cal),
-        "protein": round(tot_p, 1),
-        "carbs": round(tot_c, 1),
-        "fat": round(tot_f, 1),
-        "fiber": round(tot_fib, 1),
-        "micros": micros,
-        "ingredients_breakdown": ingredients,
-        "cooking_method_notes": voice_clean or "Cooked and seasoned according to user voice instructions.",
-        "clinical_dietitian_summary": f"Balanced macronutrient ratio ({tot_p}g protein, {tot_c}g carbs, {tot_f}g fat) with complete amino acid profile.",
-        "health_score": 9 if tot_p >= 25 else 8,
-        "_source": "clinical-culinary-engine"
-    }
+    # 2. Clinical IFCT-2017 / HealthifyMe / USDA Per-100g Engine + Live Online Lookup
+    return _parse_voice_clinical_py(voice_clean, default_meal_type)
 
 # -------------------------------------------------------------
 # HealthifyMe-Calibrated Indian Food AI Macro Estimator
@@ -2331,7 +2436,75 @@ def estimate_indian_food_macros(query: str, api_key: str = ""):
         except Exception as e:
             print(f"[Gemini Food AI Warning]: {e}. Falling back to HealthifyMe Local Database.")
 
-    # 2. Local Database & Compound Multiplier Parser
+    # 2. Clinical Per-100g Food Match + Live USDA/OpenFoodFacts Online Fallback
+    qty_m = re.match(r'^(\d+(?:\.\d+)?)\s*(g|gm|gms|grams|ml|kg|pc|pcs|piece|pieces|roti|chapati|eggs?|slice|slices|tsp|tbsp|scoop|scoops|plate|plates|bowl|bowls|katori|cup|cups)?\s*(.*)$', q)
+    if qty_m:
+        raw_val = float(qty_m.group(1))
+        unit_tok = (qty_m.group(2) or '').lower()
+        clean_food_q = (qty_m.group(3) or q).strip()
+        cfood = _match_clinical_food_py(clean_food_q) or _match_clinical_food_py(q)
+        if cfood:
+            eff_unit = unit_tok or ('g' if raw_val > 8 else cfood['default_unit'])
+            grams = _resolve_grams_py(cfood, raw_val, eff_unit)
+            disp_u = eff_unit if eff_unit in ('g', 'ml') else f' {eff_unit}'
+            qty_lbl = f"{int(raw_val) if raw_val.is_integer() else round(raw_val, 1)}{disp_u}"
+            sc = _scale_per100_py(cfood['per100'], grams, cfood['name'], qty_lbl, "IFCT 2017 / HealthifyMe & USDA")
+            return {
+                "dish_name": f"{sc['ingredient']} ({sc['quantity']})",
+                "meal_type": "Lunch",
+                "calories": sc["calories"],
+                "protein": sc["protein"],
+                "carbs": sc["carbs"],
+                "fat": sc["fat"],
+                "fiber": sc["fiber"],
+                "weight_g": sc["weight_g"],
+                "per100": sc["per100"],
+                "micros": sc["micros"],
+                "notes": f"{sc['source']} • Na {sc['micros']['sodium_mg']}mg | Ca {sc['micros']['calcium_mg']}mg | Fe {sc['micros']['iron_mg']}mg",
+                "healthifyme_source": True
+            }
+        # Online USDA/OpenFoodFacts fallback if unrecognized
+        online_food = _fetch_online_nutrition_py(clean_food_q or q)
+        if online_food:
+            eff_unit = unit_tok or 'g'
+            grams = _resolve_grams_py({"unit_g": {"g": 1, "ml": 1, "tsp": 5, "tbsp": 13, "scoop": 35, "pcs": 100}}, raw_val, eff_unit)
+            disp_u = eff_unit if eff_unit in ('g', 'ml') else f' {eff_unit}'
+            sc = _scale_per100_py(online_food['per100'], grams, online_food['name'], f"{raw_val}{disp_u}", online_food['source'])
+            return {
+                "dish_name": f"{sc['ingredient']} ({sc['quantity']})",
+                "meal_type": "Lunch",
+                "calories": sc["calories"],
+                "protein": sc["protein"],
+                "carbs": sc["carbs"],
+                "fat": sc["fat"],
+                "fiber": sc["fiber"],
+                "weight_g": sc["weight_g"],
+                "per100": sc["per100"],
+                "micros": sc["micros"],
+                "notes": f"{online_food['source']} • Na {sc['micros']['sodium_mg']}mg | Ca {sc['micros']['calcium_mg']}mg | Fe {sc['micros']['iron_mg']}mg",
+                "healthifyme_source": True
+            }
+    else:
+        cfood = _match_clinical_food_py(q)
+        if cfood:
+            grams = _resolve_grams_py(cfood, cfood['default_qty'], cfood['default_unit'])
+            disp_u = cfood['default_unit'] if cfood['default_unit'] in ('g', 'ml') else f" {cfood['default_unit']}"
+            sc = _scale_per100_py(cfood['per100'], grams, cfood['name'], f"{cfood['default_qty']}{disp_u}", "IFCT 2017 / HealthifyMe & USDA")
+            return {
+                "dish_name": f"{sc['ingredient']} ({sc['quantity']})",
+                "meal_type": "Lunch",
+                "calories": sc["calories"],
+                "protein": sc["protein"],
+                "carbs": sc["carbs"],
+                "fat": sc["fat"],
+                "fiber": sc["fiber"],
+                "weight_g": sc["weight_g"],
+                "per100": sc["per100"],
+                "micros": sc["micros"],
+                "notes": sc['source'],
+                "healthifyme_source": True
+            }
+
     mult = 1.0
     num_match = re.search(r'^(\d+(?:\.\d+)?)\s*(?:pc|pcs|piece|pieces|plate|plates|bowl|bowls)?\s+', q)
     if num_match:
@@ -2370,16 +2543,34 @@ def estimate_indian_food_macros(query: str, api_key: str = ""):
             "healthifyme_source": True
         }
 
-    # Fallback heuristic for unrecognized Indian food
+    # Live Internet Lookup fallback even when no explicit quantity prefix
+    online_food = _fetch_online_nutrition_py(q)
+    if online_food:
+        sc = _scale_per100_py(online_food['per100'], 100.0, online_food['name'], "100g", online_food['source'])
+        return {
+            "dish_name": f"{sc['ingredient']} (100g)",
+            "meal_type": "Lunch",
+            "calories": sc["calories"],
+            "protein": sc["protein"],
+            "carbs": sc["carbs"],
+            "fat": sc["fat"],
+            "fiber": sc["fiber"],
+            "weight_g": 100.0,
+            "per100": sc["per100"],
+            "micros": sc["micros"],
+            "notes": online_food['source'],
+            "healthifyme_source": True
+        }
+
     return {
         "dish_name": query.title(),
         "meal_type": "Snack" if "peanut" in q or "snack" in q or "tea" in q or "chai" in q else "Lunch",
-        "calories": 250,
-        "protein": 10.0,
-        "carbs": 30.0,
-        "fat": 9.0,
-        "fiber": 3.0,
-        "notes": f"HealthifyMe Heuristic Estimate for '{query}'",
+        "calories": 150,
+        "protein": 5.0,
+        "carbs": 20.0,
+        "fat": 4.0,
+        "fiber": 2.5,
+        "notes": f"Balanced Nutrition Heuristic Estimate for '{query}'",
         "healthifyme_source": True
     }
 
@@ -3374,6 +3565,7 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                     "protein": t_resolved.get('protein_target', 155),
                     "carbs": t_resolved.get('carbs_target', 175),
                     "fat": t_resolved.get('fat_target', 75),
+                    "fiber": max(25, round((t_resolved.get('calorie_target', 2150) / 1000.0) * 14)),
                     "steps": t_resolved.get('step_target', 10000),
                     "burn_kcal": t_resolved.get('burn_target_kcal', 500),
                     "sleep_hours": t_resolved.get('sleep_target_hours', 8.0),

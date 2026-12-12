@@ -568,6 +568,9 @@ class FYNApp {
       if (cEl) cEl.textContent = `${Math.round(food.total_carbs || 0)}g`;
       if (fEl) fEl.textContent = `${Math.round(food.total_fat || 0)}g`;
 
+      this.latestDashWeightKg = weight && weight.weight_kg ? Number(weight.weight_kg) : Number(user.weight_kg || 74);
+      this.renderDashboardMacroThresholds(targets, food, timeline);
+
       // 2. Garmin Activity Metrics
       const burn = fitness.total_active_burn || 0;
       const steps = fitness.total_steps || 0;
@@ -2076,6 +2079,29 @@ class FYNApp {
     if (nEl) nEl.value = s.target_name || '';
     if (dEl && !dEl.value) dEl.value = this.selectedDate || this.getTodayDateString();
     if (badge) badge.textContent = s.target_name || `Active (${s.calorie_target || 2150} kcal)`;
+  }
+
+  autoCalculateMedicalTargets() {
+    const cal = parseInt(document.getElementById('tarCalories')?.value || 2150, 10) || 2150;
+    const goalW = parseFloat(document.getElementById('tarWeight')?.value || 74) || 74;
+    const burn = parseInt(document.getElementById('tarBurn')?.value || 500, 10) || 500;
+    const curW = Number(this.latestDashWeightKg || this.currentUser?.weight_kg || goalW);
+    const medHist = this.currentUser?.medical_history || '';
+    const eng = window.FYN_NUTRITION_ENGINE;
+    if (!eng || typeof eng.computeClinicalNutritionTargets !== 'function') return;
+    const calc = eng.computeClinicalNutritionTargets({
+      calories: cal,
+      weightKg: curW,
+      goalWeightKg: goalW,
+      burnKcal: burn,
+      medicalHistory: medHist
+    });
+    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setV('tarProtein', calc.recommended_protein);
+    setV('tarCarbs', calc.recommended_carbs);
+    setV('tarFat', calc.recommended_fat);
+    setV('tarWater', calc.recommended_water_ml);
+    this.showToast(`🩺 Medical Standards Applied for ${cal} kcal (${Math.round(curW)}kg): ${calc.recommended_protein}g P • ${calc.recommended_carbs}g C • ${calc.recommended_fat}g F • ${calc.recommended_fiber}g Fiber • ${calc.recommended_water_ml}ml Water`);
   }
 
   async saveTargetsDedicated(e) {
@@ -8171,6 +8197,7 @@ class FYNApp {
             <div class="micro-metric-item"><span class="name">Iron</span><span class="val">${micros.iron_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Magnesium</span><span class="val">${micros.magnesium_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Zinc</span><span class="val">${micros.zinc_mg || 0} mg</span></div>
+            <div class="micro-metric-item"><span class="name">Cholesterol</span><span class="val">${micros.cholesterol_mg || 0} mg</span></div>
             <div class="micro-metric-item"><span class="name">Omega-3</span><span class="val">${micros.omega3_g || 0} g</span></div>
             <div class="micro-metric-item"><span class="name">Vit B12</span><span class="val">${micros.vitamin_b12_mcg || 0} mcg</span></div>
             <div class="micro-metric-item"><span class="name">Vit D</span><span class="val">${micros.vitamin_d_iu || 0} IU</span></div>
@@ -8213,6 +8240,14 @@ class FYNApp {
                       ing._baseC = Number(ing.carbs || 0);
                       ing._baseF = Number(ing.fat || 0);
                       ing._baseFib = Number(ing.fiber || 0);
+                      if (!ing.per100 && window.FYN_NUTRITION_ENGINE) {
+                        const matched = window.FYN_NUTRITION_ENGINE.matchLocalClinicalFood(ing.ingredient);
+                        if (matched) ing.per100 = { ...matched.per100 };
+                      }
+                      if (ing.weight_g === undefined && window.FYN_NUTRITION_ENGINE) {
+                        const matched = window.FYN_NUTRITION_ENGINE.matchLocalClinicalFood(ing.ingredient);
+                        ing.weight_g = window.FYN_NUTRITION_ENGINE.resolveGramWeight(matched || { unitG: {} }, parsed.num, parsed.unit);
+                      }
                     }
                     const curNum = parsed.num;
                     const curUnit = parsed.unit;
@@ -8318,6 +8353,28 @@ class FYNApp {
 
   _rescaleRecipeLabItem(ing, newNum, newUnit) {
     const qty = Math.max(0, Number(newNum) || 0);
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const matched = eng ? eng.matchLocalClinicalFood(ing.ingredient) : null;
+    const per100 = ing.per100 || (matched ? matched.per100 : null);
+    const dispUnit = (newUnit === 'g' || newUnit === 'ml') ? newUnit : ' ' + newUnit;
+    const qtyStr = `${Number.isInteger(qty) ? qty : +qty.toFixed(1)}${dispUnit}`;
+
+    // Always resolve through true per-100g composition & gram weights when available
+    if (per100 && eng) {
+      const grams = eng.resolveGramWeight(matched || { unitG: {} }, qty, newUnit);
+      const scaled = eng.scalePer100(per100, grams, ing.ingredient, qtyStr, ing.source || 'IFCT / HealthifyMe & USDA');
+      ing.quantity = qtyStr;
+      ing.weight_g = scaled.weight_g;
+      ing.calories = scaled.calories;
+      ing.protein = scaled.protein;
+      ing.carbs = scaled.carbs;
+      ing.fat = scaled.fat;
+      ing.fiber = scaled.fiber;
+      ing.per100 = per100;
+      ing.micros = scaled.micros;
+      return;
+    }
+
     const oldFactor = this._unitWeightFactor(ing._baseUnit);
     const newFactor = this._unitWeightFactor(newUnit);
     let ratio = 1;
@@ -8326,7 +8383,7 @@ class FYNApp {
     } else if (ing._baseQty > 0) {
       ratio = qty / ing._baseQty;
     }
-    ing.quantity = `${Number.isInteger(qty) ? qty : +qty.toFixed(1)}${(newUnit === 'g' || newUnit === 'ml') ? newUnit : ' ' + newUnit}`;
+    ing.quantity = qtyStr;
     ing.calories = Math.round((ing._baseCal || 0) * ratio);
     ing.protein = +((ing._baseP || 0) * ratio).toFixed(1);
     ing.carbs = +((ing._baseC || 0) * ratio).toFixed(1);
@@ -8387,25 +8444,42 @@ class FYNApp {
       }
     } catch (_) {}
 
-    if (!parsedItem && typeof estimateFoodMacrosClient === 'function') {
-      const est = estimateFoodMacrosClient(queryStr);
-      parsedItem = {
-        ingredient: name,
-        quantity: `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit}`,
-        calories: Math.round(est.calories || 0),
-        protein: Number(est.protein || 0),
-        carbs: Number(est.carbs || 0),
-        fat: Number(est.fat || 0),
-        fiber: Number(est.fiber || 0),
-        source: 'Manual Added'
-      };
+    if (!parsedItem) {
+      try {
+        const resEst = await this.apiFetch('/api/food/ai-estimate', {
+          method: 'POST',
+          body: { query: queryStr }
+        });
+        const est = resEst?.result;
+        if (est && est.calories !== undefined) {
+          parsedItem = {
+            ingredient: name,
+            quantity: `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit}`,
+            weight_g: est.weight_g,
+            calories: Math.round(est.calories || 0),
+            protein: Number(est.protein || 0),
+            carbs: Number(est.carbs || 0),
+            fat: Number(est.fat || 0),
+            fiber: Number(est.fiber || 0),
+            per100: est.per100 || null,
+            micros: est.micros || null,
+            source: est.source || 'USDA / IFCT Online DB'
+          };
+        }
+      } catch (_) {}
     }
 
     if (!parsedItem) {
+      const gramsFallback = (unit === 'g' || unit === 'ml') ? qty : (unit === 'tsp' ? qty * 5 : unit === 'tbsp' ? qty * 13 : qty * 50);
       parsedItem = {
         ingredient: name,
         quantity: `${qty}${(unit === 'g' || unit === 'ml') ? unit : ' ' + unit}`,
-        calories: 50, protein: 2, carbs: 8, fat: 1, fiber: 1,
+        weight_g: gramsFallback,
+        calories: Math.round((gramsFallback / 100) * 120),
+        protein: +(gramsFallback / 100 * 4).toFixed(1),
+        carbs: +(gramsFallback / 100 * 18).toFixed(1),
+        fat: +(gramsFallback / 100 * 3).toFixed(1),
+        fiber: +(gramsFallback / 100 * 2.5).toFixed(1),
         source: 'Manual Added'
       };
     }
@@ -8422,12 +8496,35 @@ class FYNApp {
     const prevCal = Number(data.calories || 0);
     const list = data.ingredients_breakdown || [];
     let cal = 0, p = 0, c = 0, f = 0, fib = 0;
+    const microSums = {
+      sodium_mg: 0, potassium_mg: 0, calcium_mg: 0, phosphorus_mg: 0,
+      iron_mg: 0, magnesium_mg: 0, zinc_mg: 0, cholesterol_mg: 0,
+      vitamin_b12_mcg: 0, vitamin_d_iu: 0, saturated_fat_g: 0, unsaturated_fat_g: 0, omega3_g: 0
+    };
+    let countWithMicros = 0;
+    const eng = window.FYN_NUTRITION_ENGINE;
+
     for (const ing of list) {
       cal += Number(ing.calories || 0);
       p += Number(ing.protein || 0);
       c += Number(ing.carbs || 0);
       f += Number(ing.fat || 0);
       fib += Number(ing.fiber || 0);
+      if (!ing.micros && eng) {
+        const matched = eng.matchLocalClinicalFood(ing.ingredient);
+        if (matched) {
+          const parsed = this.parseRecipeQtyParts(ing.quantity);
+          const grams = eng.resolveGramWeight(matched, parsed.num, parsed.unit);
+          ing.per100 = matched.per100;
+          ing.micros = eng.scalePer100(matched.per100, grams, ing.ingredient, ing.quantity).micros;
+        }
+      }
+      if (ing.micros) {
+        countWithMicros++;
+        Object.keys(microSums).forEach(k => {
+          microSums[k] += Number(ing.micros[k] || 0);
+        });
+      }
     }
     data.calories = Math.round(cal);
     data.protein = +p.toFixed(1);
@@ -8435,14 +8532,21 @@ class FYNApp {
     data.fat = +f.toFixed(1);
     data.fiber = +fib.toFixed(1);
 
-    if (prevCal > 0 && data.micros) {
-      const scale = cal / prevCal;
+    if (countWithMicros === list.length && list.length > 0) {
+      Object.keys(microSums).forEach(k => {
+        microSums[k] = k.endsWith('_mg') && !['iron_mg', 'zinc_mg'].includes(k)
+          ? Math.round(microSums[k])
+          : +microSums[k].toFixed(2);
+      });
+      data.micros = microSums;
+    } else if (prevCal > 0 && data.micros) {
+      const safeScale = Math.min(3.5, Math.max(0.1, cal / prevCal));
       const m = data.micros;
-      ['sodium_mg', 'potassium_mg', 'calcium_mg', 'phosphorus_mg', 'magnesium_mg', 'vitamin_d_iu'].forEach(k => {
-        if (m[k] !== undefined) m[k] = Math.round(Number(m[k] || 0) * scale);
+      ['sodium_mg', 'potassium_mg', 'calcium_mg', 'phosphorus_mg', 'magnesium_mg', 'cholesterol_mg', 'vitamin_d_iu'].forEach(k => {
+        if (m[k] !== undefined) m[k] = Math.round(Number(m[k] || 0) * safeScale);
       });
       ['iron_mg', 'zinc_mg', 'vitamin_b12_mcg', 'saturated_fat_g', 'unsaturated_fat_g', 'omega3_g'].forEach(k => {
-        if (m[k] !== undefined) m[k] = +(Number(m[k] || 0) * scale).toFixed(2);
+        if (m[k] !== undefined) m[k] = +(Number(m[k] || 0) * safeScale).toFixed(2);
       });
     }
     this.renderRecipeAnalysisResults(data, scope);
@@ -8469,7 +8573,7 @@ class FYNApp {
     const mealType = mealTypeEl && mealTypeEl.value ? mealTypeEl.value : (data.meal_type || 'Lunch');
 
     const micros = data.micros || {};
-    const microSummary = `Na: ${micros.sodium_mg || 0}mg, K: ${micros.potassium_mg || 0}mg, Ca: ${micros.calcium_mg || 0}mg, Fe: ${micros.iron_mg || 0}mg, Mg: ${micros.magnesium_mg || 0}mg, B12: ${micros.vitamin_b12_mcg || 0}mcg, D: ${micros.vitamin_d_iu || 0}IU`;
+    const microSummary = `Na: ${micros.sodium_mg || 0}mg, K: ${micros.potassium_mg || 0}mg, Ca: ${micros.calcium_mg || 0}mg, Fe: ${micros.iron_mg || 0}mg, Mg: ${micros.magnesium_mg || 0}mg, Zn: ${micros.zinc_mg || 0}mg, Chol: ${micros.cholesterol_mg || 0}mg, B12: ${micros.vitamin_b12_mcg || 0}mcg, D: ${micros.vitamin_d_iu || 0}IU`;
     const notes = `[Recipe AI Lab & Packaging OCR] ${data.cooking_method_notes ? data.cooking_method_notes + '. ' : ''}${microSummary}`;
 
     const mealPayload = {
@@ -9597,6 +9701,9 @@ class FYNApp {
     const dashTgt = document.getElementById('dashWaterTargetVal');
     if (dashVal) dashVal.textContent = `${cur} ml`;
     if (dashTgt) dashTgt.textContent = `${target} ml`;
+    if (this.latestDashData) {
+      this.renderDashboardMacroThresholds(this.latestDashData.targets || this.latestDashTargets, this.latestDashData.food || {}, this.latestDashData.timeline || []);
+    }
 
     const modSummary = document.getElementById('notifWaterSummary');
     const modBar = document.getElementById('notifWaterProgressBar');
@@ -11668,7 +11775,7 @@ class FYNApp {
     }
   }
 
-  updateCalorieRingSvg(arcId, remId, subId, ratioId, macroId, eatenCal, tgtCal, p, c, f) {
+  updateCalorieRingSvg(arcId, remId, subId, ratioId, macroId, eatenCal, tgtCal, p, c, f, fib = 0) {
     const arc = document.getElementById(arcId);
     const remEl = document.getElementById(remId);
     const subEl = document.getElementById(subId);
@@ -11695,7 +11802,111 @@ class FYNApp {
     if (remEl) remEl.textContent = Math.abs(remaining).toLocaleString();
     if (subEl) subEl.textContent = remaining >= 0 ? 'kcal left' : 'kcal over';
     if (ratioEl) ratioEl.textContent = `${eaten.toLocaleString()} / ${target.toLocaleString()} kcal eaten`;
-    if (macroEl) macroEl.textContent = `P: ${Math.round(p || 0)}g • C: ${Math.round(c || 0)}g • F: ${Math.round(f || 0)}g`;
+    if (macroEl) macroEl.textContent = `P: ${Math.round(p || 0)}g • C: ${Math.round(c || 0)}g • F: ${Math.round(f || 0)}g • Fib: ${Math.round(fib || 0)}g`;
+  }
+
+  getClinicalTargetsProfile(rawTargets = {}) {
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const cal = Number(rawTargets.calories || 2150);
+    const w = Number(this.latestDashWeightKg || this.currentUser?.weight_kg || rawTargets.weight_kg || 74);
+    const gw = Number(rawTargets.weight_kg || this.currentUser?.weight_target_kg || 74);
+    const burn = Number(rawTargets.burn_kcal ?? rawTargets.burn_target_kcal ?? 500);
+    const medHist = this.currentUser?.medical_history || '';
+    if (eng && typeof eng.computeClinicalNutritionTargets === 'function') {
+      return eng.computeClinicalNutritionTargets({
+        calories: cal,
+        weightKg: w,
+        goalWeightKg: gw,
+        burnKcal: burn,
+        medicalHistory: medHist,
+        savedTargets: {
+          protein: rawTargets.protein,
+          carbs: rawTargets.carbs,
+          fat: rawTargets.fat,
+          fiber: rawTargets.fiber,
+          water_ml: rawTargets.water_ml
+        }
+      });
+    }
+    return {
+      calories: cal,
+      protein: Number(rawTargets.protein || 155),
+      carbs: Number(rawTargets.carbs || 175),
+      fat: Number(rawTargets.fat || 75),
+      fiber: Math.max(25, Math.round((cal / 1000) * 14)),
+      water_ml: Number(rawTargets.water_ml || 3500),
+      rdas: { sodium: 2000, cholesterol: 300, calcium: 1000, magnesium: 400, zinc: 17, iron: 19, potassium: 3500, phosphorus: 700, b12: 2.4, omega3: 1.6 }
+    };
+  }
+
+  _buildThresholdBarsHtml(food = {}, clinical = {}) {
+    const pVal = Math.round(Number(food.total_protein ?? food.protein ?? 0));
+    const fVal = Math.round(Number(food.total_fat ?? food.fat ?? 0));
+    const cVal = Math.round(Number(food.total_carbs ?? food.carbs ?? 0));
+    const fibVal = Math.round(Number(food.total_fiber ?? food.fiber ?? 0));
+
+    const rows = [
+      { label: 'Proteins', val: pVal, tgt: Math.max(1, clinical.protein || 155), pctColor: pVal >= (clinical.protein || 155) * 0.75 ? '#10b981' : '#f59e0b' },
+      { label: 'Fats', val: fVal, tgt: Math.max(1, clinical.fat || 65), pctColor: fVal > (clinical.fat || 65) ? '#ef4444' : '#ec4899' },
+      { label: 'Carbs', val: cVal, tgt: Math.max(1, clinical.carbs || 180), pctColor: cVal > (clinical.carbs || 180) ? '#ef4444' : '#3b82f6' },
+      { label: 'Fiber', val: fibVal, tgt: Math.max(1, clinical.fiber || 30), pctColor: fibVal >= (clinical.fiber || 30) * 0.7 ? '#84cc16' : '#d4a359' }
+    ];
+
+    return rows.map(r => {
+      const pct = Math.round((r.val / r.tgt) * 100);
+      return `
+        <div class="dash-macro-row" title="${r.label}: ${r.val}g eaten out of ${r.tgt}g medical daily target">
+          <span class="m-lbl">${r.label}</span>
+          <span class="m-val">${r.val}g / ${r.tgt}g</span>
+          <div class="dash-macro-track"><div class="dash-macro-fill" style="width:${Math.min(100, pct)}%;background:${r.pctColor};"></div></div>
+          <span class="m-pct" style="color:${r.pctColor};">${pct}%</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  renderDashboardMacroThresholds(targets = {}, food = {}, timeline = []) {
+    const clinical = this.getClinicalTargetsProfile(targets);
+    const html = this._buildThresholdBarsHtml(food, clinical);
+
+    ['dashFuelThresholdGrid', 'dashRingThresholds', 'foodMacroThresholdGrid'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    });
+
+    // Render Digestion, Hydration & Key Micronutrient Readiness summary on Main Dashboard Fuel Card
+    const digEl = document.getElementById('dashDigestionReadinessRow');
+    if (digEl) {
+      const fibVal = Math.round(Number(food.total_fiber ?? food.fiber ?? 0));
+      const fibTgt = clinical.fiber || 30;
+      const waterMl = typeof this.getWaterIntakeMl === 'function' ? this.getWaterIntakeMl(this.selectedDate) : 0;
+      const waterTgt = clinical.water_ml || 3500;
+      const dayFoods = (Array.isArray(timeline) ? timeline.filter(it => it.category === 'food') : [])
+        .concat(typeof this.getFailsafeFoodsForDate === 'function' ? this.getFailsafeFoodsForDate(this.selectedDate || this.getTodayDateString()) : []);
+      const micros = this.computeDailyMicronutrients(dayFoods);
+      const rda = this.getNutrientRdaTargets(targets);
+      const caPct = Math.round((micros.calcium / Math.max(1, rda.calcium)) * 100);
+      const fePct = Math.round((micros.iron / Math.max(1, rda.iron)) * 100);
+      const znPct = Math.round((micros.zinc / Math.max(0.1, rda.zinc)) * 100);
+      const digStatus = fibVal >= fibTgt * 0.7 && waterMl >= waterTgt * 0.5
+        ? 'Optimal digestion pace'
+        : fibVal < fibTgt * 0.5
+          ? `Add ${Math.max(1, fibTgt - fibVal)}g fiber (veg/chia/dal) for gut motility`
+          : `Drink +${Math.max(250, Math.round((waterTgt - waterMl) * 0.4))}ml water for fiber absorption`;
+
+      digEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+          <strong>🌿 Digestion &amp; Micros</strong>
+          <span>${this.escapeHtmlSafe(digStatus)}</span>
+        </div>
+        <div class="dash-digestion-micro-pills">
+          <span class="dash-micro-pill">💧 ${waterMl}/${waterTgt}ml</span>
+          <span class="dash-micro-pill">Calcium ${caPct}%</span>
+          <span class="dash-micro-pill">Iron ${fePct}%</span>
+          <span class="dash-micro-pill">Zinc ${znPct}%</span>
+        </div>
+      `;
+    }
   }
 
   updateYourTrackerUI(dashData) {
@@ -11711,6 +11922,7 @@ class FYNApp {
     const p = Number(food.total_protein ?? food.protein ?? 0);
     const c = Number(food.total_carbs ?? food.carbs ?? 0);
     const f = Number(food.total_fat ?? food.fat ?? 0);
+    const fib = Number(food.total_fiber ?? food.fiber ?? 0);
 
     this.updateCalorieRingSvg(
       'dashCalorieRingArc',
@@ -11722,7 +11934,8 @@ class FYNApp {
       tgtCal,
       p,
       c,
-      f
+      f,
+      fib
     );
     this.updateCalorieRingSvg(
       'foodCalorieRingArc',
@@ -11734,8 +11947,10 @@ class FYNApp {
       tgtCal,
       p,
       c,
-      f
+      f,
+      fib
     );
+    this.renderDashboardMacroThresholds(targets, food, d.timeline || []);
 
     const sumEl = document.getElementById('ytTodaysLogSummary');
     if (sumEl) {
@@ -12000,8 +12215,9 @@ class FYNApp {
       acc.p += Number(item.protein || 0);
       acc.c += Number(item.carbs || 0);
       acc.f += Number(item.fat || 0);
+      acc.fib += Number(item.fiber || 0);
       return acc;
-    }, { cal: 0, p: 0, c: 0, f: 0 });
+    }, { cal: 0, p: 0, c: 0, f: 0, fib: 0 });
     const targets = this.latestDashTargets || this.latestDashData?.targets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
     this.updateCalorieRingSvg(
       'foodCalorieRingArc',
@@ -12013,8 +12229,19 @@ class FYNApp {
       targets.calories || 2150,
       totals.p,
       totals.c,
-      totals.f
+      totals.f,
+      totals.fib
     );
+    const clinical = this.getClinicalTargetsProfile(targets);
+    const foodEl = document.getElementById('foodMacroThresholdGrid');
+    if (foodEl) {
+      foodEl.innerHTML = this._buildThresholdBarsHtml({
+        total_protein: totals.p,
+        total_fat: totals.f,
+        total_carbs: totals.c,
+        total_fiber: totals.fib
+      }, clinical);
+    }
   }
 
   triggerFoodSnapShortcut() {
@@ -12027,17 +12254,19 @@ class FYNApp {
     }, 180);
   }
 
-  getNutrientRdaTargets() {
+  getNutrientRdaTargets(targets = null) {
     const uid = this.currentUser?.id || 'guest';
+    const clinicalRdas = this.getClinicalTargetsProfile(targets || this.latestDashTargets || {}).rdas || {};
     const defaults = {
-      sodium: 2300,
-      cholesterol: 300,
-      calcium: 1000,
-      magnesium: 400,
-      zinc: 11,
-      iron: 19,
-      potassium: 3500,
-      b12: 2.4
+      sodium: clinicalRdas.sodium || 2000,
+      cholesterol: clinicalRdas.cholesterol || 300,
+      calcium: clinicalRdas.calcium || 1000,
+      magnesium: clinicalRdas.magnesium || 420,
+      zinc: clinicalRdas.zinc || 17,
+      iron: clinicalRdas.iron || 19,
+      potassium: clinicalRdas.potassium || 3500,
+      phosphorus: clinicalRdas.phosphorus || 700,
+      b12: clinicalRdas.b12 || 2.4
     };
     try {
       const saved = JSON.parse(localStorage.getItem(`fyn_nutrient_rdas_${uid}`) || '{}');
@@ -12049,6 +12278,7 @@ class FYNApp {
         zinc: Number(saved.zinc) > 0 ? Number(saved.zinc) : defaults.zinc,
         iron: Number(saved.iron) > 0 ? Number(saved.iron) : defaults.iron,
         potassium: Number(saved.potassium) > 0 ? Number(saved.potassium) : defaults.potassium,
+        phosphorus: Number(saved.phosphorus) > 0 ? Number(saved.phosphorus) : defaults.phosphorus,
         b12: Number(saved.b12) > 0 ? Number(saved.b12) : defaults.b12
       };
     } catch {
@@ -12105,13 +12335,14 @@ class FYNApp {
       const fat = Number(f.fat || 0);
 
       // Parse explicit Recipe AI Lab micro summary if saved in notes
-      const mNa = notes.match(/Na\s+(\d+(?:\.\d+)?)\s*mg/i);
-      const mK = notes.match(/K\s+(\d+(?:\.\d+)?)\s*mg/i);
-      const mCa = notes.match(/Ca\s+(\d+(?:\.\d+)?)\s*mg/i);
-      const mFe = notes.match(/Fe\s+(\d+(?:\.\d+)?)\s*mg/i);
-      const mMg = notes.match(/Mg\s+(\d+(?:\.\d+)?)\s*mg/i);
-      const mZn = notes.match(/Zn\s+(\d+(?:\.\d+)?)\s*mg/i);
-      const mB12 = notes.match(/B12\s+(\d+(?:\.\d+)?)\s*mcg/i);
+      const mNa = notes.match(/Na:?\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mK = notes.match(/K:?\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mCa = notes.match(/Ca:?\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mFe = notes.match(/Fe:?\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mMg = notes.match(/Mg:?\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mZn = notes.match(/Zn:?\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mChol = notes.match(/Chol:?\s+(\d+(?:\.\d+)?)\s*mg/i);
+      const mB12 = notes.match(/B12:?\s+(\d+(?:\.\d+)?)\s*mcg/i);
 
       if (mCa || mFe || mNa) {
         totals.sodium += Number(mNa?.[1] || Math.round(cal * 0.6));
@@ -12157,20 +12388,24 @@ class FYNApp {
         totals.b12 += Number(b12.toFixed(2));
       }
 
-      // Dietary Cholesterol estimate (animal & dairy sources)
-      let chol = 0;
-      if (/whole egg|egg curry|omelette|boiled egg/.test(dish) && !/only.*egg white|egg whites?/.test(dish)) {
-        chol += 186;
-      } else if (/egg/.test(dish) && !/egg white/.test(dish)) {
-        chol += 95;
+      // Dietary Cholesterol (prefer explicit lab value if present)
+      if (mChol) {
+        totals.cholesterol += Number(mChol[1] || 0);
+      } else {
+        let chol = 0;
+        if (/whole egg|egg curry|omelette|boiled egg/.test(dish) && !/only.*egg white|egg whites?/.test(dish)) {
+          chol += 186;
+        } else if (/egg/.test(dish) && !/egg white/.test(dish)) {
+          chol += 95;
+        }
+        if (/paneer|cheese|butter|ghee|milk|curd|skyr/.test(dish)) {
+          chol += Math.round(Math.max(18, fat * 2.1));
+        }
+        if (/chicken|fish|mutton|meat|prawn/.test(dish)) {
+          chol += Math.round(Math.max(45, p * 2.2));
+        }
+        totals.cholesterol += chol;
       }
-      if (/paneer|cheese|butter|ghee|milk|curd|skyr/.test(dish)) {
-        chol += Math.round(Math.max(18, fat * 2.1));
-      }
-      if (/chicken|fish|mutton|meat|prawn/.test(dish)) {
-        chol += Math.round(Math.max(45, p * 2.2));
-      }
-      totals.cholesterol += chol;
     }
 
     return {
@@ -12196,15 +12431,20 @@ class FYNApp {
   }
 
   getMealSlotTargets(dailyTargets, slot = 'All Meals') {
-    const t = dailyTargets || { calories: 2150, protein: 165, carbs: 215, fat: 65 };
+    const clinical = this.getClinicalTargetsProfile(dailyTargets || { calories: 2150, protein: 165, carbs: 215, fat: 65 });
     const ratio = slot === 'Breakfast' ? 0.25 : slot === 'Lunch' ? 0.30 : slot === 'Dinner' ? 0.30 : slot === 'Snack' ? 0.15 : 1.0;
     return {
-      calories: Math.max(120, Math.round(Number(t.calories || 2150) * ratio)),
-      protein: Math.max(10, Math.round(Number(t.protein || 165) * ratio)),
-      carbs: Math.max(12, Math.round(Number(t.carbs || 215) * ratio)),
-      fat: Math.max(6, Math.round(Number(t.fat || 65) * ratio)),
-      fiber: Math.max(4, Math.round(30 * ratio))
+      calories: Math.max(120, Math.round(Number(clinical.calories || 2150) * ratio)),
+      protein: Math.max(10, Math.round(Number(clinical.protein || 165) * ratio)),
+      carbs: Math.max(12, Math.round(Number(clinical.carbs || 215) * ratio)),
+      fat: Math.max(6, Math.round(Number(clinical.fat || 65) * ratio)),
+      fiber: Math.max(4, Math.round(Number(clinical.fiber || 30) * ratio))
     };
+  }
+
+  toggleNutrientClinicalInfo(key) {
+    const box = document.getElementById(`nutrientClinNote_${key}`);
+    if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
   }
 
   toggleTopMacroContributors() {
@@ -12312,17 +12552,17 @@ class FYNApp {
       const burnRem = Math.max(0, burnGoal - dayBurned);
 
       // Micronutrients + Custom RDAs
-      const rda = this.getNutrientRdaTargets();
+      const rda = this.getNutrientRdaTargets(dailyTargets);
       const micros = this.computeDailyMicronutrients(foods);
       const allNutrientRows = [
-        { key: 'sodium', name: 'Sodium', val: micros.sodium, req: rda.sodium, unit: 'mg', warnOver: true },
-        { key: 'cholesterol', name: 'Cholesterol', val: micros.cholesterol, req: rda.cholesterol, unit: 'mg', warnOver: true },
-        { key: 'calcium', name: 'Calcium', val: micros.calcium, req: rda.calcium, unit: 'mg', warnOver: false },
-        { key: 'magnesium', name: 'Magnesium', val: micros.magnesium, req: rda.magnesium, unit: 'mg', warnOver: false },
-        { key: 'zinc', name: 'Zinc', val: micros.zinc, req: rda.zinc, unit: 'mg', warnOver: false },
-        { key: 'iron', name: 'Iron', val: micros.iron, req: rda.iron, unit: 'mg', warnOver: false },
-        { key: 'potassium', name: 'Potassium', val: micros.potassium, req: rda.potassium, unit: 'mg', warnOver: false },
-        { key: 'b12', name: 'Vitamin B12', val: micros.b12, req: rda.b12, unit: 'mcg', warnOver: false }
+        { key: 'zinc', name: 'Zinc', val: micros.zinc, req: rda.zinc, unit: 'mg', warnOver: false, openDefault: true, clinicalNote: 'Zinc supports immune defense, wound healing, testosterone/protein synthesis & gut barrier integrity. Top Indian sources: Paneer, Pumpkin & Chia Seeds, Soya Chunks, Dal.' },
+        { key: 'cholesterol', name: 'Cholesterol', val: micros.cholesterol, req: rda.cholesterol, unit: 'mg', warnOver: true, clinicalNote: 'Dietary upper threshold (<300mg, <200mg if lipid risk). Present only in animal foods like Whole Eggs, Paneer, Desi Ghee, and Chicken.' },
+        { key: 'iron', name: 'Iron', val: micros.iron, req: rda.iron, unit: 'mg', warnOver: false, clinicalNote: 'Essential for hemoglobin oxygen transport & cellular energy. Pair Spinach, Dal, Rajma or Chia Seeds with Vitamin C (lemon/capsicum) for 2x absorption.' },
+        { key: 'calcium', name: 'Calcium', val: micros.calcium, req: rda.calcium, unit: 'mg', warnOver: false, clinicalNote: 'Supports bone mineral density, nerve transmission & muscle contraction. Key sources: Paneer, Chaas/Curd, Sesame Seeds, Chia Seeds, Green Leafy Veg.' },
+        { key: 'magnesium', name: 'Magnesium', val: micros.magnesium, req: rda.magnesium, unit: 'mg', warnOver: false, clinicalNote: 'Vital for deep sleep recovery, muscle relaxation, glucose sensitivity & >300 enzymatic reactions. Best sources: Oats, Chia Seeds, Almonds, Spinach.' },
+        { key: 'sodium', name: 'Sodium', val: micros.sodium, req: rda.sodium, unit: 'mg', warnOver: true, clinicalNote: 'Electrolyte regulating blood volume & nerve firing. Keep under medical threshold (2000mg standard / 1500mg if BP-sensitive) to prevent water retention.' },
+        { key: 'potassium', name: 'Potassium', val: micros.potassium, req: rda.potassium, unit: 'mg', warnOver: false, clinicalNote: 'Counters excess sodium, supports heart rhythm & cellular hydration. Rich in Potatoes, White Radish, Tomatoes, Spinach, Coconut Water & Banana.' },
+        { key: 'b12', name: 'Vitamin B12', val: micros.b12, req: rda.b12, unit: 'mcg', warnOver: false, clinicalNote: 'Crucial for red blood cell formation & myelin nerve health. Sourced from Dairy (Paneer, Chaas, Curd, Whey), Eggs, and Fortified Foods.' }
       ];
 
       // 7-Day Weekly Trend (Daily totals)
@@ -12551,19 +12791,23 @@ class FYNApp {
           </form>
           <div class="nutrients-rda-grid">
             ${allNutrientRows.map(n => {
-              const pct = Math.min(100, Math.round((n.val / Math.max(0.1, n.req)) * 100));
+              const rawPct = Math.round((n.val / Math.max(0.1, n.req)) * 100);
+              const barPct = Math.min(100, rawPct);
               const isOver = n.val > n.req;
               const barColor = n.warnOver
                 ? (isOver ? '#ef4444' : '#10b981')
-                : (pct >= 80 ? '#10b981' : pct >= 40 ? '#d4a359' : '#3b82f6');
+                : (rawPct >= 80 ? '#10b981' : rawPct >= 35 ? '#d4a359' : '#3b82f6');
               return `
                 <div class="nutrient-rda-row">
-                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:0.25rem;gap:0.4rem;">
-                    <strong>${n.name}</strong>
-                    <span><strong>${n.val} ${n.unit}</strong> / ${n.req} ${n.unit} (${pct}%)</span>
+                  <div onclick="app.toggleNutrientClinicalInfo('${n.key}')" style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;margin-bottom:0.25rem;gap:0.4rem;cursor:pointer;">
+                    <strong>${n.name} <small style="color:var(--text-muted);font-weight:500;">▾</small></strong>
+                    <span><strong>${n.val} ${n.unit}</strong> / ${n.req} ${n.unit} (${rawPct}%)</span>
                   </div>
                   <div style="height:6px;background:var(--border-light);border-radius:999px;overflow:hidden;">
-                    <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
+                    <div style="height:100%;width:${barPct}%;background:${barColor};border-radius:999px;"></div>
+                  </div>
+                  <div id="nutrientClinNote_${n.key}" class="nutrient-clinical-detail" style="display:${n.openDefault ? 'block' : 'none'};">
+                    ${this.escapeHtmlSafe(n.clinicalNote || '')}
                   </div>
                 </div>
               `;
