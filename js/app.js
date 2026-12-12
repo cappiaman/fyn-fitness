@@ -569,6 +569,14 @@ class FYNApp {
       if (fEl) fEl.textContent = `${Math.round(food.total_fat || 0)}g`;
 
       this.latestDashWeightKg = weight && weight.weight_kg ? Number(weight.weight_kg) : Number(user.weight_kg || 74);
+      if (Array.isArray(food.items) && food.items.length > 0) {
+        this.cachedFoodItems = food.items;
+      } else if (Array.isArray(timeline)) {
+        const tFoods = timeline.filter(x => x && x.category === 'food');
+        if (tFoods.length > 0 && (!Array.isArray(this.cachedFoodItems) || this.cachedFoodItems.length === 0)) {
+          this.cachedFoodItems = tFoods;
+        }
+      }
       this.renderDashboardMacroThresholds(targets, food, timeline);
 
       // 2. Garmin Activity Metrics
@@ -8039,7 +8047,7 @@ class FYNApp {
     `).join('');
   }
 
-  async analyzeRecipeWithVoiceAndLabels(scope = 'main') {
+  async analyzeRecipeWithVoiceAndLabels(scope = 'main', forceClinical = false) {
     if (this.isRecipeRecording[scope]) {
       this.stopRecipeVoiceRecording(scope);
     }
@@ -8074,7 +8082,7 @@ class FYNApp {
 
     try {
       const activeUser = this.currentUser || {};
-      const geminiKey = (
+      const geminiKey = forceClinical ? '' : (
         (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') ||
         activeUser.gemini_api_key ||
         (document.getElementById('profGeminiKey') ? document.getElementById('profGeminiKey').value : '') ||
@@ -8082,7 +8090,7 @@ class FYNApp {
       ).trim();
 
       const payload = {
-        images: images,
+        images: forceClinical ? [] : images,
         voice_text: voiceText,
         meal_type: mealType,
         gemini_api_key: geminiKey
@@ -8160,6 +8168,7 @@ class FYNApp {
           </div>
           <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
             ${data._source ? `<span class="dt-pill" style="font-size:0.65rem;">${this.escapeHtmlSafe(data._source)}</span>` : ''}
+            ${scope === 'main' ? `<button type="button" class="grocery-mini-btn" onclick="app.analyzeRecipeWithVoiceAndLabels('main', true)" title="Re-check using deterministic IFCT-2017 / USDA Per-100g Engine" style="font-size:0.68rem;">⚡ IFCT/USDA Verify</button>` : ''}
             <span class="recipe-lab-badge" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
               ★ ${healthScore}/10 Health Score
             </span>
@@ -9672,11 +9681,16 @@ class FYNApp {
   }
 
   _findFoodRecordById(foodId) {
-    const remote = this.cachedFoodItems || [];
+    const strId = String(foodId);
+    const cached = Array.isArray(this.cachedFoodItems) ? this.cachedFoodItems : [];
+    const dashFood = Array.isArray(this.latestDashData?.food?.items) ? this.latestDashData.food.items : [];
+    const dashTimeline = Array.isArray(this.latestDashData?.timeline)
+      ? this.latestDashData.timeline.filter(x => x && x.category === 'food')
+      : [];
     const local = typeof this.getFailsafeFoodsForDate === 'function'
       ? this.getFailsafeFoodsForDate(this.selectedDate || this.getTodayDateString())
       : [];
-    return remote.concat(local).find(x => String(x.id) === String(foodId)) || null;
+    return cached.concat(dashFood, dashTimeline, local).find(x => String(x.id) === strId) || null;
   }
 
   _parseMealNotesAndMicros(rawNotes) {
