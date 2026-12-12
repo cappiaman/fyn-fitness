@@ -1412,6 +1412,7 @@ window.FYN_SUPABASE = {
           protein: f.protein,
           carbs: f.carbs,
           fat: f.fat,
+          fiber: f.fiber || 0,
           notes: f.notes,
           image_url: f.image_url,
           created_at: f.created_at || `${qDate}T12:00:00Z`

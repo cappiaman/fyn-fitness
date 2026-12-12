@@ -708,12 +708,12 @@ class FYNApp {
     } catch (err) {
       console.error('Failed to load dashboard:', err);
     }
-    this.applyManualDashboardAndFailsafe();
+    this.applyManualDashboardAndFailsafe(dashData);
     this.updateWaterUI();
     this.refreshNotificationCenter();
     this.loadDigitalTwinAndTdee(dashData);
     this.latestDashData = dashData || this.latestDashData || null;
-    this.updateYourTrackerUI(dashData);
+    this.updateYourTrackerUI(this.latestDashData);
     this.refreshIcons();
   }
 
@@ -8158,7 +8158,8 @@ class FYNApp {
               <span>Portion: <strong>${servingSize}</strong></span>
             </div>
           </div>
-          <div style="display: flex; gap: 0.4rem; align-items: center;">
+          <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+            ${data._source ? `<span class="dt-pill" style="font-size:0.65rem;">${this.escapeHtmlSafe(data._source)}</span>` : ''}
             <span class="recipe-lab-badge" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.35); color: #10b981;">
               ★ ${healthScore}/10 Health Score
             </span>
@@ -8246,13 +8247,29 @@ class FYNApp {
                       ing._baseC = Number(ing.carbs || 0);
                       ing._baseF = Number(ing.fat || 0);
                       ing._baseFib = Number(ing.fiber || 0);
-                      if (!ing.per100 && window.FYN_NUTRITION_ENGINE) {
-                        const matched = window.FYN_NUTRITION_ENGINE.matchLocalClinicalFood(ing.ingredient);
-                        if (matched) ing.per100 = { ...matched.per100 };
+                      const eng = window.FYN_NUTRITION_ENGINE;
+                      const matched = eng ? eng.matchLocalClinicalFood(ing.ingredient) : null;
+                      if (ing.weight_g === undefined) {
+                        ing.weight_g = eng
+                          ? eng.resolveGramWeight(matched || { unitG: {} }, parsed.num, parsed.unit)
+                          : ((parsed.unit === 'g' || parsed.unit === 'ml') ? parsed.num : parsed.num * 50);
                       }
-                      if (ing.weight_g === undefined && window.FYN_NUTRITION_ENGINE) {
-                        const matched = window.FYN_NUTRITION_ENGINE.matchLocalClinicalFood(ing.ingredient);
-                        ing.weight_g = window.FYN_NUTRITION_ENGINE.resolveGramWeight(matched || { unitG: {} }, parsed.num, parsed.unit);
+                      if (!ing.per100) {
+                        const baseGrams = Number(ing.weight_g || 0);
+                        if (baseGrams > 0 && ing._baseCal > 0) {
+                          const scale100 = 100 / baseGrams;
+                          const m100 = matched ? matched.per100 : {};
+                          ing.per100 = {
+                            ...m100,
+                            cal: Math.round(ing._baseCal * scale100),
+                            p: +(ing._baseP * scale100).toFixed(1),
+                            c: +(ing._baseC * scale100).toFixed(1),
+                            f: +(ing._baseF * scale100).toFixed(1),
+                            fib: +(ing._baseFib * scale100).toFixed(1)
+                          };
+                        } else if (matched) {
+                          ing.per100 = { ...matched.per100 };
+                        }
                       }
                     }
                     const curNum = parsed.num;
@@ -8488,6 +8505,16 @@ class FYNApp {
         fiber: +(gramsFallback / 100 * 2.5).toFixed(1),
         source: 'Manual Added'
       };
+    }
+
+    const normNewName = String(parsedItem.ingredient || '').toLowerCase().trim();
+    const existingIdx = data.ingredients_breakdown.findIndex(x => String(x.ingredient || '').toLowerCase().trim() === normNewName);
+    if (existingIdx >= 0) {
+      data.ingredients_breakdown[existingIdx] = parsedItem;
+      if (nameEl) nameEl.value = '';
+      this.recalculateRecipeLabTotals(scope);
+      this.showToast(`Updated existing ${parsedItem.ingredient} (${parsedItem.quantity}) without duplicating.`);
+      return;
     }
 
     data.ingredients_breakdown.push(parsedItem);
@@ -9535,42 +9562,57 @@ class FYNApp {
     this.showToast('Cleared manual dashboard overrides. Restored live data.');
   }
 
-  applyManualDashboardAndFailsafe() {
+  applyManualDashboardAndFailsafe(dashData = null) {
     const localFoods = this.getFailsafeFoodsForDate(this.selectedDate);
+    const targetFood = dashData && dashData.food ? dashData.food : null;
     if (localFoods.length > 0) {
       const extraCal = localFoods.reduce((s, f) => s + Number(f.calories || 0), 0);
       const extraP = localFoods.reduce((s, f) => s + Number(f.protein || 0), 0);
       const extraC = localFoods.reduce((s, f) => s + Number(f.carbs || 0), 0);
       const extraF = localFoods.reduce((s, f) => s + Number(f.fat || 0), 0);
+      const extraFib = localFoods.reduce((s, f) => s + Number(f.fiber || 0), 0);
+
+      if (targetFood) {
+        targetFood.total_calories = Math.round(Number(targetFood.total_calories || 0) + extraCal);
+        targetFood.total_protein = +(Number(targetFood.total_protein || 0) + extraP).toFixed(1);
+        targetFood.total_carbs = +(Number(targetFood.total_carbs || 0) + extraC).toFixed(1);
+        targetFood.total_fat = +(Number(targetFood.total_fat || 0) + extraF).toFixed(1);
+        targetFood.total_fiber = +(Number(targetFood.total_fiber || 0) + extraFib).toFixed(1);
+        targetFood.count = Number(targetFood.count || 0) + localFoods.length;
+      }
 
       const calEl = document.getElementById('dashCaloriesVal');
       const curCal = parseInt((calEl?.textContent || '0').replace(/,/g, ''), 10) || 0;
-      const newCal = curCal + Math.round(extraCal);
+      const newCal = targetFood ? targetFood.total_calories : (curCal + Math.round(extraCal));
       if (calEl) calEl.textContent = newCal.toLocaleString();
 
       const pEl = document.getElementById('dashProteinVal');
-      if (pEl) pEl.textContent = `${Math.round((parseFloat(pEl.textContent) || 0) + extraP)}g`;
+      if (pEl) pEl.textContent = `${Math.round(targetFood ? targetFood.total_protein : ((parseFloat(pEl.textContent) || 0) + extraP))}g`;
       const cEl = document.getElementById('dashCarbsVal');
-      if (cEl) cEl.textContent = `${Math.round((parseFloat(cEl.textContent) || 0) + extraC)}g`;
+      if (cEl) cEl.textContent = `${Math.round(targetFood ? targetFood.total_carbs : ((parseFloat(cEl.textContent) || 0) + extraC))}g`;
       const fEl = document.getElementById('dashFatVal');
-      if (fEl) fEl.textContent = `${Math.round((parseFloat(fEl.textContent) || 0) + extraF)}g`;
+      if (fEl) fEl.textContent = `${Math.round(targetFood ? targetFood.total_fat : ((parseFloat(fEl.textContent) || 0) + extraF))}g`;
     }
 
     try {
       const ov = JSON.parse(localStorage.getItem(this.getManualOverrideKey(this.selectedDate)) || '{}');
       if (ov.calories !== null && ov.calories !== undefined) {
+        if (targetFood) targetFood.total_calories = Math.round(ov.calories);
         const el = document.getElementById('dashCaloriesVal');
         if (el) el.textContent = Math.round(ov.calories).toLocaleString();
       }
       if (ov.protein !== null && ov.protein !== undefined) {
+        if (targetFood) targetFood.total_protein = ov.protein;
         const el = document.getElementById('dashProteinVal');
         if (el) el.textContent = `${Math.round(ov.protein)}g`;
       }
       if (ov.carbs !== null && ov.carbs !== undefined) {
+        if (targetFood) targetFood.total_carbs = ov.carbs;
         const el = document.getElementById('dashCarbsVal');
         if (el) el.textContent = `${Math.round(ov.carbs)}g`;
       }
       if (ov.fat !== null && ov.fat !== undefined) {
+        if (targetFood) targetFood.total_fat = ov.fat;
         const el = document.getElementById('dashFatVal');
         if (el) el.textContent = `${Math.round(ov.fat)}g`;
       }
@@ -12157,12 +12199,42 @@ class FYNApp {
       sumEl.textContent = `${mealCount} meal${mealCount === 1 ? '' : 's'} • ${fitCount} workout${fitCount === 1 ? '' : 's'}${burned ? ` (${burned} kcal burned)` : ''}`;
     }
 
+    const curDate = this.selectedDate || this.getTodayDateString();
     const timelineFoods = Array.isArray(d.timeline)
       ? d.timeline.filter(item => item.category === 'food')
       : [];
-    const localQueue = typeof this.getFailsafeFoodsForDate === 'function' ? this.getFailsafeFoodsForDate(this.selectedDate || this.getTodayDateString()) : [];
-    const foodsForDayPart = timelineFoods.length ? timelineFoods.concat(localQueue) : (this.cachedFoodItems || localQueue);
-    this.updateDayPartCaloriesUI(foodsForDayPart);
+    const localQueue = typeof this.getFailsafeFoodsForDate === 'function' ? this.getFailsafeFoodsForDate(curDate) : [];
+    const cachedDay = Array.isArray(this.cachedFoodItems)
+      ? this.cachedFoodItems.filter(item => (item.logged_date || curDate) === curDate && !String(item.id || '').startsWith('local_'))
+      : [];
+    const baseRemoteFoods = timelineFoods.length ? timelineFoods : cachedDay;
+    const foodsForDay = baseRemoteFoods.concat(localQueue);
+
+    const mealsMiniEl = document.getElementById('ytTodaysLogMeals');
+    if (mealsMiniEl) {
+      if (foodsForDay.length === 0) {
+        mealsMiniEl.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);padding:0.25rem 0;">No meals logged for ${this.escapeHtmlSafe(curDate)} yet.</div>`;
+      } else {
+        mealsMiniEl.innerHTML = foodsForDay.map(m => {
+          const mid = m.id;
+          return `
+            <div class="yt-meal-mini-row">
+              <div class="yt-meal-mini-info">
+                <div class="yt-meal-mini-title">${this.escapeHtmlSafe(m.dish_name || 'Logged Meal')}</div>
+                <div class="yt-meal-mini-meta">${Math.round(Number(m.calories || 0))} kcal • P ${Number(m.protein || 0)}g • C ${Number(m.carbs || 0)}g • F ${Number(m.fat || 0)}g${m.logged_time ? ` • ${this.escapeHtmlSafe(this.formatTime12h(m.logged_time))}` : ''}</div>
+              </div>
+              <div class="yt-meal-mini-actions">
+                <button type="button" class="timeline-delete-btn" onclick="app.openEditFoodModal('${mid}')" title="Edit All Data">✏️</button>
+                <button type="button" class="timeline-delete-btn" onclick="app.reopenMealInRecipeLab('${mid}')" title="Re-Edit Ingredients">🔄</button>
+                <button type="button" class="timeline-delete-btn" onclick="app.deleteFoodEntry('${mid}')" title="Delete Meal">🗑️</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    this.updateDayPartCaloriesUI(foodsForDay);
     this.updateBurnTrackerUI(d);
   }
 

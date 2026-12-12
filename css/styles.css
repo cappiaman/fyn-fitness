@@ -5094,6 +5094,26 @@ body.light-theme .garmin-brand-pill {
   display: flex;
   align-items: center;
   gap: 0.9rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 600px) {
+  .yt-ring-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.8rem;
+  }
+  .yt-ring-wrap {
+    margin: 0 auto;
+  }
+  .yt-todays-log-box {
+    padding: 0.8rem;
+  }
+  .yt-meal-mini-row {
+    flex-wrap: wrap;
+  }
 }
 
 .yt-todays-log-box {
@@ -6610,6 +6630,58 @@ body.light-theme .garmin-brand-pill {
     font-size: 0.71rem;
   }
 }
+
+.yt-todays-meals-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  max-height: 156px;
+  overflow-y: auto;
+  margin: 0.35rem 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.yt-meal-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.42rem 0.55rem;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  font-size: 0.74rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.yt-meal-mini-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.yt-meal-mini-title {
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yt-meal-mini-meta {
+  font-size: 0.67rem;
+  color: var(--text-muted);
+}
+
+.yt-meal-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
 
 
 
