@@ -30,8 +30,20 @@
       per100: { cal: 60, p: 3.5, c: 4.5, f: 3.0, fib: 0.0, na: 46, k: 155, ca: 149, phos: 93, fe: 0.1, mg: 12, zn: 0.59, chol: 13, b12: 0.4, vitd: 2, sat: 1.9, unsat: 1.0, omega3: 0.02 }
     },
     {
-      id: 'milk', name: 'Milk', category: 'Protein & Dairy',
-      kw: ['toned milk', 'skim milk', 'full cream milk', 'cow milk', 'milk', 'doodh'],
+      id: 'toned_milk', name: 'Toned Milk (3% Fat)', category: 'Protein & Dairy',
+      kw: ['double toned milk', 'amul taaza', 'amul toned milk', 'toned milk', 'low fat milk', 'skim milk', 'slim milk'],
+      unitG: { ml: 1, g: 1, glass: 250, cup: 240, tbsp: 15, tsp: 5 }, defaultQty: 150, defaultUnit: 'ml',
+      per100: { cal: 59, p: 3.0, c: 4.8, f: 3.0, fib: 0.0, na: 44, k: 145, ca: 120, phos: 93, fe: 0.03, mg: 11, zn: 0.4, chol: 10, b12: 0.45, vitd: 40, sat: 1.9, unsat: 1.0, omega3: 0.03 }
+    },
+    {
+      id: 'full_cream_milk', name: 'Full-Cream Milk', category: 'Protein & Dairy',
+      kw: ['full cream milk', 'full-cream milk', 'amul gold', 'buffalo milk'],
+      unitG: { ml: 1, g: 1, glass: 250, cup: 240, tbsp: 15, tsp: 5 }, defaultQty: 150, defaultUnit: 'ml',
+      per100: { cal: 87, p: 3.4, c: 4.9, f: 6.0, fib: 0.0, na: 44, k: 143, ca: 122, phos: 95, fe: 0.03, mg: 11, zn: 0.4, chol: 18, b12: 0.45, vitd: 40, sat: 3.8, unsat: 1.9, omega3: 0.04 }
+    },
+    {
+      id: 'milk', name: 'Whole / Cow Milk', category: 'Protein & Dairy',
+      kw: ['cow milk', 'whole milk', 'milk', 'doodh'],
       unitG: { ml: 1, g: 1, glass: 250, cup: 240, tbsp: 15, tsp: 5 }, defaultQty: 150, defaultUnit: 'ml',
       per100: { cal: 65, p: 3.3, c: 4.8, f: 3.6, fib: 0.0, na: 44, k: 143, ca: 120, phos: 93, fe: 0.03, mg: 11, zn: 0.4, chol: 12, b12: 0.45, vitd: 40, sat: 2.1, unsat: 1.2, omega3: 0.03 }
     },
@@ -663,7 +675,7 @@
     const hits = [];
     let remainingText = working;
     const sortedFoods = [...FYN_CLINICAL_FOODS].sort((a, b) => Math.max(...b.kw.map(k => k.length)) - Math.max(...a.kw.map(k => k.length)));
-    const adjRx = '(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|black|white|green|drinking)\\s+){0,5}';
+    const adjRx = '(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|dried|soaked|overnight|sprouted|toasted|crushed|ground|powdered|hulled|salted|unsalted|toned|double toned|skimmed|skim|full-cream|full cream|sweetened|unsweetened|warm|chilled|cold|hot|lukewarm|organic|mixed|drained|black|white|green|drinking)\\s+){0,6}';
 
     for (const food of sortedFoods) {
       let matchedKw = null;
@@ -687,12 +699,15 @@
       } else {
         for (const k of food.kw) {
           const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const preRx = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets|large|medium|small)?\\s*(?:of\\s+)?${adjRx}\\b${esc}\\b`, 'i');
-          const postRx = new RegExp(`\\b${esc}\\b\\s*(?::|-|about|weighing)?\\s*(\\d+(?:\\.\\d+)?)\\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|katori|bowl|cup|tbsp|tsp)?`, 'i');
-          const m = remainingText.match(preRx) || remainingText.match(postRx);
+          const preRx = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets|large|medium|small)?\\s*(?:of\\s+)?${adjRx}\\b${esc}\\b`, 'i');
+          const flexPreRx = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp)\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,5}\\b${esc}\\b`, 'i');
+          const postRx = new RegExp(`\\b${esc}\\b\\s*(?:\\([a-z\\s]+\\)\\s*)?(?::|-|about|weighing)?\\s*(\\d+(?:\\.\\d+)?)\\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|katori|bowl|cup|tbsp|tsp)?`, 'i');
+          const m = remainingText.match(preRx) || remainingText.match(flexPreRx) || remainingText.match(postRx);
           if (m) {
             chosenNum = parseFloat(m[1]) || chosenNum;
-            chosenUnit = (m[2] || '').toLowerCase() || (chosenNum > 8 && food.unitG.g && !food.unitG.pcs ? 'g' : (food.defaultUnit || 'g'));
+            let rawU = (m[2] || '').toLowerCase();
+            if (['gm', 'gms', 'gram', 'grams'].includes(rawU)) rawU = 'g';
+            chosenUnit = rawU || (chosenNum > 8 && food.unitG.g && !food.unitG.pcs ? 'g' : (food.defaultUnit || 'g'));
             if (chosenUnit === 'piece' || chosenUnit === 'pieces' || chosenUnit === 'pc') chosenUnit = 'pcs';
             if (chosenUnit === 'chapati' || chosenUnit === 'roti') chosenUnit = 'pcs';
             if (chosenUnit === 'scoops') chosenUnit = 'scoop';
@@ -712,9 +727,141 @@
       const grams = resolveGramWeight(food, chosenNum, chosenUnit);
       const dispUnit = (chosenUnit === 'g' || chosenUnit === 'ml') ? chosenUnit : ` ${chosenUnit}`;
       const qtyStr = `${Number.isInteger(chosenNum) ? chosenNum : +chosenNum.toFixed(1)}${dispUnit}`;
-      hits.push({ ...scalePer100(food.per100, grams, food.name, qtyStr), _explicit: !!explicitSpan });
+      hits.push({ ...scalePer100(food.per100, grams, food.name, qtyStr), foodId: food.id, _explicit: !!explicitSpan });
     }
     return hits;
+  }
+
+  function parseExplicitQtyUnit(rawQty) {
+    const s = String(rawQty || '').toLowerCase().trim();
+    if (!s) return null;
+    const paren = s.match(/\((\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|tsp|tbsp|scoop|scoops|pcs?)\)/i);
+    const m = paren || s.match(/(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets|medium|large|small|serving)?\b/i);
+    if (!m) return null;
+    const num = parseFloat(m[1]);
+    if (!(num > 0)) return null;
+    let unit = (m[2] || '').toLowerCase();
+    if (['gm', 'gms', 'gram', 'grams'].includes(unit)) unit = 'g';
+    if (['piece', 'pieces', 'pc'].includes(unit)) unit = 'pcs';
+    if (unit === 'scoops') unit = 'scoop';
+    if (unit === 'slices') unit = 'slice';
+    return { num, unit, hasExplicitUnit: !!m[2] };
+  }
+
+  function reconcileRecipeWithVoiceAndDb(analysis, voiceText = '') {
+    if (!analysis || typeof analysis !== 'object') return analysis;
+    const items = Array.isArray(analysis.ingredients_breakdown) ? analysis.ingredients_breakdown : [];
+    if (items.length === 0) return analysis;
+
+    // Extract explicit spoken weights keyed by clinical food id so user quantities ALWAYS override DB defaults
+    const spokenByFoodId = {};
+    if (voiceText) {
+      const voiceClean = normalizeVoiceText(voiceText);
+      const clauses = splitNutritionClauses(voiceClean);
+      for (const cl of clauses) {
+        if (cl.type !== 'single') continue;
+        const parsedHits = parseSingleFoodClause(cl.text);
+        for (const h of parsedHits) {
+          if (h.foodId && h._explicit) {
+            spokenByFoodId[h.foodId] = h;
+          }
+        }
+      }
+    }
+
+    const microsSum = {
+      sodium_mg: 0, potassium_mg: 0, calcium_mg: 0, phosphorus_mg: 0,
+      iron_mg: 0, magnesium_mg: 0, zinc_mg: 0, cholesterol_mg: 0,
+      vitamin_b12_mcg: 0, vitamin_d_iu: 0, saturated_fat_g: 0, unsaturated_fat_g: 0, omega3_g: 0
+    };
+    let totCal = 0, totP = 0, totC = 0, totF = 0, totFib = 0;
+
+    const updatedItems = items.map(ing => {
+      const matched = matchLocalClinicalFood(`${ing.ingredient || ''}`);
+      const spokenOverride = matched ? spokenByFoodId[matched.id] : null;
+      const parsedIng = parseExplicitQtyUnit(ing.quantity || '');
+      const isLabelSource = /label|packag|ocr/i.test(String(ing.source || '')) && !matched;
+
+      let grams = Number(ing.weight_g || 0);
+      let qtyStr = ing.quantity || '';
+
+      if (spokenOverride) {
+        grams = spokenOverride.weight_g;
+        qtyStr = spokenOverride.quantity;
+      } else if (parsedIng && (parsedIng.hasExplicitUnit || !(grams > 0))) {
+        const effUnit = parsedIng.unit || (matched?.unitG?.g && parsedIng.num > 8 ? 'g' : (matched?.defaultUnit || 'g'));
+        grams = resolveGramWeight(matched || { unitG: {} }, parsedIng.num, effUnit);
+        const dispU = (effUnit === 'g' || effUnit === 'ml') ? effUnit : ` ${effUnit}`;
+        qtyStr = `${Number.isInteger(parsedIng.num) ? parsedIng.num : +parsedIng.num.toFixed(1)}${dispU}`;
+      } else if (!(grams > 0) && matched) {
+        grams = resolveGramWeight(matched, matched.defaultQty || 100, matched.defaultUnit || 'g');
+        const du = (matched.defaultUnit === 'g' || matched.defaultUnit === 'ml') ? matched.defaultUnit : ` ${matched.defaultUnit}`;
+        qtyStr = `${matched.defaultQty}${du}`;
+      }
+
+      if (matched && !isLabelSource) {
+        const scaled = scalePer100(
+          matched.per100,
+          grams,
+          matched.name || ing.ingredient,
+          qtyStr,
+          ing.source || 'IFCT & USDA Nutrition DB'
+        );
+        totCal += scaled.calories;
+        totP += scaled.protein;
+        totC += scaled.carbs;
+        totF += scaled.fat;
+        totFib += scaled.fiber;
+        Object.keys(microsSum).forEach(mk => {
+          microsSum[mk] += Number(scaled.micros?.[mk] || 0);
+        });
+        return {
+          ...ing,
+          ingredient: matched.id === 'toned_milk' || matched.id === 'full_cream_milk' ? matched.name : (ing.ingredient || matched.name),
+          quantity: scaled.quantity,
+          weight_g: scaled.weight_g,
+          calories: scaled.calories,
+          protein: scaled.protein,
+          carbs: scaled.carbs,
+          fat: scaled.fat,
+          fiber: scaled.fiber,
+          per100: scaled.per100,
+          micros: scaled.micros
+        };
+      }
+
+      totCal += Number(ing.calories || 0);
+      totP += Number(ing.protein || 0);
+      totC += Number(ing.carbs || 0);
+      totF += Number(ing.fat || 0);
+      totFib += Number(ing.fiber || 0);
+      if (ing.micros) {
+        Object.keys(microsSum).forEach(mk => {
+          microsSum[mk] += Number(ing.micros[mk] || 0);
+        });
+      }
+      return { ...ing, quantity: qtyStr || ing.quantity, weight_g: grams || ing.weight_g };
+    });
+
+    const hasComputedMicros = updatedItems.some(it => !!it.micros);
+    if (hasComputedMicros) {
+      Object.keys(microsSum).forEach(mk => {
+        microsSum[mk] = mk.endsWith('_mg') && !['iron_mg', 'zinc_mg'].includes(mk)
+          ? Math.round(microsSum[mk])
+          : round2(microsSum[mk]);
+      });
+    }
+
+    return {
+      ...analysis,
+      calories: Math.round(totCal),
+      protein: round1(totP),
+      carbs: round1(totC),
+      fat: round1(totF),
+      fiber: round1(totFib),
+      micros: hasComputedMicros ? microsSum : analysis.micros,
+      ingredients_breakdown: updatedItems
+    };
   }
 
   async function parseVoiceAndLabelsClient(images = [], voiceText = '', defaultMealType = 'Lunch', geminiKey = '') {
@@ -730,7 +877,7 @@ Analyze the user's packaging images and spoken/typed meal narration:
 
 CRITICAL RULES:
 1. Extract exact weight in grams (g) or ml for EVERY ingredient mentioned (e.g., if user says "one whole wheat chapati weighing 58 grams", weight MUST be 58g -> ~172 kcal, NEVER multiply 58 by per-piece calories!).
-2. Use realistic IFCT/USDA per-100g composition for every Indian item (Paneer 265 kcal/100g, Whole wheat chapati ~297 kcal/100g, Desi ghee 900 kcal/100g, Chaas/buttermilk ~20 kcal/100ml, Green peas 81 kcal/100g, White radish 16 kcal/100g).
+2. Use realistic IFCT/USDA per-100g composition for every Indian item (Paneer 265 kcal/100g, Toned Milk 3% fat 59 kcal/100ml, Full-Cream Milk 87 kcal/100ml, Whole wheat chapati ~297 kcal/100g, Desi ghee 900 kcal/100g, Chaas/buttermilk ~20 kcal/100ml, Green peas 81 kcal/100g, White radish 16 kcal/100g). Always use the EXACT spoken gram/ml quantity (e.g. "10g soaked chia seeds" = 10g dry chia weight, NEVER override with 5g).
 3. Respect exclusions like "no milk", "no sugar", and "Note: Do not...". Do NOT invent ingredients not stated.
 4. Provide per-ingredient "calories", "protein", "carbs", "fat", "fiber" plus "micros" summing accurately to ingredients.
 
@@ -781,8 +928,9 @@ Respond ONLY with valid JSON:
             const data = JSON.parse(cleanJson);
             // Sanity guard: if Gemini overestimated calories wildly above 4000 kcal on small weights, let curated parser verify
             if (Array.isArray(data.ingredients_breakdown) && data.ingredients_breakdown.length > 0 && Number(data.calories || 0) < 3500) {
-              data._source = `gemini-recipe-ai (${modelName})`;
-              return data;
+              const reconciled = reconcileRecipeWithVoiceAndDb(data, voiceClean);
+              reconciled._source = `gemini-recipe-ai (${modelName})`;
+              return reconciled;
             }
           }
         }
@@ -1036,6 +1184,7 @@ Respond ONLY with valid JSON:
     fetchOnlineNutritionPer100,
     normalizeVoiceText,
     splitNutritionClauses,
+    reconcileRecipeWithVoiceAndDb,
     parseVoiceAndLabelsClient,
     computeClinicalNutritionTargets,
     callGeminiText,

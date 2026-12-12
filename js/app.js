@@ -8700,6 +8700,10 @@ class FYNApp {
         if (!analysis) throw reqErr;
       }
 
+      if (analysis && window.FYN_NUTRITION_ENGINE?.reconcileRecipeWithVoiceAndDb) {
+        analysis = window.FYN_NUTRITION_ENGINE.reconcileRecipeWithVoiceAndDb(analysis, voiceText);
+      }
+
       this.lastAnalyzedRecipe[scope] = analysis;
       this.renderRecipeAnalysisResults(analysis, scope);
       this.showToast(`✨ Analyzed: ${analysis.dish_name || 'Recipe'} (${analysis.calories || 0} kcal)`);
@@ -9079,6 +9083,11 @@ class FYNApp {
           };
         }
       } catch (_) {}
+    }
+
+    if (parsedItem && window.FYN_NUTRITION_ENGINE?.reconcileRecipeWithVoiceAndDb) {
+      const rec = window.FYN_NUTRITION_ENGINE.reconcileRecipeWithVoiceAndDb({ ingredients_breakdown: [parsedItem] }, queryStr);
+      if (rec?.ingredients_breakdown?.[0]) parsedItem = rec.ingredients_breakdown[0];
     }
 
     if (!parsedItem) {

@@ -1185,7 +1185,9 @@ CLINICAL_FOODS_PY = [
     {"id": "paneer", "name": "Paneer (Fresh)", "cat": "Protein & Dairy", "kw": ["low fat paneer", "low-fat paneer", "fresh paneer", "raw paneer", "paneer", "panner", "paner", "cottage cheese"], "unit_g": {"g": 1, "pcs": 30, "cube": 15, "cup": 150, "katori": 150, "serving": 100}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 265, "p": 18.3, "c": 3.0, "f": 20.8, "fib": 0.0, "na": 22, "k": 130, "ca": 480, "phos": 330, "fe": 0.2, "mg": 22, "zn": 2.7, "chol": 60, "b12": 0.8, "vitd": 10, "sat": 13.0, "unsat": 7.8, "omega3": 0.1}},
     {"id": "chaas", "name": "Homemade Chaas (Buttermilk)", "cat": "Protein & Dairy", "kw": ["homemade chaas", "spiced chaas", "masala chaas", "chaas", "chhaas", "chach", "buttermilk", "mattha"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "serving": 200}, "default_qty": 200, "default_unit": "ml", "per100": {"cal": 20, "p": 1.1, "c": 1.6, "f": 0.9, "fib": 0.0, "na": 85, "k": 75, "ca": 52, "phos": 40, "fe": 0.05, "mg": 6, "zn": 0.2, "chol": 4, "b12": 0.15, "vitd": 1, "sat": 0.55, "unsat": 0.35, "omega3": 0.01}},
     {"id": "curd", "name": "Curd / Dahi", "cat": "Protein & Dairy", "kw": ["hung curd", "plain curd", "greek yogurt", "skyr", "curd", "dahi", "yogurt"], "unit_g": {"g": 1, "ml": 1, "katori": 150, "bowl": 150, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 100, "default_unit": "g", "per100": {"cal": 60, "p": 3.5, "c": 4.5, "f": 3.0, "fib": 0.0, "na": 46, "k": 155, "ca": 149, "phos": 93, "fe": 0.1, "mg": 12, "zn": 0.59, "chol": 13, "b12": 0.4, "vitd": 2, "sat": 1.9, "unsat": 1.0, "omega3": 0.02}},
-    {"id": "milk", "name": "Milk", "cat": "Protein & Dairy", "kw": ["toned milk", "skim milk", "full cream milk", "cow milk", "milk", "doodh"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "na": 44, "k": 143, "ca": 120, "phos": 93, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 12, "b12": 0.45, "vitd": 40, "sat": 2.1, "unsat": 1.2, "omega3": 0.03}},
+    {"id": "toned_milk", "name": "Toned Milk (3% Fat)", "cat": "Protein & Dairy", "kw": ["double toned milk", "amul taaza", "amul toned milk", "toned milk", "low fat milk", "skim milk", "slim milk"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 59, "p": 3.0, "c": 4.8, "f": 3.0, "fib": 0.0, "na": 44, "k": 145, "ca": 120, "phos": 93, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 10, "b12": 0.45, "vitd": 40, "sat": 1.9, "unsat": 1.0, "omega3": 0.03}},
+    {"id": "full_cream_milk", "name": "Full-Cream Milk", "cat": "Protein & Dairy", "kw": ["full cream milk", "full-cream milk", "amul gold", "buffalo milk"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 87, "p": 3.4, "c": 4.9, "f": 6.0, "fib": 0.0, "na": 44, "k": 143, "ca": 122, "phos": 95, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 18, "b12": 0.45, "vitd": 40, "sat": 3.8, "unsat": 1.9, "omega3": 0.04}},
+    {"id": "milk", "name": "Whole / Cow Milk", "cat": "Protein & Dairy", "kw": ["cow milk", "whole milk", "milk", "doodh"], "unit_g": {"ml": 1, "g": 1, "glass": 250, "cup": 240, "tbsp": 15, "tsp": 5}, "default_qty": 150, "default_unit": "ml", "per100": {"cal": 65, "p": 3.3, "c": 4.8, "f": 3.6, "fib": 0.0, "na": 44, "k": 143, "ca": 120, "phos": 93, "fe": 0.03, "mg": 11, "zn": 0.4, "chol": 12, "b12": 0.45, "vitd": 40, "sat": 2.1, "unsat": 1.2, "omega3": 0.03}},
     {"id": "whey", "name": "Avvatar Original Whey Protein", "cat": "Supplements", "kw": ["avvatar original whey", "avvatar whey", "avvatar", "whey protein", "protein powder", "protein shake", "whey"], "unit_g": {"g": 1, "scoop": 35, "serving": 35, "tbsp": 10}, "default_qty": 1, "default_unit": "scoop", "per100": {"cal": 408, "p": 80.0, "c": 8.6, "f": 6.0, "fib": 0.0, "na": 214, "k": 400, "ca": 486, "phos": 314, "fe": 0.85, "mg": 71, "zn": 1.14, "chol": 16, "b12": 3.4, "vitd": 0, "sat": 3.7, "unsat": 2.3, "omega3": 0.0}},
     {"id": "mozzarella", "name": "Mozzarella / Cheese", "cat": "Protein & Dairy", "kw": ["mozzarella cheese", "cheddar cheese", "mozzarella", "cheese"], "unit_g": {"g": 1, "slice": 20, "cube": 20, "tbsp": 8}, "default_qty": 30, "default_unit": "g", "per100": {"cal": 280, "p": 22.0, "c": 2.2, "f": 20.0, "fib": 0.0, "na": 627, "k": 76, "ca": 505, "phos": 354, "fe": 0.4, "mg": 20, "zn": 2.9, "chol": 79, "b12": 2.2, "vitd": 16, "sat": 13.0, "unsat": 6.5, "omega3": 0.1}},
     {"id": "egg_white", "name": "Egg Whites", "cat": "Eggs & Poultry", "kw": ["boiled egg white", "boiled egg whites", "egg whites", "egg white"], "unit_g": {"g": 1, "pcs": 33, "piece": 33, "egg": 33, "large": 33}, "default_qty": 2, "default_unit": "pcs", "per100": {"cal": 52, "p": 10.9, "c": 0.7, "f": 0.2, "fib": 0.0, "na": 166, "k": 163, "ca": 7, "phos": 15, "fe": 0.08, "mg": 11, "zn": 0.03, "chol": 0, "b12": 0.09, "vitd": 0, "sat": 0.0, "unsat": 0.1, "omega3": 0.0}},
@@ -1400,7 +1402,7 @@ def _parse_voice_clinical_py(voice_clean: str, default_meal_type: str = "Lunch")
     entry_map = {}
     order = []
     sorted_foods = sorted(CLINICAL_FOODS_PY, key=lambda x: max(len(k) for k in x["kw"]), reverse=True)
-    adj_rx = r'(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|black|white|green|drinking)\s+){0,5}'
+    adj_rx = r'(?:(?:boiled|cooked|steamed|raw|fresh|homemade|chopped|diced|sliced|sauteed|sautéed|roasted|grilled|fried|plain|low-fat|low fat|whole-wheat|whole wheat|whole|dry|dried|soaked|overnight|sprouted|toasted|crushed|ground|powdered|hulled|salted|unsalted|toned|double toned|skimmed|skim|full-cream|full cream|sweetened|unsweetened|warm|chilled|cold|hot|lukewarm|organic|mixed|drained|black|white|green|drinking)\s+){0,6}'
 
     def _add_item(it):
         nm = it["ingredient"]
@@ -1459,12 +1461,16 @@ def _parse_voice_clinical_py(voice_clean: str, default_meal_type: str = "Lunch")
             else:
                 for k in cf["kw"]:
                     ek = re.escape(k)
-                    pre = rf'(\d+(?:\.\d+)?)\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets|large|medium|small)?\s*(?:of\s+)?{adj_rx}\b{ek}\b'
-                    post = rf'\b{ek}\b\s*(?::|-|about|weighing)?\s*(\d+(?:\.\d+)?)\s*(g|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|katori|bowl|cup|tbsp|tsp)?'
-                    m = re.search(pre, rem_txt, flags=re.IGNORECASE) or re.search(post, rem_txt, flags=re.IGNORECASE)
+                    pre = rf'(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp|floret|florets|large|medium|small)?\s*(?:of\s+)?{adj_rx}\b{ek}\b'
+                    flex_pre = rf'(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|chapati|roti|katori|bowl|bowls|cup|cups|glass|tbsp|tsp)\s+(?:of\s+)?(?:[a-z-]+\s+){{0,5}}\b{ek}\b'
+                    post = rf'\b{ek}\b\s*(?:\([a-z\s]+\)\s*)?(?::|-|about|weighing)?\s*(\d+(?:\.\d+)?)\s*(g|gm|gms|grams?|ml|kg|scoop|scoops|slice|slices|piece|pieces|pcs?|katori|bowl|cup|tbsp|tsp)?'
+                    m = re.search(pre, rem_txt, flags=re.IGNORECASE) or re.search(flex_pre, rem_txt, flags=re.IGNORECASE) or re.search(post, rem_txt, flags=re.IGNORECASE)
                     if m:
                         cnum = float(m.group(1)) or cnum
-                        cunit = (m.group(2) or '').lower() or ('g' if cnum > 8 and 'g' in cf['unit_g'] and 'pcs' not in cf['unit_g'] else cf['default_unit'])
+                        ru = (m.group(2) or '').lower()
+                        if ru in ('gm', 'gms', 'gram', 'grams'):
+                            ru = 'g'
+                        cunit = ru or ('g' if cnum > 8 and 'g' in cf['unit_g'] and 'pcs' not in cf['unit_g'] else cf['default_unit'])
                         if cunit in ('piece', 'pieces', 'pc', 'chapati', 'roti'):
                             cunit = 'pcs'
                         elif cunit == 'scoops':
@@ -1563,7 +1569,7 @@ def analyze_recipe_from_voice_and_labels(images: list, voice_text: str, api_key:
                 f"\"{voice_clean or 'Ingredients used as shown in packaging labels.'}\"\n\n"
                 "CRITICAL RULES:\n"
                 "1. Extract exact weight in grams (g) or ml for EVERY ingredient mentioned (e.g., if user says 'one whole wheat chapati weighing 58 grams', weight MUST be 58g -> ~172 kcal, NEVER multiply 58 by per-piece calories!).\n"
-                "2. Use realistic IFCT/USDA per-100g composition for every Indian item (Paneer 265 kcal/100g, Whole wheat chapati ~297 kcal/100g, Desi ghee 900 kcal/100g, Chaas/buttermilk ~20 kcal/100ml, Green peas 81 kcal/100g, White radish 16 kcal/100g).\n"
+                "2. Use realistic IFCT/USDA per-100g composition for every Indian item (Paneer 265 kcal/100g, Toned Milk 3% fat 59 kcal/100ml, Full-Cream Milk 87 kcal/100ml, Whole wheat chapati ~297 kcal/100g, Desi ghee 900 kcal/100g, Chaas/buttermilk ~20 kcal/100ml, Green peas 81 kcal/100g, White radish 16 kcal/100g). Always use the EXACT spoken gram/ml quantity (e.g. '10g soaked chia seeds' = 10g dry chia weight, NEVER override with 5g).\n"
                 "3. Respect exclusions like 'no milk', 'no sugar', and 'Note: Do not...'. Do NOT invent ingredients not stated.\n"
                 "4. Break down every ingredient with realistic calories, protein, carbs, fat, fiber and complete micros.\n\n"
                 "Respond ONLY with a valid JSON object matching this schema (no markdown, no backticks):\n"
