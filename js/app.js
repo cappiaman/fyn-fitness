@@ -11335,9 +11335,13 @@ class FYNApp {
         if (document.getElementById('grocItemName')) document.getElementById('grocItemName').value = r.item_name || '';
         if (document.getElementById('grocQuantity')) document.getElementById('grocQuantity').value = r.quantity || 200;
         if (document.getElementById('grocUnit') && r.unit) document.getElementById('grocUnit').value = r.unit;
+        if (document.getElementById('grocPackQty')) document.getElementById('grocPackQty').value = r.pack_qty || '';
+        if (document.getElementById('grocServingQty')) document.getElementById('grocServingQty').value = r.serving_qty || '';
+        if (document.getElementById('grocBaseUnit') && r.base_unit) document.getElementById('grocBaseUnit').value = r.base_unit;
         if (document.getElementById('grocValidUpto') && r.valid_upto) document.getElementById('grocValidUpto').value = r.valid_upto;
         if (document.getElementById('grocCategory') && r.category) document.getElementById('grocCategory').value = r.category;
         if (document.getElementById('grocPrevQty')) document.getElementById('grocPrevQty').value = r.previous_qty_left || 0;
+        this.updateGroceryPackServingCalc();
 
         const srcBadge = document.getElementById('groceryScanSourceBadge');
         const prevNote = document.getElementById('groceryPrevLeftNote');
@@ -11353,22 +11357,86 @@ class FYNApp {
     }
   }
 
+  updateGroceryPackServingCalc() {
+    const qty = parseFloat(document.getElementById('grocQuantity')?.value || 0);
+    const unit = document.getElementById('grocUnit')?.value || 'g';
+    const packQty = parseFloat(document.getElementById('grocPackQty')?.value || 0);
+    const serveQty = parseFloat(document.getElementById('grocServingQty')?.value || 0);
+    const baseUnit = document.getElementById('grocBaseUnit')?.value || 'g';
+    const noteEl = document.getElementById('grocPackServeCalcNote');
+    const lblEl = document.getElementById('grocQtyLabel');
+
+    if (lblEl) {
+      lblEl.textContent = unit === 'pack' ? 'Packs Added' : (unit === 'serving' ? 'Servings Added' : 'Qty Added');
+    }
+
+    if (!noteEl) return;
+    const parts = [];
+    if (unit === 'pack' && packQty > 0 && qty > 0) {
+      const totalNet = +(qty * packQty).toFixed(1);
+      parts.push(`Total Stock = ${totalNet} ${baseUnit} (${qty} pack × ${packQty}${baseUnit}/pack)`);
+      if (serveQty > 0) parts.push(`${+(totalNet / serveQty).toFixed(1)} servings`);
+    } else if (unit === 'serving' && serveQty > 0 && qty > 0) {
+      const totalNet = +(qty * serveQty).toFixed(1);
+      parts.push(`Total Stock = ${totalNet} ${baseUnit} (${qty} srv × ${serveQty}${baseUnit}/serving)`);
+    } else {
+      if (packQty > 0) parts.push(`1 pack = ${packQty} ${baseUnit}`);
+      if (serveQty > 0) parts.push(`1 serving = ${serveQty} ${baseUnit}`);
+      if (packQty > 0 && serveQty > 0) parts.push(`${+(packQty / serveQty).toFixed(1)} servings/pack`);
+    }
+
+    if (parts.length > 0) {
+      noteEl.textContent = parts.join(' • ');
+      noteEl.style.display = 'block';
+    } else {
+      noteEl.style.display = 'none';
+    }
+  }
+
   async submitGroceryForm(e) {
     e.preventDefault();
+    const rawQty = parseFloat(document.getElementById('grocQuantity').value || 0);
+    const rawUnit = document.getElementById('grocUnit').value || 'g';
+    const packQty = parseFloat(document.getElementById('grocPackQty')?.value || 0);
+    const serveQty = parseFloat(document.getElementById('grocServingQty')?.value || 0);
+    const baseUnit = document.getElementById('grocBaseUnit')?.value || 'g';
+
+    let finalQty = rawQty;
+    let finalUnit = rawUnit;
+    if (rawUnit === 'pack' && packQty > 0) {
+      finalQty = +(rawQty * packQty).toFixed(1);
+      finalUnit = baseUnit;
+    } else if (rawUnit === 'serving' && serveQty > 0) {
+      finalQty = +(rawQty * serveQty).toFixed(1);
+      finalUnit = baseUnit;
+    }
+
+    const packInfoParts = [];
+    if (packQty > 0) packInfoParts.push(`Pack: ${packQty}${baseUnit}`);
+    if (serveQty > 0) packInfoParts.push(`Serving: ${serveQty}${baseUnit}`);
+
     const payload = {
       item_name: document.getElementById('grocItemName').value.trim(),
-      quantity: parseFloat(document.getElementById('grocQuantity').value || 0),
-      unit: document.getElementById('grocUnit').value || 'g',
+      quantity: finalQty,
+      unit: finalUnit,
       previous_qty: parseFloat(document.getElementById('grocPrevQty').value || 0),
       valid_upto: document.getElementById('grocValidUpto').value || '',
       category: document.getElementById('grocCategory').value || 'Pantry',
+      pack_qty: packQty || 0,
+      serving_qty: serveQty || 0,
+      base_unit: baseUnit,
+      pack_serving_note: packInfoParts.join(' · '),
       image_url: document.getElementById('grocImageUrl').value || ''
     };
 
     try {
       const res = await this.apiFetch('/api/grocery', { method: 'POST', body: payload });
-      this.showToast(res?.message || `${payload.item_name} added to grocery!`);
+      this.showToast(res?.message || `${payload.item_name} added (${finalQty} ${finalUnit}${packInfoParts.length ? ` • ${packInfoParts.join(', ')}` : ''})!`);
       document.getElementById('groceryForm').reset();
+      const noteEl = document.getElementById('grocPackServeCalcNote');
+      if (noteEl) noteEl.style.display = 'none';
+      const lblEl = document.getElementById('grocQtyLabel');
+      if (lblEl) lblEl.textContent = 'Qty Added';
       const previewBox = document.getElementById('groceryPhotoPreviewBox');
       if (previewBox) previewBox.style.display = 'none';
       await this.loadGroceryInventory();

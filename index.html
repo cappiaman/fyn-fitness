@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.40-demo-final">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.41-grocery-pack-serving">
 </head>
 <body class="unauth-mode">
 
@@ -2037,17 +2037,19 @@
                 </div>
                 <div class="form-grid-3">
                   <div class="form-group">
-                    <label class="form-label">Qty Added</label>
-                    <input type="number" step="0.1" id="grocQuantity" placeholder="500" required>
+                    <label class="form-label" id="grocQtyLabel">Qty Added</label>
+                    <input type="number" step="0.1" id="grocQuantity" placeholder="1 or 500" oninput="app.updateGroceryPackServingCalc()" required>
                   </div>
                   <div class="form-group">
                     <label class="form-label">Unit</label>
-                    <select id="grocUnit">
+                    <select id="grocUnit" onchange="app.updateGroceryPackServingCalc()">
                       <option value="g" selected>g</option>
                       <option value="ml">ml</option>
                       <option value="pcs">pcs</option>
                       <option value="slices">slices</option>
                       <option value="scoops">scoops</option>
+                      <option value="serving">per serving</option>
+                      <option value="pack">per packing qty</option>
                     </select>
                   </div>
                   <div class="form-group">
@@ -2055,6 +2057,27 @@
                     <input type="number" step="0.1" id="grocPrevQty" placeholder="0" readonly style="opacity: 0.85; background: var(--bg-surface);">
                   </div>
                 </div>
+                <div class="form-grid-3" id="grocPackServeRow" style="margin-top: -0.15rem;">
+                  <div class="form-group">
+                    <label class="form-label">Per Packing Qty</label>
+                    <input type="number" step="0.1" id="grocPackQty" placeholder="e.g. 400" oninput="app.updateGroceryPackServingCalc()">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Per Serving Qty</label>
+                    <input type="number" step="0.1" id="grocServingQty" placeholder="e.g. 50" oninput="app.updateGroceryPackServingCalc()">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Pack/Serve Base Unit</label>
+                    <select id="grocBaseUnit" onchange="app.updateGroceryPackServingCalc()">
+                      <option value="g" selected>g</option>
+                      <option value="ml">ml</option>
+                      <option value="pcs">pcs</option>
+                      <option value="slices">slices</option>
+                      <option value="scoops">scoops</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="grocPackServeCalcNote" style="display: none; font-size: 0.74rem; color: #38bdf8; margin-bottom: 0.65rem; font-family: var(--font-mono); padding: 0.42rem 0.65rem; border-radius: 8px; border: 1px solid rgba(56,189,248,0.28); background: rgba(14,165,233,0.08);"></div>
                 <div class="form-grid-2">
                   <div class="form-group">
                     <label class="form-label">Valid Upto (Expiry Date)</label>
@@ -5209,9 +5232,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.40-demo-final"></script>
-  <script src="js/outing-menu-db.js?v=5.9.40-demo-final"></script>
-  <script src="js/supabase-client.js?v=5.9.40-demo-final"></script>
-  <script src="js/app.js?v=5.9.40-demo-final"></script>
+  <script src="js/nutrition-engine.js?v=5.9.41-grocery-pack-serving"></script>
+  <script src="js/outing-menu-db.js?v=5.9.41-grocery-pack-serving"></script>
+  <script src="js/supabase-client.js?v=5.9.41-grocery-pack-serving"></script>
+  <script src="js/app.js?v=5.9.41-grocery-pack-serving"></script>
 </body>
 </html>

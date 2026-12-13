@@ -5604,6 +5604,8 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             image_url = (body.get('image_url') or '').strip()
             mode = body.get('mode', 'add') # 'add' adds to previous qty, 'set' sets exact qty
 
+            pack_serving_note = (body.get('pack_serving_note') or '').strip()
+
             master = _match_master_grocery_name(item_name)
             canon_name = master['item_name'] if (master and body.get('normalize', True)) else item_name
 
@@ -5614,6 +5616,8 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 prev_qty = float(ex['quantity'] or 0)
                 new_qty = round((add_qty if mode == 'set' else prev_qty + add_qty), 1)
                 note = f"Restocked +{add_qty:g}{unit} (prev left {prev_qty:g}{unit})" if mode != 'set' else f"Manual adjust to {new_qty:g}{unit}"
+                if pack_serving_note:
+                    note = f"{note} • {pack_serving_note}"
                 final_exp = valid_upto or ex.get('valid_upto', '')
                 c.execute('''
                     UPDATE grocery_items
@@ -5626,6 +5630,8 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 prev_qty = float(body.get('previous_qty') or 0)
                 new_qty = round(add_qty, 1)
                 note = f"Added {new_qty:g}{unit} (prev left {prev_qty:g}{unit})"
+                if pack_serving_note:
+                    note = f"{note} • {pack_serving_note}"
                 c.execute('''
                     INSERT INTO grocery_items (user_id, item_name, category, quantity, previous_qty, unit, valid_upto, last_change_note, image_url, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

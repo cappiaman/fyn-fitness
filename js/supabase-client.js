@@ -2300,6 +2300,7 @@ window.FYN_SUPABASE = {
         const validUpto = (body.valid_upto || '').trim();
         const imageUrl = (body.image_url || '').trim();
         const mode = body.mode || 'add';
+        const packServingNote = (body.pack_serving_note || '').trim();
         const nowIso = new Date().toISOString();
 
         const { data: existingRows } = await sb.from('grocery_items').select('*').in('user_id', userScope);
@@ -2307,7 +2308,8 @@ window.FYN_SUPABASE = {
         if (ex) {
           const prevQty = parseFloat(ex.quantity || 0);
           const newQty = +(mode === 'set' ? addQty : prevQty + addQty).toFixed(1);
-          const note = mode === 'set' ? `Manual adjust to ${newQty}${unit}` : `Restocked +${addQty}${unit} (prev left ${prevQty}${unit})`;
+          const baseNote = mode === 'set' ? `Manual adjust to ${newQty}${unit}` : `Restocked +${addQty}${unit} (prev left ${prevQty}${unit})`;
+          const note = packServingNote ? `${baseNote} • ${packServingNote}` : baseNote;
           const finalExp = validUpto || ex.valid_upto || '';
           const upd = { category: category || ex.category, previous_qty: prevQty, quantity: newQty, unit: unit || ex.unit, valid_upto: finalExp, last_change_note: note, updated_at: nowIso };
           if (imageUrl) upd.image_url = imageUrl;
@@ -2317,7 +2319,8 @@ window.FYN_SUPABASE = {
         } else {
           const prevQty = parseFloat(body.previous_qty || 0);
           const newQty = +(addQty).toFixed(1);
-          const note = `Added ${newQty}${unit} (prev left ${prevQty}${unit})`;
+          const baseNote = `Added ${newQty}${unit} (prev left ${prevQty}${unit})`;
+          const note = packServingNote ? `${baseNote} • ${packServingNote}` : baseNote;
           const { data: inserted, error } = await sb.from('grocery_items').insert([{
             user_id: activeUserId, item_name: canonName, category, quantity: newQty, previous_qty: prevQty,
             unit, valid_upto: validUpto, last_change_note: note, image_url: imageUrl, updated_at: nowIso
