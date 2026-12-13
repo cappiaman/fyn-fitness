@@ -349,7 +349,7 @@ class FYNApp {
 
   navigate(viewName, evt = null, updateHash = true) {
     if (evt) evt.preventDefault();
-    const views = ['dashboard', 'protocol', 'food', 'grocery', 'fitness', 'sleep', 'weight', 'journal', 'report', 'ai-coach', 'targets', 'medical', 'alarms'];
+    const views = ['dashboard', 'protocol', 'food', 'grocery', 'fitness', 'sleep', 'apple-health', 'weight', 'journal', 'report', 'ai-coach', 'targets', 'medical', 'alarms'];
     if (!views.includes(viewName)) viewName = 'dashboard';
 
     // Discard & wipe any unsaved data from modal or page forms when exiting/switching views
@@ -428,6 +428,8 @@ class FYNApp {
       this.loadFitnessList();
     } else if (viewName === 'sleep') {
       this.loadSleepList();
+    } else if (viewName === 'apple-health') {
+      this.loadAppleHealthPage();
     } else if (viewName === 'weight') {
       this.loadWeightList();
     } else if (viewName === 'journal') {
@@ -520,6 +522,10 @@ class FYNApp {
   resetToday() {
     this.selectedDate = this.getTodayDateString();
     this.navigate(this.currentView, null, false);
+  }
+
+  stripAppleExtTag(notes) {
+    return String(notes || '').replace(/\s*\[AH_EXT:\{.*?\}\]/g, '').trim();
   }
 
   // Format decimal hours to intuitive Hours & Minutes (e.g. 8.8 -> "8h 48m")
@@ -2260,6 +2266,7 @@ class FYNApp {
       sleep: data.sleep || {},
       weight: data.weight || {},
       hr: hrStats || {},
+      apple_biometrics: data.apple_biometrics || {},
       waterMl,
       protocol: data.protocol || {},
       medical: { active_illnesses: activeIllnesses, active_medications: activeMeds, latest_blood_test: latestBlood }
@@ -2417,8 +2424,16 @@ class FYNApp {
     lines.push(`- Zinc: ${Number((m.zinc || 0).toFixed(1))} / ${rda.zinc} mg | Sodium: ${Math.round(m.sodium || 0)} / ${rda.sodium} mg | Potassium: ${Math.round(m.potassium || 0)} / ${rda.potassium} mg`);
     lines.push(`- Phosphorus: ${Math.round(m.phosphorus || 0)} / ${rda.phosphorus || 700} mg | Cholesterol: ${Math.round(m.cholesterol || 0)} / ${rda.cholesterol} mg | B12: ${Number((m.b12 || 0).toFixed(2))} / ${rda.b12} mcg | Vit D: ${Math.round(m.vitD || 0)} / ${rda.vitD || 600} IU`);
     lines.push('');
-    lines.push(`4. HEART RATE, SLEEP ARCHITECTURE & WORKOUT OUTPUT:`);
-    lines.push(`- Heart Rate & Recovery: Sleep Resting HR: ${hr.resting_hr || s?.resting_hr || '--'} bpm | All-Day Avg HR: ${hr.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm | All-Day Max HR: ${hr.all_day_max_hr || '--'} bpm | HRV/Stress: ${hr.hrv_notes || '--'}`);
+    lines.push(`4. HEART RATE, APPLE HEALTH BIOMETRICS, SLEEP ARCHITECTURE & WORKOUT OUTPUT:`);
+    lines.push(`- Heart Rate & Recovery: Sleep Resting HR: ${hr.resting_hr || s?.resting_hr || '--'} bpm | All-Day Avg HR: ${hr.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm | All-Day Max HR: ${hr.all_day_max_hr || snap.apple_biometrics?.hr_max || '--'} bpm | HRV/Stress: ${snap.apple_biometrics?.hrv_ms ? `${snap.apple_biometrics.hrv_ms} ms` : (hr.hrv_notes || '--')}`);
+    const bioExtras = [];
+    if (snap.apple_biometrics?.vo2_max) bioExtras.push(`VO2 Max: ${snap.apple_biometrics.vo2_max}`);
+    if (snap.apple_biometrics?.spo2_pct) bioExtras.push(`SpO2: ${snap.apple_biometrics.spo2_pct}%`);
+    if (snap.apple_biometrics?.respiratory_rate) bioExtras.push(`Resp Rate: ${snap.apple_biometrics.respiratory_rate} br/min`);
+    if (snap.apple_biometrics?.basal_kcal) bioExtras.push(`Basal Burn: ${snap.apple_biometrics.basal_kcal} kcal`);
+    if (snap.apple_biometrics?.flights_climbed) bioExtras.push(`Flights: ${snap.apple_biometrics.flights_climbed}`);
+    if (snap.apple_biometrics?.exercise_min) bioExtras.push(`Exercise Min: ${snap.apple_biometrics.exercise_min}m`);
+    if (bioExtras.length) lines.push(`- Extended Apple Health Telemetry: ${bioExtras.join(' | ')}`);
     lines.push(`- Sleep: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
     lines.push(`- Activity & Burn: ${fit.total_active_burn || 0} / ${snap.targets?.burn_goal || 600} kcal burned | ${fit.total_steps || 0} / ${snap.targets?.steps || 10000} steps | ${(fit.total_distance || 0).toFixed(1)} km`);
     if (snap.workouts.length > 0) {
@@ -2500,10 +2515,10 @@ class FYNApp {
           </div>
 
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
-            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Heart Rate & Activity</div>
-            <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${fit.total_active_burn || 0} kcal · ${hrStats.resting_hr || s?.resting_hr || '--'} bpm Rest</div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Apple Health &amp; Heart Rate</div>
+            <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${fit.total_active_burn || 0} kcal · ${hrStats.resting_hr || snap.apple_biometrics?.resting_hr || s?.resting_hr || '--'} bpm Rest</div>
             <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
-              Avg HR: ${hrStats.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm · Max HR: ${hrStats.all_day_max_hr || '--'} bpm · ${fit.total_steps || 0} steps
+              Avg HR: ${hrStats.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm · ${fit.total_steps || 0} steps${snap.apple_biometrics?.hrv_ms ? ` · HRV: ${snap.apple_biometrics.hrv_ms}ms` : ''}${snap.apple_biometrics?.spo2_pct ? ` · SpO2: ${snap.apple_biometrics.spo2_pct}%` : ''}${snap.apple_biometrics?.vo2_max ? ` · VO2: ${snap.apple_biometrics.vo2_max}` : ''}
             </div>
           </div>
 
@@ -2811,7 +2826,7 @@ class FYNApp {
         const gRes = await window.FYN_NUTRITION_ENGINE.callGeminiText(prompt, geminiKey, {
           systemInstruction: 'You are FYN AI Coach (Sports Nutrition, Sleep/HR Telemetry & Indian Meal Optimization). Answer directly using exact numbers from the user telemetry above.',
           temperature: 0.3,
-          maxOutputTokens: 1200
+          maxOutputTokens: 4096
         });
         if (gRes.ok && gRes.text) {
           this.updateGeminiStatusBadges(true, gRes.model);
@@ -4459,7 +4474,7 @@ class FYNApp {
               <span class="timeline-title">${this.escapeHtmlSafe(fit.activity_type)}</span>
               <span class="timeline-tag">${this.escapeHtmlSafe(fit.logged_date)} • ${fit.duration_min} min</span>
             </div>
-            ${fit.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(fit.notes)}</div>` : ''}
+            ${fit.notes && this.stripAppleExtTag(fit.notes) ? `<div class="timeline-desc">${this.escapeHtmlSafe(this.stripAppleExtTag(fit.notes))}</div>` : ''}
             <div class="timeline-metrics-strip">
               <span>Burn: ${fit.calories_burned} kcal</span>
               <span>Avg HR: ${fit.avg_hr} bpm</span>
@@ -4502,7 +4517,7 @@ class FYNApp {
               <span class="timeline-title">${this.formatSleepDuration(s.total_hours)} Sleep</span>
               <span class="timeline-tag">${this.escapeHtmlSafe(s.logged_date)} • Score ${s.sleep_score}</span>
             </div>
-            ${s.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(s.notes)}</div>` : ''}
+            ${s.notes && this.stripAppleExtTag(s.notes) ? `<div class="timeline-desc">${this.escapeHtmlSafe(this.stripAppleExtTag(s.notes))}</div>` : ''}
             <div class="timeline-metrics-strip">
               <span>Deep: ${this.formatSleepDuration(s.deep_hours)}</span>
               <span>REM: ${this.formatSleepDuration(s.rem_hours)}</span>
@@ -4544,7 +4559,7 @@ class FYNApp {
               <span class="timeline-title">${w.weight_kg} kg</span>
               <span class="timeline-tag">${this.escapeHtmlSafe(w.logged_date)}</span>
             </div>
-            ${w.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(w.notes)}</div>` : ''}
+            ${w.notes && this.stripAppleExtTag(w.notes) ? `<div class="timeline-desc">${this.escapeHtmlSafe(this.stripAppleExtTag(w.notes))}</div>` : ''}
             <div class="timeline-metrics-strip">
               ${w.body_fat_pct != null && w.body_fat_pct !== '' ? `<span>Body Fat: ${w.body_fat_pct}%</span>` : ''}
               ${w.muscle_mass_kg != null && w.muscle_mass_kg !== '' ? `<span>Muscle: ${w.muscle_mass_kg} kg</span>` : ''}
@@ -4587,7 +4602,7 @@ class FYNApp {
         ${fieldHtml('duration_min', 'DURATION (MIN)', item.duration_min || 30, 'number', '1')}
         ${fieldHtml('avg_hr', 'AVG / RESTING HR (BPM)', item.avg_hr || 0, 'number', '1')}
         ${fieldHtml('distance_km', 'DISTANCE (KM)', item.distance_km || 0, 'number', '0.1')}
-        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', item.notes || '', 'text', '')}</div>
+        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', this.stripAppleExtTag(item.notes || ''), 'text', '')}</div>
       `;
     } else if (cat === 'sleep') {
       fields = `
@@ -4597,7 +4612,7 @@ class FYNApp {
         ${fieldHtml('rem_hours', 'REM (HOURS)', item.rem_hours || 0, 'number', '0.01')}
         ${fieldHtml('light_hours', 'LIGHT / CORE (HOURS)', item.light_hours || 0, 'number', '0.01')}
         ${fieldHtml('resting_hr', 'RESTING HR (BPM)', item.resting_hr || 52, 'number', '1')}
-        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', item.notes || '', 'text', '')}</div>
+        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', this.stripAppleExtTag(item.notes || ''), 'text', '')}</div>
       `;
     } else if (cat === 'weight') {
       fields = `
@@ -4605,7 +4620,7 @@ class FYNApp {
         ${fieldHtml('body_fat_pct', 'BODY FAT (%)', item.body_fat_pct || '', 'number', '0.1')}
         ${fieldHtml('muscle_mass_kg', 'MUSCLE MASS (KG)', item.muscle_mass_kg || '', 'number', '0.1')}
         ${fieldHtml('bmi', 'BMI', item.bmi || '', 'number', '0.1')}
-        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', item.notes || '', 'text', '')}</div>
+        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', this.stripAppleExtTag(item.notes || ''), 'text', '')}</div>
       `;
     }
 
@@ -4644,6 +4659,7 @@ class FYNApp {
       if (cat === 'fitness') await this.loadFitnessList();
       if (cat === 'sleep') await this.loadSleepList();
       if (cat === 'weight') await this.loadWeightList();
+      if (this.currentView === 'apple-health') await this.loadAppleHealthPage();
     } catch (err) {
       alert('Update failed: ' + err.message);
     }
@@ -18469,13 +18485,18 @@ class FYNApp {
       `1. Format Current Date as yyyy-MM-dd (SyncDate).`,
       `2. Find Health Samples: Steps (Start Date is Today), sum and round to Integer (StepsInt).`,
       `3. Find Health Samples: Active Energy in kcal (Start Date is Today), sum and round to Integer (ActiveKcalInt).`,
-      `4. Find Health Samples: Resting Heart Rate (Latest 1), round to Integer (RestingHRInt).`,
-      `5. Find Health Samples: Weight in kg (last 30 days, Latest 1), round to Tenths (WeightKg).`,
-      `6. Find Health Samples: Sleep (last 1 day, exclude In Bed so Value is Asleep only), get Duration and sum (SleepDuration).`,
-      `7. POST JSON to ${fitnessEndpoint} with headers Content-Type: application/json and apikey: ${sbAnonKey}, body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": 30, "calories_burned": ActiveKcalInt, "avg_hr": RestingHRInt, "distance_km": 0, "steps": StepsInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
-      `8. POST JSON to ${sleepEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "total_hours": SleepDuration, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
-      `9. POST JSON to ${weightEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "weight_kg": WeightKg, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
-      `10. Show notification "Synced to FYN".`
+      `4. Find Health Samples: Walking + Running Distance in km (Start Date is Today), sum and round to Hundredths (DistKm).`,
+      `5. Find Health Samples: Flights Climbed (Start Date is Today), sum and round to Integer (FlightsInt).`,
+      `6. Find Health Samples: Apple Exercise Time in minutes (Start Date is Today), sum and round to Integer (ExMinInt).`,
+      `7. Find Health Samples: Resting Heart Rate (Latest 1), round to Integer (RestingHRInt).`,
+      `8. Find Health Samples: Heart Rate Variability (Latest 1), round to Integer (HrvMsInt).`,
+      `9. Find Health Samples: Blood Oxygen (Latest 1), round to Integer (Spo2Pct).`,
+      `10. Find Health Samples: Weight in kg (last 30 days, Latest 1), round to Tenths (WeightKg).`,
+      `11. Find Health Samples: Sleep (last 1 day, exclude In Bed so Value is Asleep only), get Duration and sum (SleepDuration).`,
+      `12. POST JSON to ${fitnessEndpoint} with headers Content-Type: application/json and apikey: ${sbAnonKey}, body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": ExMinInt, "calories_burned": ActiveKcalInt, "avg_hr": RestingHRInt, "distance_km": DistKm, "steps": StepsInt, "notes": "Apple Health Shortcut Sync [AH_EXT:{\\"hrv_ms\\":HrvMsInt,\\"spo2_pct\\":Spo2Pct,\\"flights_climbed\\":FlightsInt,\\"exercise_min\\":ExMinInt}]", "logged_date": SyncDate}.`,
+      `13. POST JSON to ${sleepEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "total_hours": SleepDuration, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
+      `14. POST JSON to ${weightEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "weight_kg": WeightKg, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
+      `15. Show notification "Synced to FYN".`
     ].join('\n');
 
     const parsed = this._appleParsedDays;
@@ -18586,18 +18607,35 @@ class FYNApp {
           const map = {};
           const ensure = d => {
             const iso = String(d || this.selectedDate || new Date().toISOString().split('T')[0]).slice(0, 10);
-            if (!map[iso]) map[iso] = { date: iso, steps: 0, active_kcal: 0, resting_hr: 0, weight_kg: 0, sleep: {}, workouts: [] };
+            if (!map[iso]) map[iso] = { date: iso, steps: 0, active_kcal: 0, basal_kcal: 0, distance_km: 0, flights_climbed: 0, exercise_min: 0, resting_hr: 0, hrv_ms: 0, vo2_max: 0, spo2_pct: 0, respiratory_rate: 0, hr_max: 0, hr_min: 0, weight_kg: 0, body_fat_pct: 0, lean_mass_kg: 0, sleep: {}, workouts: [] };
             return map[iso];
           };
           (json.data.metrics || []).forEach(m => {
             const mn = String(m.name || '').toLowerCase();
             (m.data || []).forEach(pt => {
               const b = ensure(pt.date || pt.sleepStart);
-              if (mn.includes('step')) b.steps += Math.round(Number(pt.qty || 0));
-              else if (mn.includes('active') && mn.includes('energy')) b.active_kcal += Math.round(Number(pt.qty || 0));
-              else if (mn.includes('resting_heart_rate')) b.resting_hr = Math.round(Number(pt.qty || 0));
-              else if (mn.includes('weight') || mn.includes('body_mass')) {
-                let w = Number(pt.qty || 0);
+              const q = Number(pt.qty ?? pt.Avg ?? 0);
+              if (mn.includes('step')) b.steps += Math.round(q);
+              else if (mn.includes('active') && mn.includes('energy')) b.active_kcal += Math.round(q);
+              else if (mn.includes('basal') && mn.includes('energy')) b.basal_kcal += Math.round(q);
+              else if (mn.includes('distance')) b.distance_km = +(b.distance_km + q).toFixed(2);
+              else if (mn.includes('flight')) b.flights_climbed += Math.round(q);
+              else if (mn.includes('exercise_time') || mn.includes('apple_exercise')) b.exercise_min += Math.round(q);
+              else if (mn.includes('resting_heart_rate')) b.resting_hr = Math.round(q);
+              else if (mn.includes('heart_rate_variability') || mn.includes('hrv')) b.hrv_ms = Math.round(q);
+              else if (mn.includes('vo2')) b.vo2_max = +q.toFixed(1);
+              else if (mn.includes('oxygen') || mn.includes('spo2')) b.spo2_pct = +(q <= 1 ? q * 100 : q).toFixed(1);
+              else if (mn.includes('respiratory')) b.respiratory_rate = +q.toFixed(1);
+              else if (mn === 'heart_rate') {
+                const mx = Number(pt.Max ?? q); const mnHr = Number(pt.Min ?? q);
+                if (mx > b.hr_max) b.hr_max = Math.round(mx);
+                if (mnHr > 0 && (!b.hr_min || mnHr < b.hr_min)) b.hr_min = Math.round(mnHr);
+              } else if (mn.includes('body_fat')) {
+                b.body_fat_pct = +(q <= 1 ? q * 100 : q).toFixed(1);
+              } else if (mn.includes('lean_body_mass')) {
+                b.lean_mass_kg = +q.toFixed(1);
+              } else if (mn.includes('weight') || mn.includes('body_mass')) {
+                let w = q;
                 if (w > 200) w = +(w * 0.453592).toFixed(1);
                 b.weight_kg = +w.toFixed(1);
               } else if (mn.includes('sleep')) {
@@ -18656,7 +18694,7 @@ class FYNApp {
       }
 
       parsedDays = parsedDays
-        .filter(d => (d.steps > 0 || d.active_kcal > 0 || (d.sleep?.total_hours || 0) > 0 || d.weight_kg > 20 || (d.workouts?.length || 0) > 0))
+        .filter(d => (d.steps > 0 || d.active_kcal > 0 || (d.sleep?.total_hours || 0) > 0 || d.weight_kg > 20 || d.hrv_ms > 0 || d.spo2_pct > 0 || d.vo2_max > 0 || (d.workouts?.length || 0) > 0))
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, lookback);
 
@@ -18678,7 +18716,7 @@ class FYNApp {
     const cutoffStr = new Date(cutoffMs).toISOString().slice(0, 10);
     const map = {};
     const ensure = dStr => {
-      if (!map[dStr]) map[dStr] = { date: dStr, steps: 0, active_kcal: 0, resting_hr: 0, weight_kg: 0, sleep: { total_hours: 0, deep_hours: 0, rem_hours: 0, light_hours: 0, awake_min: 0 }, workouts: [] };
+      if (!map[dStr]) map[dStr] = { date: dStr, steps: 0, active_kcal: 0, basal_kcal: 0, distance_km: 0, flights_climbed: 0, exercise_min: 0, resting_hr: 0, hrv_ms: 0, vo2_max: 0, spo2_pct: 0, respiratory_rate: 0, hr_max: 0, hr_min: 0, weight_kg: 0, body_fat_pct: 0, lean_mass_kg: 0, sleep: { total_hours: 0, deep_hours: 0, rem_hours: 0, light_hours: 0, awake_min: 0 }, workouts: [] };
       return map[dStr];
     };
 
@@ -18701,8 +18739,48 @@ class FYNApp {
         ensure(dStr).steps += Math.round(parseFloat(getAttr(tag, 'value') || '0'));
       } else if (type === 'HKQuantityTypeIdentifierActiveEnergyBurned') {
         ensure(dStr).active_kcal += Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+      } else if (type === 'HKQuantityTypeIdentifierBasalEnergyBurned') {
+        ensure(dStr).basal_kcal += Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+      } else if (type === 'HKQuantityTypeIdentifierDistanceWalkingRunning') {
+        let dist = parseFloat(getAttr(tag, 'value') || '0');
+        const unit = getAttr(tag, 'unit').toLowerCase();
+        if (unit.includes('mi')) dist *= 1.60934;
+        else if (unit === 'm') dist /= 1000;
+        ensure(dStr).distance_km = +(ensure(dStr).distance_km + dist).toFixed(2);
+      } else if (type === 'HKQuantityTypeIdentifierFlightsClimbed') {
+        ensure(dStr).flights_climbed += Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+      } else if (type === 'HKQuantityTypeIdentifierAppleExerciseTime') {
+        ensure(dStr).exercise_min += Math.round(parseFloat(getAttr(tag, 'value') || '0'));
       } else if (type === 'HKQuantityTypeIdentifierRestingHeartRate') {
         ensure(dStr).resting_hr = Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+      } else if (type === 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN') {
+        const hrv = Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+        if (hrv > 0) ensure(dStr).hrv_ms = hrv;
+      } else if (type === 'HKQuantityTypeIdentifierVO2Max') {
+        const vo2 = parseFloat(getAttr(tag, 'value') || '0');
+        if (vo2 > 0) ensure(dStr).vo2_max = +vo2.toFixed(1);
+      } else if (type === 'HKQuantityTypeIdentifierOxygenSaturation') {
+        let sp = parseFloat(getAttr(tag, 'value') || '0');
+        if (sp > 0 && sp <= 1) sp *= 100;
+        if (sp > 50) ensure(dStr).spo2_pct = +sp.toFixed(1);
+      } else if (type === 'HKQuantityTypeIdentifierRespiratoryRate') {
+        const rr = parseFloat(getAttr(tag, 'value') || '0');
+        if (rr > 0) ensure(dStr).respiratory_rate = +rr.toFixed(1);
+      } else if (type === 'HKQuantityTypeIdentifierHeartRate') {
+        const hr = Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+        if (hr > 25) {
+          const b = ensure(dStr);
+          if (hr > b.hr_max) b.hr_max = hr;
+          if (!b.hr_min || hr < b.hr_min) b.hr_min = hr;
+        }
+      } else if (type === 'HKQuantityTypeIdentifierBodyFatPercentage') {
+        let bf = parseFloat(getAttr(tag, 'value') || '0');
+        if (bf > 0 && bf <= 1) bf *= 100;
+        if (bf > 2) ensure(dStr).body_fat_pct = +bf.toFixed(1);
+      } else if (type === 'HKQuantityTypeIdentifierLeanBodyMass') {
+        let lm = parseFloat(getAttr(tag, 'value') || '0');
+        if (getAttr(tag, 'unit').toLowerCase().includes('lb')) lm *= 0.453592;
+        if (lm > 15) ensure(dStr).lean_mass_kg = +lm.toFixed(1);
       } else if (type === 'HKQuantityTypeIdentifierBodyMass') {
         let wt = parseFloat(getAttr(tag, 'value') || '0');
         const unit = getAttr(tag, 'unit').toLowerCase();
@@ -18760,8 +18838,171 @@ class FYNApp {
       if (typeof this.loadSleepList === 'function') this.loadSleepList();
       if (typeof this.loadFitnessList === 'function') this.loadFitnessList();
       if (typeof this.loadWeightList === 'function') this.loadWeightList();
+      if (this.currentView === 'apple-health' && typeof this.loadAppleHealthPage === 'function') this.loadAppleHealthPage();
     } catch (err) {
       alert('Failed syncing Apple Health data: ' + (err?.message || 'Error'));
+    }
+  }
+
+  async refreshAppleHealthVault() {
+    this.showToast('Syncing Apple Health Vault & AI Audit...');
+    await this.loadAppleHealthPage();
+    await this.loadDashboard();
+    await this.loadAiAudit();
+  }
+
+  askBrainAboutAppleHealth() {
+    this.navigate('ai-coach');
+    this.sendSuggestedPrompt('Analyze all my Apple Health data (Steps, Active & Basal Burn, Sleep Stages, Resting HR, HRV, VO2 Max, SpO2, Respiratory Rate, Weight) together with my active medical logs and meals, and tell me my exact recovery readiness & action plan for today.');
+  }
+
+  async loadAppleHealthPage() {
+    const dateEl = document.getElementById('ahDateDisplay');
+    const gridEl = document.getElementById('ahBiometricsGrid');
+    const ledgerEl = document.getElementById('ahCrossCheckLedger');
+    const histEl = document.getElementById('ahHistoryTable');
+    const statusHead = document.getElementById('ahSyncStatusHeading');
+    const statusSub = document.getElementById('ahSyncStatusSub');
+    const ledgerBadge = document.getElementById('ahRawLedgerBadge');
+    if (!gridEl || !ledgerEl) return;
+
+    const qDate = this.selectedDate || this.getTodayDateString();
+    if (dateEl) dateEl.textContent = qDate === this.getTodayDateString() ? `Today (${qDate})` : qDate;
+    gridEl.innerHTML = `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem;">Loading Apple Health Vault...</div>`;
+
+    try {
+      const res = await this.apiFetch(`/api/apple-health?date=${encodeURIComponent(qDate)}`);
+      const sum = res.summary || {};
+      const ext = sum.extended || {};
+      const slp = sum.sleep || null;
+      const wt = sum.weight || null;
+      const rawFits = res.raw_fitness || [];
+      const rawSlps = res.raw_sleep || [];
+      const rawWts = res.raw_weight || [];
+
+      const totalRaw = rawFits.length + rawSlps.length + rawWts.length;
+      if (ledgerBadge) ledgerBadge.textContent = `${totalRaw} raw record(s) on ${qDate}`;
+
+      if (statusHead && statusSub) {
+        if (totalRaw > 0) {
+          statusHead.textContent = `Live Telemetry Verified for ${qDate} (${totalRaw} Raw Pushes Reconciled)`;
+          statusSub.textContent = `Steps: ${(sum.totalSteps || 0).toLocaleString()} · Active Burn: ${sum.totalOut || 0} kcal · Sleep: ${slp ? this.formatSleepDuration(slp.total_hours) : '—'} · Synced to FYN Brain & AI Audit.`;
+        } else {
+          statusHead.textContent = `No Apple Health entries pushed yet for ${qDate}`;
+          statusSub.textContent = `Run your "Sync to FYN" iPhone Shortcut or import export.zip / .json above to populate every biomarker.`;
+        }
+      }
+
+      const tiles = [
+        { k: 'STEPS', v: (sum.totalSteps || 0).toLocaleString(), sub: 'All-day reconciled' },
+        { k: 'ACTIVE BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active Energy' },
+        { k: 'SLEEP & SCORE', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `Score ${slp.sleep_score || 0} • D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced' },
+        { k: 'RESTING HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.hr_max ? `Range ${ext.hr_min || '--'}–${ext.hr_max} bpm` : (sum.avgHr ? `Avg ${sum.avgHr} bpm` : 'Watch telemetry') },
+        { k: 'HRV (SDNN)', v: ext.hrv_ms ? `${ext.hrv_ms} ms` : '—', sub: 'Autonomic recovery' },
+        { k: 'VO2 MAX', v: ext.vo2_max ? `${ext.vo2_max}` : '—', sub: 'Cardio fitness' },
+        { k: 'BLOOD OXYGEN (SpO2)', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: 'Oxygen saturation' },
+        { k: 'RESPIRATORY RATE', v: ext.respiratory_rate ? `${ext.respiratory_rate}/min` : '—', sub: 'Overnight breathing' },
+        { k: 'DISTANCE & FLIGHTS', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: `${ext.flights_climbed || 0} flights • ${ext.exercise_min || 0}m exercise` },
+        { k: 'SCALE WEIGHT', v: wt ? `${wt.weight_kg} kg` : '—', sub: wt?.body_fat_pct ? `BF ${wt.body_fat_pct}% • Muscle ${wt.muscle_mass_kg || '--'} kg` : 'Apple Health / Scale' }
+      ];
+
+      gridEl.innerHTML = tiles.map(t => `
+        <div style="padding:0.85rem;border-radius:12px;border:1px solid rgba(56,189,248,0.22);background:var(--bg-elevated);">
+          <div style="font-family:var(--font-mono);font-size:0.65rem;letter-spacing:0.08em;color:#38bdf8;font-weight:700;">${t.k}</div>
+          <div style="font-size:1.18rem;font-weight:800;margin-top:0.2rem;">${t.v}</div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.15rem;">${this.escapeHtmlSafe(t.sub)}</div>
+        </div>
+      `).join('');
+
+      // Cache entries for 1-tap Edit Modal
+      this._telemetryCache = this._telemetryCache || { fitness: {}, sleep: {}, weight: {} };
+      rawFits.forEach(r => { this._telemetryCache.fitness[r.id] = r; });
+      rawSlps.forEach(r => { this._telemetryCache.sleep[r.id] = r; });
+      rawWts.forEach(r => { this._telemetryCache.weight[r.id] = r; });
+
+      const statusBadge = (status) => {
+        if (status === 'active') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-weight:800;">✓ ACTIVE IN FYN</span>`;
+        if (status === 'superseded_by_garmin') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.15);color:#38bdf8;font-weight:700;">★ GARMIN STAGES KEPT</span>`;
+        if (status === 'ignored_zero') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.16);color:#f59e0b;font-weight:700;">⚠ IGNORED EMPTY</span>`;
+        return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(148,163,184,0.18);color:var(--text-muted);font-weight:700;">↺ DEDUPED</span>`;
+      };
+
+      const renderLedgerRows = (rows, cat, fmtRow) => rows.map(r => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;padding:0.7rem 0.85rem;border-radius:10px;border:1px solid var(--border-light);background:var(--bg-elevated);flex-wrap:wrap;">
+          <div style="min-width:220px;flex:1;">
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <strong>${fmtRow.title(r)}</strong>
+              ${statusBadge(r.status)}
+              <span style="font-family:var(--font-mono);font-size:0.66rem;color:var(--text-muted);">#${r.id} · ${this.escapeHtmlSafe((r.created_at || r.logged_date || '').replace('T', ' ').slice(0, 16))}</span>
+            </div>
+            <div style="font-size:0.77rem;color:var(--text-secondary);margin-top:0.2rem;">${fmtRow.sub(r)}</div>
+          </div>
+          <div style="display:flex;gap:0.25rem;flex-shrink:0;">
+            <button type="button" class="timeline-delete-btn" title="Edit record" onclick="app.openTelemetryEditModal('${cat}', ${r.id})"><i data-lucide="pencil" style="width:15px;height:15px;"></i></button>
+            <button type="button" class="timeline-delete-btn" title="Delete record" onclick="app.deleteItem('${cat}', ${r.id}).then(() => { if (app.currentView === 'apple-health') app.loadAppleHealthPage(); })"><i data-lucide="trash-2" style="width:15px;height:15px;"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      if (totalRaw === 0) {
+        ledgerEl.innerHTML = `<div class="empty-state-box"><p>No raw Apple Health, Garmin, or Scale records found for ${this.escapeHtmlSafe(qDate)}.</p></div>`;
+      } else {
+        ledgerEl.innerHTML = [
+          rawFits.length ? `<div style="font-family:var(--font-mono);font-size:0.7rem;color:#38bdf8;font-weight:800;">ACTIVITY &amp; STEPS (${rawFits.length} RAW)</div>` + renderLedgerRows(rawFits, 'fitness', {
+            title: r => this.escapeHtmlSafe(r.activity_type || 'Activity'),
+            sub: r => `${Number(r.steps || 0).toLocaleString()} steps · ${r.calories_burned || 0} kcal · HR ${r.avg_hr || '--'} bpm · ${r.distance_km || 0} km${r.clean_notes ? ` · ${this.escapeHtmlSafe(r.clean_notes)}` : ''}`
+          }) : '',
+          rawSlps.length ? `<div style="font-family:var(--font-mono);font-size:0.7rem;color:#38bdf8;font-weight:800;margin-top:0.35rem;">SLEEP LOGS (${rawSlps.length} RAW)</div>` + renderLedgerRows(rawSlps, 'sleep', {
+            title: r => `${this.formatSleepDuration(r.total_hours)} Sleep (Score ${r.sleep_score || 0})`,
+            sub: r => `Deep ${this.formatSleepDuration(r.deep_hours)} · REM ${this.formatSleepDuration(r.rem_hours)} · Light ${this.formatSleepDuration(r.light_hours)} · Rest HR ${r.resting_hr || '--'} bpm${r.clean_notes ? ` · ${this.escapeHtmlSafe(r.clean_notes)}` : ''}`
+          }) : '',
+          rawWts.length ? `<div style="font-family:var(--font-mono);font-size:0.7rem;color:#38bdf8;font-weight:800;margin-top:0.35rem;">SCALE / WEIGHT LOGS (${rawWts.length} RAW)</div>` + renderLedgerRows(rawWts, 'weight', {
+            title: r => `${r.weight_kg} kg`,
+            sub: r => `${r.body_fat_pct ? `BF ${r.body_fat_pct}% · ` : ''}${r.muscle_mass_kg ? `Muscle ${r.muscle_mass_kg} kg · ` : ''}${this.escapeHtmlSafe(r.clean_notes || 'Scale entry')}`
+          }) : ''
+        ].filter(Boolean).join('');
+      }
+
+      if (histEl) {
+        const rows = res.history_7d || [];
+        if (!rows.length) {
+          histEl.innerHTML = `<div class="empty-state-box"><p>No multi-day history yet.</p></div>`;
+        } else {
+          histEl.innerHTML = `
+            <table style="width:100%;border-collapse:collapse;font-size:0.79rem;min-width:640px;">
+              <thead>
+                <tr style="border-bottom:1px solid var(--border-light);text-align:left;color:var(--text-muted);font-family:var(--font-mono);font-size:0.68rem;">
+                  <th style="padding:0.5rem;">DATE</th>
+                  <th style="padding:0.5rem;">STEPS</th>
+                  <th style="padding:0.5rem;">BURN</th>
+                  <th style="padding:0.5rem;">SLEEP</th>
+                  <th style="padding:0.5rem;">REST HR</th>
+                  <th style="padding:0.5rem;">HRV / VO2</th>
+                  <th style="padding:0.5rem;">SpO2</th>
+                  <th style="padding:0.5rem;">WEIGHT</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(d => `
+                  <tr style="border-bottom:1px solid rgba(148,163,184,0.12);cursor:pointer;" onclick="app.selectedDate='${this.escapeHtmlSafe(d.date)}'; app.loadAppleHealthPage();">
+                    <td style="padding:0.55rem 0.5rem;font-weight:700;">${this.escapeHtmlSafe(d.date)}</td>
+                    <td style="padding:0.55rem 0.5rem;">${(d.steps || 0).toLocaleString()}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.active_kcal || 0} kcal</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.sleep_hours ? `${this.formatSleepDuration(d.sleep_hours)} (${d.sleep_score})` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.resting_hr ? `${d.resting_hr} bpm` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${[d.hrv_ms ? `${d.hrv_ms}ms` : '', d.vo2_max ? `VO2 ${d.vo2_max}` : ''].filter(Boolean).join(' / ') || '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.spo2_pct ? `${d.spo2_pct}%` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.weight_kg ? `${d.weight_kg} kg` : '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      }
+      this.refreshIcons();
+    } catch (err) {
+      gridEl.innerHTML = `<div class="empty-state-box"><p>Could not load Apple Health Vault: ${this.escapeHtmlSafe(err?.message || 'Error')}</p></div>`;
     }
   }
 

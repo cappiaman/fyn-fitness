@@ -123,6 +123,10 @@
           <i data-lucide="moon"></i>
           <span>Sleep</span>
         </button>
+        <button class="nav-btn" data-view="apple-health" onclick="app.navigate('apple-health')">
+          <i data-lucide="heart-pulse"></i>
+          <span>Apple Health</span>
+        </button>
         <button class="nav-btn" data-view="weight" onclick="app.navigate('weight')">
           <i data-lucide="scale"></i>
           <span>Scale</span>
@@ -2453,6 +2457,71 @@
               </div>
             </div>
             <div id="sleepLogList" class="timeline-list"></div>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+             VIEW 5B: APPLE HEALTH VAULT & LIVE CROSS-CHECK INSPECTOR
+             =================================================================== -->
+        <section id="view-apple-health" class="app-view">
+          <div class="view-header">
+            <div class="view-title-block">
+              <h1> Apple Health Vault &amp; Cross-Check</h1>
+              <p>Inspect every raw &amp; reconciled metric pulled from iPhone Shortcuts, Full Apple Health Exports, and Garmin — directly synced with FYN Brain &amp; AI Audit.</p>
+            </div>
+            <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+              <div class="date-navigator">
+                <button type="button" class="date-nav-btn" onclick="app.changeDate(-1)"><i data-lucide="chevron-left" style="width:16px;height:16px;"></i></button>
+                <span class="date-display" id="ahDateDisplay">Today</span>
+                <button type="button" class="date-nav-btn" onclick="app.changeDate(1)"><i data-lucide="chevron-right" style="width:16px;height:16px;"></i></button>
+              </div>
+              <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openAppleHealthModal('import')"> Import Full Export</button>
+              <button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('shortcut')">⚡ Shortcut AI Setup</button>
+              <button type="button" class="btn-secondary" onclick="app.refreshAppleHealthVault()">🔄 Refresh</button>
+            </div>
+          </div>
+
+          <div class="fyn-glass-panel fyn-glass-panel-lit" style="margin-bottom:1.25rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+            <div>
+              <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>CONNECTED TO FYN BRAIN &amp; AI AUDIT</span></div>
+              <h3 class="fyn-glass-heading" style="font-size:1.05rem;" id="ahSyncStatusHeading">Checking live Apple Health telemetry...</h3>
+              <p class="fyn-glass-sub" id="ahSyncStatusSub">Raw pushes are automatically deduplicated so accidental extra Shortcut taps or Garmin screenshots never double-count.</p>
+            </div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <button type="button" class="fyn-blue-cta-btn" style="padding:0.58rem 0.95rem;" onclick="app.askBrainAboutAppleHealth()">🤖 Ask FYN Brain About My Data</button>
+              <button type="button" class="btn-secondary" onclick="app.navigate('report')">📊 Open AI Audit</button>
+            </div>
+          </div>
+
+          <div class="panel-box" style="margin-bottom:1.25rem;">
+            <div class="panel-header">
+              <div class="panel-title">
+                <i data-lucide="heart-pulse" style="width:18px;height:18px;"></i>
+                <span>Live Reconciled Apple Health Telemetry (Selected Date)</span>
+              </div>
+            </div>
+            <div id="ahBiometricsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:0.75rem;"></div>
+          </div>
+
+          <div class="panel-box" style="margin-bottom:1.25rem;">
+            <div class="panel-header">
+              <div class="panel-title">
+                <i data-lucide="shield-check" style="width:18px;height:18px;"></i>
+                <span>Raw vs Active Cross-Check Ledger</span>
+              </div>
+              <span class="dt-pill" id="ahRawLedgerBadge" style="font-size:0.72rem;">0 raw entries</span>
+            </div>
+            <div id="ahCrossCheckLedger" style="display:flex;flex-direction:column;gap:0.85rem;"></div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-header">
+              <div class="panel-title">
+                <i data-lucide="calendar" style="width:18px;height:18px;"></i>
+                <span>Recent Apple Health Multi-Day Summary</span>
+              </div>
+            </div>
+            <div id="ahHistoryTable" style="overflow-x:auto;"></div>
           </div>
         </section>
 
@@ -5275,9 +5344,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.48-pro-reconcile"></script>
-  <script src="js/outing-menu-db.js?v=5.9.48-pro-reconcile"></script>
-  <script src="js/supabase-client.js?v=5.9.48-pro-reconcile"></script>
-  <script src="js/app.js?v=5.9.48-pro-reconcile"></script>
+  <script src="js/nutrition-engine.js?v=5.9.49-apple-health-vault"></script>
+  <script src="js/outing-menu-db.js?v=5.9.49-apple-health-vault"></script>
+  <script src="js/supabase-client.js?v=5.9.49-apple-health-vault"></script>
+  <script src="js/app.js?v=5.9.49-apple-health-vault"></script>
 </body>
 </html>
