@@ -4440,31 +4440,38 @@ class FYNApp {
 
   async loadFitnessList() {
     try {
-      const data = await this.apiFetch('/api/fitness');
+      const qD = this.selectedDate || new Date().toISOString().split('T')[0];
+      const data = await this.apiFetch(`/api/fitness?date=${qD}`);
       const list = document.getElementById('fitnessLogList');
       if (!list) return;
+      this._telemetryCache = this._telemetryCache || { fitness: {}, sleep: {}, weight: {} };
+      this._telemetryCache.fitness = {};
       if (!data.items || data.items.length === 0) {
         list.innerHTML = `<div class="empty-state-box"><p>No workouts recorded yet.</p></div>`;
         return;
       }
+      data.items.forEach(fit => { this._telemetryCache.fitness[fit.id] = fit; });
       list.innerHTML = data.items.map(fit => `
         <div class="timeline-item">
           <div class="timeline-icon-badge"><i data-lucide="watch" style="width: 18px; height: 18px;"></i></div>
           <div class="timeline-content">
             <div class="timeline-title-row">
-              <span class="timeline-title">${fit.activity_type}</span>
-              <span class="timeline-tag">${fit.logged_date} • ${fit.duration_min} min</span>
+              <span class="timeline-title">${this.escapeHtmlSafe(fit.activity_type)}</span>
+              <span class="timeline-tag">${this.escapeHtmlSafe(fit.logged_date)} • ${fit.duration_min} min</span>
             </div>
-            ${fit.notes ? `<div class="timeline-desc">${fit.notes}</div>` : ''}
+            ${fit.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(fit.notes)}</div>` : ''}
             <div class="timeline-metrics-strip">
               <span>Burn: ${fit.calories_burned} kcal</span>
               <span>Avg HR: ${fit.avg_hr} bpm</span>
               <span>Distance: ${fit.distance_km} km</span>
               <span>Steps: ${fit.steps}</span>
             </div>
-            ${fit.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${fit.image_url}" style="width: 100%; border-radius: 4px;" alt="Garmin screenshot"></div>` : ''}
+            ${fit.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${this.escapeHtmlSafe(fit.image_url)}" style="width: 100%; border-radius: 4px;" alt="Garmin screenshot"></div>` : ''}
           </div>
-          <button class="timeline-delete-btn" onclick="app.deleteItem('fitness', ${fit.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          <div style="display:flex;align-items:flex-start;gap:0.2rem;">
+            <button type="button" class="timeline-delete-btn" title="Edit activity" onclick="app.openTelemetryEditModal('fitness', ${fit.id})"><i data-lucide="pencil" style="width: 15px; height: 15px;"></i></button>
+            <button type="button" class="timeline-delete-btn" title="Delete activity" onclick="app.deleteItem('fitness', ${fit.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          </div>
         </div>
       `).join('');
       this.refreshIcons();
@@ -4480,27 +4487,33 @@ class FYNApp {
       const data = await this.apiFetch('/api/sleep');
       const list = document.getElementById('sleepLogList');
       if (!list) return;
+      this._telemetryCache = this._telemetryCache || { fitness: {}, sleep: {}, weight: {} };
+      this._telemetryCache.sleep = {};
       if (!data.items || data.items.length === 0) {
         list.innerHTML = `<div class="empty-state-box"><p>No sleep logs recorded yet.</p></div>`;
         return;
       }
+      data.items.forEach(s => { this._telemetryCache.sleep[s.id] = s; });
       list.innerHTML = data.items.map(s => `
         <div class="timeline-item">
           <div class="timeline-icon-badge"><i data-lucide="moon" style="width: 18px; height: 18px;"></i></div>
           <div class="timeline-content">
             <div class="timeline-title-row">
               <span class="timeline-title">${this.formatSleepDuration(s.total_hours)} Sleep</span>
-              <span class="timeline-tag">${s.logged_date} • Score ${s.sleep_score}</span>
+              <span class="timeline-tag">${this.escapeHtmlSafe(s.logged_date)} • Score ${s.sleep_score}</span>
             </div>
-            ${s.notes ? `<div class="timeline-desc">${s.notes}</div>` : ''}
+            ${s.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(s.notes)}</div>` : ''}
             <div class="timeline-metrics-strip">
               <span>Deep: ${this.formatSleepDuration(s.deep_hours)}</span>
               <span>REM: ${this.formatSleepDuration(s.rem_hours)}</span>
               <span>Resting HR: ${s.resting_hr || 52} bpm</span>
             </div>
-            ${s.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${s.image_url}" style="width: 100%; border-radius: 4px;" alt="Sleep screenshot"></div>` : ''}
+            ${s.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${this.escapeHtmlSafe(s.image_url)}" style="width: 100%; border-radius: 4px;" alt="Sleep screenshot"></div>` : ''}
           </div>
-          <button class="timeline-delete-btn" onclick="app.deleteItem('sleep', ${s.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          <div style="display:flex;align-items:flex-start;gap:0.2rem;">
+            <button type="button" class="timeline-delete-btn" title="Edit sleep log" onclick="app.openTelemetryEditModal('sleep', ${s.id})"><i data-lucide="pencil" style="width: 15px; height: 15px;"></i></button>
+            <button type="button" class="timeline-delete-btn" title="Delete sleep log" onclick="app.deleteItem('sleep', ${s.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          </div>
         </div>
       `).join('');
       this.refreshIcons();
@@ -4516,33 +4529,123 @@ class FYNApp {
       const data = await this.apiFetch('/api/weight');
       const list = document.getElementById('weightLogList');
       if (!list) return;
+      this._telemetryCache = this._telemetryCache || { fitness: {}, sleep: {}, weight: {} };
+      this._telemetryCache.weight = {};
       if (!data.items || data.items.length === 0) {
         list.innerHTML = `<div class="empty-state-box"><p>No scale weigh-ins recorded yet.</p></div>`;
         return;
       }
+      data.items.forEach(w => { this._telemetryCache.weight[w.id] = w; });
       list.innerHTML = data.items.map(w => `
         <div class="timeline-item">
           <div class="timeline-icon-badge"><i data-lucide="scale" style="width: 18px; height: 18px;"></i></div>
           <div class="timeline-content">
             <div class="timeline-title-row">
               <span class="timeline-title">${w.weight_kg} kg</span>
-              <span class="timeline-tag">${w.logged_date}</span>
+              <span class="timeline-tag">${this.escapeHtmlSafe(w.logged_date)}</span>
             </div>
-            ${w.notes ? `<div class="timeline-desc">${w.notes}</div>` : ''}
+            ${w.notes ? `<div class="timeline-desc">${this.escapeHtmlSafe(w.notes)}</div>` : ''}
             <div class="timeline-metrics-strip">
               ${w.body_fat_pct != null && w.body_fat_pct !== '' ? `<span>Body Fat: ${w.body_fat_pct}%</span>` : ''}
               ${w.muscle_mass_kg != null && w.muscle_mass_kg !== '' ? `<span>Muscle: ${w.muscle_mass_kg} kg</span>` : ''}
               ${w.bmi != null && w.bmi !== '' ? `<span>BMI: ${w.bmi}</span>` : ''}
               ${w.visceral_fat != null && w.visceral_fat !== '' ? `<span>Visceral: ${w.visceral_fat}</span>` : ''}
             </div>
-            ${w.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${w.image_url}" style="width: 100%; border-radius: 4px;" alt="Scale screenshot"></div>` : ''}
+            ${w.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${this.escapeHtmlSafe(w.image_url)}" style="width: 100%; border-radius: 4px;" alt="Scale screenshot"></div>` : ''}
           </div>
-          <button class="timeline-delete-btn" onclick="app.deleteItem('weight', ${w.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          <div style="display:flex;align-items:flex-start;gap:0.2rem;">
+            <button type="button" class="timeline-delete-btn" title="Edit weight log" onclick="app.openTelemetryEditModal('weight', ${w.id})"><i data-lucide="pencil" style="width: 15px; height: 15px;"></i></button>
+            <button type="button" class="timeline-delete-btn" title="Delete weight log" onclick="app.deleteItem('weight', ${w.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
+          </div>
         </div>
       `).join('');
       this.refreshIcons();
     } catch (err) {
       console.error(err);
+    }
+  }
+
+  openTelemetryEditModal(cat, id) {
+    const item = this._telemetryCache?.[cat]?.[id];
+    const overlay = document.getElementById('fynAppleHealthOverlay');
+    const card = document.getElementById('fynAppleHealthCard');
+    if (!item || !overlay || !card) return;
+
+    const fieldHtml = (name, label, val, type = 'number', step = 'any') => `
+      <div>
+        <label class="fyn-ob-label">${label}</label>
+        <input type="${type}" step="${step}" name="${name}" class="fyn-ob-input" style="padding:0.5rem 0.65rem;font-size:0.84rem;" value="${this.escapeHtmlSafe(val ?? '')}">
+      </div>
+    `;
+
+    let fields = '';
+    if (cat === 'fitness') {
+      fields = `
+        <div style="grid-column:1 / -1;">${fieldHtml('activity_type', 'ACTIVITY TYPE', item.activity_type, 'text', '')}</div>
+        ${fieldHtml('steps', 'STEPS', item.steps || 0, 'number', '1')}
+        ${fieldHtml('calories_burned', 'ACTIVE BURN (KCAL)', item.calories_burned || 0, 'number', '1')}
+        ${fieldHtml('duration_min', 'DURATION (MIN)', item.duration_min || 30, 'number', '1')}
+        ${fieldHtml('avg_hr', 'AVG / RESTING HR (BPM)', item.avg_hr || 0, 'number', '1')}
+        ${fieldHtml('distance_km', 'DISTANCE (KM)', item.distance_km || 0, 'number', '0.1')}
+        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', item.notes || '', 'text', '')}</div>
+      `;
+    } else if (cat === 'sleep') {
+      fields = `
+        ${fieldHtml('total_hours', 'TOTAL SLEEP (HOURS)', item.total_hours || 0, 'number', '0.01')}
+        ${fieldHtml('sleep_score', 'SLEEP SCORE (0-100)', item.sleep_score || 0, 'number', '1')}
+        ${fieldHtml('deep_hours', 'DEEP (HOURS)', item.deep_hours || 0, 'number', '0.01')}
+        ${fieldHtml('rem_hours', 'REM (HOURS)', item.rem_hours || 0, 'number', '0.01')}
+        ${fieldHtml('light_hours', 'LIGHT / CORE (HOURS)', item.light_hours || 0, 'number', '0.01')}
+        ${fieldHtml('resting_hr', 'RESTING HR (BPM)', item.resting_hr || 52, 'number', '1')}
+        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', item.notes || '', 'text', '')}</div>
+      `;
+    } else if (cat === 'weight') {
+      fields = `
+        ${fieldHtml('weight_kg', 'WEIGHT (KG)', item.weight_kg || 0, 'number', '0.1')}
+        ${fieldHtml('body_fat_pct', 'BODY FAT (%)', item.body_fat_pct || '', 'number', '0.1')}
+        ${fieldHtml('muscle_mass_kg', 'MUSCLE MASS (KG)', item.muscle_mass_kg || '', 'number', '0.1')}
+        ${fieldHtml('bmi', 'BMI', item.bmi || '', 'number', '0.1')}
+        <div style="grid-column:1 / -1;">${fieldHtml('notes', 'NOTES', item.notes || '', 'text', '')}</div>
+      `;
+    }
+
+    card.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+        <div>
+          <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>EDIT PULLED TELEMETRY</span></div>
+          <h3 style="font-size:1.15rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">Correct ${this.escapeHtmlSafe(cat.toUpperCase())} Entry (${this.escapeHtmlSafe(item.logged_date || '')})</h3>
+        </div>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">✕ CLOSE</button>
+      </div>
+      <form onsubmit="app.saveTelemetryEditModal(event, '${cat}', ${id})" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.65rem;margin-top:0.4rem;">
+        ${fields}
+        <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:0.5rem;margin-top:0.35rem;">
+          <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">Cancel</button>
+          <button type="submit" class="fyn-blue-cta-btn" style="padding:0.58rem 1.15rem;">SAVE CORRECTION</button>
+        </div>
+      </form>
+    `;
+    overlay.style.display = 'flex';
+  }
+
+  async saveTelemetryEditModal(e, cat, id) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const body = {};
+    for (const [k, v] of fd.entries()) {
+      if (v !== '') body[k] = v;
+    }
+    try {
+      await this.apiFetch(`/api/${cat}/${id}`, { method: 'PUT', body });
+      this.closeAppleHealthModal();
+      this.showToast(`Updated ${cat} entry!`);
+      await this.loadDashboard();
+      await this.loadAiAudit();
+      if (cat === 'fitness') await this.loadFitnessList();
+      if (cat === 'sleep') await this.loadSleepList();
+      if (cat === 'weight') await this.loadWeightList();
+    } catch (err) {
+      alert('Update failed: ' + err.message);
     }
   }
 

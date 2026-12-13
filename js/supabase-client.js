@@ -57,25 +57,83 @@ function generateRandomHex(len = 16) {
 // Unified Biometrics & Telemetry Scoring Engine
 // Calculates honest physiological score and syncs public.daily_ai_audits
 // ===================================================================
+function _rowTimestamp(r) {
+  return Date.parse(r?.created_at || '') || 0;
+}
+
+function _isNewerRow(a, b) {
+  const aTs = _rowTimestamp(a);
+  const bTs = _rowTimestamp(b);
+  return !b || aTs > bTs || (aTs === bTs && Number(a?.id || 0) > Number(b?.id || 0));
+}
+
 function dedupeAppleFitnessLogs(rows) {
   if (!Array.isArray(rows) || !rows.length) return [];
-  const latestAppleByDate = new Map();
+  const bestDailyByDate = new Map();
+  const bestWorkoutByKey = new Map();
+
   for (const r of rows) {
-    if (r && r.activity_type === 'Apple Health Daily Activity') {
-      const d = String(r.logged_date || '').slice(0, 10);
-      const prev = latestAppleByDate.get(d);
-      const rTs = Date.parse(r.created_at || '') || 0;
-      const prevTs = prev ? (Date.parse(prev.created_at || '') || 0) : -1;
-      if (!prev || rTs > prevTs || (rTs === prevTs && Number(r.id || 0) > Number(prev.id || 0))) {
-        latestAppleByDate.set(d, r);
+    if (!r) continue;
+    const d = String(r.logged_date || '').slice(0, 10);
+    const actNorm = String(r.activity_type || '').trim().toLowerCase();
+    const isDailySummary = actNorm === 'apple health daily activity' || actNorm === 'apple health daily sync' || actNorm === 'daily steps';
+    if (isDailySummary) {
+      if (_isNewerRow(r, bestDailyByDate.get(d))) {
+        bestDailyByDate.set(d, r);
+      }
+    } else {
+      const wKey = `${d}|${actNorm}|${Number(r.duration_min || 0)}|${Number(r.calories_burned || 0)}`;
+      if (_isNewerRow(r, bestWorkoutByKey.get(wKey))) {
+        bestWorkoutByKey.set(wKey, r);
       }
     }
   }
+
   return rows.filter(r => {
-    if (!r || r.activity_type !== 'Apple Health Daily Activity') return true;
+    if (!r) return false;
     const d = String(r.logged_date || '').slice(0, 10);
-    return latestAppleByDate.get(d) === r;
+    const actNorm = String(r.activity_type || '').trim().toLowerCase();
+    const isDailySummary = actNorm === 'apple health daily activity' || actNorm === 'apple health daily sync' || actNorm === 'daily steps';
+    if (isDailySummary) return bestDailyByDate.get(d) === r;
+    const wKey = `${d}|${actNorm}|${Number(r.duration_min || 0)}|${Number(r.calories_burned || 0)}`;
+    return bestWorkoutByKey.get(wKey) === r;
   });
+}
+
+function summarizeDailyFitnessMetrics(reconciledRows) {
+  const list = Array.isArray(reconciledRows) ? reconciledRows : [];
+  let appleDaily = null;
+  let workoutBurnSum = 0;
+  let workoutStepsSum = 0;
+  let totalDistance = 0;
+  let hrSum = 0;
+  let hrCount = 0;
+
+  for (const f of list) {
+    const actNorm = String(f.activity_type || '').trim().toLowerCase();
+    const isDaily = actNorm === 'apple health daily activity' || actNorm === 'apple health daily sync' || actNorm === 'daily steps';
+    if (isDaily) {
+      if (_isNewerRow(f, appleDaily)) appleDaily = f;
+    } else {
+      workoutBurnSum += Number(f.calories_burned || 0);
+      workoutStepsSum += Number(f.steps || 0);
+    }
+    totalDistance += parseFloat(f.distance_km || 0) || 0;
+    const hr = Number(f.avg_hr || 0);
+    if (hr > 0) {
+      hrSum += hr;
+      hrCount += 1;
+    }
+  }
+
+  const dailyBurn = Number(appleDaily?.calories_burned || 0);
+  const dailySteps = Number(appleDaily?.steps || 0);
+  return {
+    totalOut: dailyBurn > 0 ? Math.max(dailyBurn, workoutBurnSum) : workoutBurnSum,
+    totalSteps: dailySteps > 0 ? Math.max(dailySteps, workoutStepsSum) : workoutStepsSum,
+    totalDistance,
+    avgHr: hrCount > 0 ? Math.round(hrSum / hrCount) : 0
+  };
 }
 
 function normalizeAppleSleepLog(row) {
@@ -95,6 +153,44 @@ function normalizeAppleSleepLog(row) {
   return { ...row, total_hours: tot, sleep_score: score };
 }
 
+function reconcileSleepLogs(rows) {
+  if (!Array.isArray(rows) || !rows.length) return [];
+  const bestByDate = new Map();
+  for (const raw of rows) {
+    if (!raw) continue;
+    const r = normalizeAppleSleepLog(raw);
+    if (Number(r.total_hours || 0) <= 0) continue;
+    const d = String(r.logged_date || '').slice(0, 10);
+    const hasStages = Number(r.deep_hours || 0) > 0 || Number(r.rem_hours || 0) > 0 || Number(r.light_hours || 0) > 0;
+    const tier = hasStages ? 2 : 1;
+    const prev = bestByDate.get(d);
+    if (!prev || tier > prev.tier || (tier === prev.tier && _isNewerRow(r, prev.row))) {
+      bestByDate.set(d, { tier, row: r });
+    }
+  }
+  return Array.from(bestByDate.values())
+    .map(entry => entry.row)
+    .sort((a, b) => String(b.logged_date || '').localeCompare(String(a.logged_date || '')));
+}
+
+function reconcileWeightLogs(rows) {
+  if (!Array.isArray(rows) || !rows.length) return [];
+  const bestByDate = new Map();
+  for (const r of rows) {
+    if (!r || Number(r.weight_kg || 0) <= 20) continue;
+    const d = String(r.logged_date || '').slice(0, 10);
+    const hasComp = Number(r.body_fat_pct || 0) > 0 || Number(r.muscle_mass_kg || 0) > 0;
+    const tier = hasComp ? 2 : 1;
+    const prev = bestByDate.get(d);
+    if (!prev || tier > prev.tier || (tier === prev.tier && _isNewerRow(r, prev.row))) {
+      bestByDate.set(d, { tier, row: r });
+    }
+  }
+  return Array.from(bestByDate.values())
+    .map(entry => entry.row)
+    .sort((a, b) => String(b.logged_date || '').localeCompare(String(a.logged_date || '')));
+}
+
 async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
   try {
     const qDate = dateStr || new Date().toISOString().split('T')[0];
@@ -103,7 +199,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
     const [foodRes, fitRes, sleepRes, userRes, setRes, protoRes, medRes] = await Promise.all([
       sb.from('food_logs').select('*').eq('user_id', targetUid).eq('logged_date', qDate).order('created_at', { ascending: true }),
       sb.from('fitness_logs').select('*').eq('user_id', targetUid).eq('logged_date', qDate).order('created_at', { ascending: true }),
-      sb.from('sleep_logs').select('*').eq('user_id', targetUid).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(1),
+      sb.from('sleep_logs').select('*').eq('user_id', targetUid).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(25),
       sb.from('users').select('*').eq('id', targetUid).limit(1),
       sb.from('user_settings').select('*').eq('user_id', targetUid).limit(1),
       sb.from('daily_protocols').select('*').eq('user_id', targetUid).eq('protocol_date', qDate),
@@ -112,7 +208,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
 
     const foods = foodRes.data || [];
     const fits = dedupeAppleFitnessLogs(fitRes.data || []);
-    const sleep = normalizeAppleSleepLog((sleepRes.data && sleepRes.data[0]) || null);
+    const sleep = reconcileSleepLogs(sleepRes.data || [])[0] || null;
     const user = (userRes.data && userRes.data[0]) || {};
     const rawSettings = (setRes.data && setRes.data[0]) || {};
     const dateTargetsMap = (rawSettings.date_targets_json && typeof rawSettings.date_targets_json === 'object') ? rawSettings.date_targets_json : {};
@@ -133,8 +229,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
     const targetSteps = settings.step_target || 10000;
     const targetBurn = settings.burn_target_kcal || 500;
 
-    const totalBurn = fits.reduce((acc, f) => acc + (f.calories_burned || 0), 0);
-    const totalSteps = fits.reduce((acc, f) => acc + (f.steps || 0), 0);
+    const { totalOut: totalBurn, totalSteps } = summarizeDailyFitnessMetrics(fits);
     const habitsDone = protocols.filter(p => p.completed).length;
     const habitsTotal = protocols.length;
 
@@ -283,14 +378,14 @@ async function generateMasterBrainResponse(sb, activeUser, activeUserId, questio
     const [foodRes, fitRes, sleepRes, setRes, protoRes] = await Promise.all([
       sb.from('food_logs').select('*').eq('user_id', activeUserId).eq('logged_date', todayStr),
       sb.from('fitness_logs').select('*').eq('user_id', activeUserId).eq('logged_date', todayStr),
-      sb.from('sleep_logs').select('*').eq('user_id', activeUserId).eq('logged_date', todayStr).order('created_at', { ascending: false }).limit(1),
+      sb.from('sleep_logs').select('*').eq('user_id', activeUserId).eq('logged_date', todayStr).order('created_at', { ascending: false }).limit(25),
       sb.from('user_settings').select('*').eq('user_id', activeUserId).limit(1),
       sb.from('daily_protocols').select('*').eq('user_id', activeUserId).eq('protocol_date', todayStr)
     ]);
 
     const foods = foodRes.data || [];
     const fits = dedupeAppleFitnessLogs(fitRes.data || []);
-    const sleep = normalizeAppleSleepLog((sleepRes.data && sleepRes.data[0]) || null);
+    const sleep = reconcileSleepLogs(sleepRes.data || [])[0] || null;
     const rawSettings = (setRes.data && setRes.data[0]) || {};
     const dateTargetsMap = (rawSettings.date_targets_json && typeof rawSettings.date_targets_json === 'object') ? rawSettings.date_targets_json : {};
     const settings = (dateTargetsMap[todayStr] && typeof dateTargetsMap[todayStr] === 'object')
@@ -300,8 +395,7 @@ async function generateMasterBrainResponse(sb, activeUser, activeUserId, questio
 
     const totalCalIn = foods.reduce((acc, f) => acc + (f.calories || 0), 0);
     const totalProtein = Math.round(foods.reduce((acc, f) => acc + (parseFloat(f.protein) || 0), 0));
-    const totalBurn = fits.reduce((acc, f) => acc + (f.calories_burned || 0), 0);
-    const totalSteps = fits.reduce((acc, f) => acc + (f.steps || 0), 0);
+    const { totalOut: totalBurn, totalSteps } = summarizeDailyFitnessMetrics(fits);
     const habitsDone = protocols.filter(p => p.completed).length;
 
     const userWeight = parseFloat(activeUser?.weight_kg || 124.0);
@@ -1396,8 +1490,8 @@ window.FYN_SUPABASE = {
       const [foodRes, fitRes, sleepRes, weightRes, protoRes, setRes, userRes] = await Promise.all([
         sb.from('food_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: true }),
         sb.from('fitness_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: true }),
-        sb.from('sleep_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(1),
-        sb.from('weight_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(1),
+        sb.from('sleep_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(25),
+        sb.from('weight_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(15),
         sb.from('daily_protocols').select('*').in('user_id', userScope).eq('protocol_date', qDate).order('id', { ascending: true }),
         sb.from('user_settings').select('*').in('user_id', userScope).limit(1),
         sb.from('users').select('*').in('id', userScope).limit(1)
@@ -1405,8 +1499,8 @@ window.FYN_SUPABASE = {
 
       const foodItems = foodRes.data || [];
       const fitnessItems = dedupeAppleFitnessLogs(fitRes.data || []);
-      const sleepLog = normalizeAppleSleepLog((sleepRes.data && sleepRes.data[0]) || null);
-      const weightLog = (weightRes.data && weightRes.data[0]) || null;
+      const sleepLog = reconcileSleepLogs(sleepRes.data || [])[0] || null;
+      const weightLog = reconcileWeightLogs(weightRes.data || [])[0] || null;
       const protocols = protoRes.data || [];
       const rawUserTargets = (setRes.data && setRes.data[0]) || { calorie_target: 2150, burn_target_kcal: 500 };
       const dateOverrides = (rawUserTargets.date_targets_json && typeof rawUserTargets.date_targets_json === 'object') ? rawUserTargets.date_targets_json : {};
@@ -1420,10 +1514,7 @@ window.FYN_SUPABASE = {
       const totalFat = foodItems.reduce((acc, f) => acc + (parseFloat(f.fat) || 0), 0);
       const totalFiber = foodItems.reduce((acc, f) => acc + (parseFloat(f.fiber) || 0), 0);
 
-      const totalOut = fitnessItems.reduce((acc, f) => acc + (f.calories_burned || 0), 0);
-      const totalSteps = fitnessItems.reduce((acc, f) => acc + (f.steps || 0), 0);
-      const totalDistance = fitnessItems.reduce((acc, f) => acc + (parseFloat(f.distance_km) || 0), 0);
-      const avgHr = fitnessItems.length > 0 ? Math.round(fitnessItems.reduce((acc, f) => acc + (f.avg_hr || 0), 0) / fitnessItems.length) : 0;
+      const { totalOut, totalSteps, totalDistance, avgHr } = summarizeDailyFitnessMetrics(fitnessItems);
 
       const netCal = totalIn - totalOut;
       const remaining = (userTargets.calorie_target || 2150) - netCal;
@@ -1732,12 +1823,12 @@ window.FYN_SUPABASE = {
       const qDate = params.date || null;
       if (method === 'GET') {
         if (qDate) {
-          const { data } = await sb.from('sleep_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(1);
-          const normList = (data || []).map(normalizeAppleSleepLog);
+          const { data } = await sb.from('sleep_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(25);
+          const normList = reconcileSleepLogs(data || []);
           return { sleep: normList[0] || null, items: normList };
         } else {
-          const { data } = await sb.from('sleep_logs').select('*').in('user_id', userScope).order('logged_date', { ascending: false }).limit(20);
-          const normList = (data || []).map(normalizeAppleSleepLog);
+          const { data } = await sb.from('sleep_logs').select('*').in('user_id', userScope).order('logged_date', { ascending: false }).limit(100);
+          const normList = reconcileSleepLogs(data || []).slice(0, 20);
           return { items: normList, sleep: normList[0] || null };
         }
       }
@@ -1905,11 +1996,13 @@ window.FYN_SUPABASE = {
       const qDate = params.date || null;
       if (method === 'GET') {
         if (qDate) {
-          const { data } = await sb.from('weight_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(1);
-          return { weight: data?.[0] || null, items: data || [] };
+          const { data } = await sb.from('weight_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(15);
+          const clean = reconcileWeightLogs(data || []);
+          return { weight: clean[0] || null, items: clean };
         } else {
-          const { data } = await sb.from('weight_logs').select('*').in('user_id', userScope).order('logged_date', { ascending: false }).limit(20);
-          return { items: data || [], weight: data?.[0] || null };
+          const { data } = await sb.from('weight_logs').select('*').in('user_id', userScope).order('logged_date', { ascending: false }).limit(60);
+          const clean = reconcileWeightLogs(data || []).slice(0, 20);
+          return { items: clean, weight: clean[0] || null };
         }
       }
       if (method === 'POST') {
