@@ -57,6 +57,44 @@ function generateRandomHex(len = 16) {
 // Unified Biometrics & Telemetry Scoring Engine
 // Calculates honest physiological score and syncs public.daily_ai_audits
 // ===================================================================
+function dedupeAppleFitnessLogs(rows) {
+  if (!Array.isArray(rows) || !rows.length) return [];
+  const latestAppleByDate = new Map();
+  for (const r of rows) {
+    if (r && r.activity_type === 'Apple Health Daily Activity') {
+      const d = String(r.logged_date || '').slice(0, 10);
+      const prev = latestAppleByDate.get(d);
+      const rTs = Date.parse(r.created_at || '') || 0;
+      const prevTs = prev ? (Date.parse(prev.created_at || '') || 0) : -1;
+      if (!prev || rTs > prevTs || (rTs === prevTs && Number(r.id || 0) > Number(prev.id || 0))) {
+        latestAppleByDate.set(d, r);
+      }
+    }
+  }
+  return rows.filter(r => {
+    if (!r || r.activity_type !== 'Apple Health Daily Activity') return true;
+    const d = String(r.logged_date || '').slice(0, 10);
+    return latestAppleByDate.get(d) === r;
+  });
+}
+
+function normalizeAppleSleepLog(row) {
+  if (!row || typeof row !== 'object') return row;
+  let tot = Number(row.total_hours || 0);
+  if (tot > 1440) {
+    tot = +(tot / 3600).toFixed(2);
+  } else if (tot > 24) {
+    tot = +(tot / 60).toFixed(2);
+  }
+  const deep = Number(row.deep_hours || 0);
+  const rem = Number(row.rem_hours || 0);
+  let score = Math.round(Number(row.sleep_score || 0));
+  if (score <= 0 && tot > 0) {
+    score = Math.min(98, Math.max(55, Math.round((Math.min(tot, 8.0) / 8.0) * 65 + Math.min(20, (deep + rem) * 6) + 12)));
+  }
+  return { ...row, total_hours: tot, sleep_score: score };
+}
+
 async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
   try {
     const qDate = dateStr || new Date().toISOString().split('T')[0];
@@ -73,8 +111,8 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
     ]);
 
     const foods = foodRes.data || [];
-    const fits = fitRes.data || [];
-    const sleep = (sleepRes.data && sleepRes.data[0]) || null;
+    const fits = dedupeAppleFitnessLogs(fitRes.data || []);
+    const sleep = normalizeAppleSleepLog((sleepRes.data && sleepRes.data[0]) || null);
     const user = (userRes.data && userRes.data[0]) || {};
     const rawSettings = (setRes.data && setRes.data[0]) || {};
     const dateTargetsMap = (rawSettings.date_targets_json && typeof rawSettings.date_targets_json === 'object') ? rawSettings.date_targets_json : {};
@@ -251,8 +289,8 @@ async function generateMasterBrainResponse(sb, activeUser, activeUserId, questio
     ]);
 
     const foods = foodRes.data || [];
-    const fits = fitRes.data || [];
-    const sleep = (sleepRes.data && sleepRes.data[0]) || null;
+    const fits = dedupeAppleFitnessLogs(fitRes.data || []);
+    const sleep = normalizeAppleSleepLog((sleepRes.data && sleepRes.data[0]) || null);
     const rawSettings = (setRes.data && setRes.data[0]) || {};
     const dateTargetsMap = (rawSettings.date_targets_json && typeof rawSettings.date_targets_json === 'object') ? rawSettings.date_targets_json : {};
     const settings = (dateTargetsMap[todayStr] && typeof dateTargetsMap[todayStr] === 'object')
@@ -1366,8 +1404,8 @@ window.FYN_SUPABASE = {
       ]);
 
       const foodItems = foodRes.data || [];
-      const fitnessItems = fitRes.data || [];
-      const sleepLog = (sleepRes.data && sleepRes.data[0]) || null;
+      const fitnessItems = dedupeAppleFitnessLogs(fitRes.data || []);
+      const sleepLog = normalizeAppleSleepLog((sleepRes.data && sleepRes.data[0]) || null);
       const weightLog = (weightRes.data && weightRes.data[0]) || null;
       const protocols = protoRes.data || [];
       const rawUserTargets = (setRes.data && setRes.data[0]) || { calorie_target: 2150, burn_target_kcal: 500 };
@@ -1636,7 +1674,7 @@ window.FYN_SUPABASE = {
       const qDate = params.date || new Date().toISOString().split('T')[0];
       if (method === 'GET') {
         const { data } = await sb.from('fitness_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: true });
-        return { items: data || [] };
+        return { items: dedupeAppleFitnessLogs(data || []) };
       }
       if (method === 'POST') {
         const logDate = body.logged_date || qDate;
@@ -1695,10 +1733,12 @@ window.FYN_SUPABASE = {
       if (method === 'GET') {
         if (qDate) {
           const { data } = await sb.from('sleep_logs').select('*').in('user_id', userScope).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(1);
-          return { sleep: data?.[0] || null, items: data || [] };
+          const normList = (data || []).map(normalizeAppleSleepLog);
+          return { sleep: normList[0] || null, items: normList };
         } else {
           const { data } = await sb.from('sleep_logs').select('*').in('user_id', userScope).order('logged_date', { ascending: false }).limit(20);
-          return { items: data || [], sleep: data?.[0] || null };
+          const normList = (data || []).map(normalizeAppleSleepLog);
+          return { items: normList, sleep: normList[0] || null };
         }
       }
       if (method === 'POST') {

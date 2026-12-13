@@ -18324,29 +18324,56 @@ class FYNApp {
     this._renderAppleHealthModal();
   }
 
+  copyAppleShortcutPrompt(mode = 'fix') {
+    const text = mode === 'full' ? (this._appleShortcutFullPrompt || '') : (this._appleShortcutFixPrompt || '');
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    this.showToast(mode === 'full' ? 'Copied full Shortcuts AI prompt!' : 'Copied "Describe a change" fix prompt!');
+  }
+
   _renderAppleHealthModal() {
     const card = document.getElementById('fynAppleHealthCard');
     if (!card) return;
     const tab = this._appleHealthTab || 'import';
-    const userToken = this.token || localStorage.getItem('fyn_session_token') || '';
-    const originUrl = window.location.origin.includes('localhost')
-      ? `${window.location.origin}/api/health/apple-sync?token=${encodeURIComponent(userToken)}`
-      : `https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/rpc/fyn_apple_health_sync`;
+    const rawUid = Number(this.currentUser?.id || 5);
+    const canonicalUid = (rawUid === 3 || rawUid === 5) ? 5 : rawUid;
+    const sbAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xcmx5aGNnaWxtcW55bnZodW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MjMxNTEsImV4cCI6MjExMTA5OTE1MX0.gJBweQQGwLqaxj5Uu35bgxQQkx_vfKmppoazebV0YqU';
+    const fitnessEndpoint = 'https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/fitness_logs';
+    const sleepEndpoint = 'https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/sleep_logs';
+    const weightEndpoint = 'https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/weight_logs';
 
     const shortcutBody = JSON.stringify({
-      p_token: userToken || 'YOUR_FYN_SESSION_TOKEN',
-      p_payload: {
-        date: this.selectedDate || new Date().toISOString().split('T')[0],
-        steps: 8500,
-        active_kcal: 420,
-        resting_hr: 54,
-        total_sleep_hours: 7.4,
-        deep_hours: 1.5,
-        rem_hours: 1.8,
-        light_hours: 4.1,
-        weight_kg: Number(this.currentUser?.weight_kg) || 72.5
-      }
+      user_id: canonicalUid,
+      activity_type: 'Apple Health Daily Activity',
+      duration_min: 30,
+      calories_burned: 420,
+      avg_hr: 54,
+      distance_km: 0,
+      steps: 8500,
+      notes: 'Apple Health Shortcut Sync',
+      logged_date: this.selectedDate || new Date().toISOString().split('T')[0]
     }, null, 2);
+
+    this._appleShortcutFixPrompt = [
+      `Change the Steps and Active Calories filters from "in the last 1 day" to "Start Date is Today".`,
+      `Replace the single Get contents of URL action with TWO POST JSON requests (both using headers Content-Type: application/json and apikey: ${sbAnonKey}):`,
+      `1) POST to ${fitnessEndpoint} with JSON body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": 30, "calories_burned": ActiveCaloriesInt, "avg_hr": RestingHRInt, "distance_km": 0, "steps": StepsInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}`,
+      `2) POST to ${sleepEndpoint} with JSON body: {"user_id": ${canonicalUid}, "total_hours": SleepSum, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}`
+    ].join('\n');
+
+    this._appleShortcutFullPrompt = [
+      `Build a shortcut named "Sync to FYN":`,
+      `1. Format Current Date as yyyy-MM-dd (SyncDate).`,
+      `2. Find Health Samples: Steps (Start Date is Today), sum and round to Integer (StepsInt).`,
+      `3. Find Health Samples: Active Energy in kcal (Start Date is Today), sum and round to Integer (ActiveKcalInt).`,
+      `4. Find Health Samples: Resting Heart Rate (Latest 1), round to Integer (RestingHRInt).`,
+      `5. Find Health Samples: Weight in kg (last 30 days, Latest 1), round to Tenths (WeightKg).`,
+      `6. Find Health Samples: Sleep (last 1 day), get Duration and sum (SleepDuration).`,
+      `7. POST JSON to ${fitnessEndpoint} with headers Content-Type: application/json and apikey: ${sbAnonKey}, body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": 30, "calories_burned": ActiveKcalInt, "avg_hr": RestingHRInt, "distance_km": 0, "steps": StepsInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
+      `8. POST JSON to ${sleepEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "total_hours": SleepDuration, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
+      `9. POST JSON to ${weightEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "weight_kg": WeightKg, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
+      `10. Show notification "Synced to FYN".`
+    ].join('\n');
 
     const parsed = this._appleParsedDays;
 
@@ -18405,21 +18432,26 @@ class FYNApp {
       ` : `
         <div style="display:flex;flex-direction:column;gap:0.75rem;">
           <div style="font-size:0.78rem;color:#cbd5e1;line-height:1.5;background:rgba(15,23,42,0.75);padding:0.7rem 0.85rem;border-radius:10px;border:1px solid rgba(56,189,248,0.28);">
-            <strong>Automatic Morning &amp; Post-Workout Sync:</strong><br>
+            <strong>24/7 Cloud Auto-Sync (Works Immediately — Zero SQL Setup):</strong><br>
             1. In <strong>Garmin Connect → Settings → Connected Apps</strong>, enable <strong>Apple Health</strong>.<br>
-            2. In iPhone <strong>Shortcuts → Automation → + → Time of Day (8:00 AM daily)</strong>, add <em>Find Health Samples</em> (Steps, Active Energy, Resting Heart Rate, Sleep) → <strong>Get Contents of URL (POST JSON)</strong> using your personal endpoint &amp; template below.
+            2. Already built <em>Sync to FYN</em> in iPhone Shortcuts AI? Tap <strong>Copy "Describe a change" Fix</strong> below and paste it into Shortcuts AI's bottom box, or copy the full prompt for a fresh shortcut.
+          </div>
+
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <button type="button" class="fyn-blue-cta-btn" style="flex:1;min-width:210px;padding:0.62rem 0.9rem;font-size:0.76rem;" onclick="app.copyAppleShortcutPrompt('fix')">✨ Copy "Describe a change" Fix</button>
+            <button type="button" class="fyn-ob-ghost-pill" style="flex:1;min-width:190px;padding:0.6rem 0.9rem;" onclick="app.copyAppleShortcutPrompt('full')">📋 Copy Full Shortcut Prompt</button>
           </div>
 
           <div>
-            <label class="fyn-ob-label">YOUR FYN SYNC WEBHOOK URL</label>
+            <label class="fyn-ob-label">DIRECT FITNESS ENDPOINT (USER ID #${canonicalUid})</label>
             <div style="display:flex;gap:0.4rem;">
-              <input type="text" readonly id="appleHealthWebhookUrl" class="fyn-ob-input" style="font-family:var(--font-mono);font-size:0.72rem;padding:0.48rem 0.65rem;" value="${this.escapeHtmlSafe(originUrl)}">
-              <button type="button" class="fyn-ob-ghost-pill" onclick="navigator.clipboard?.writeText(document.getElementById('appleHealthWebhookUrl').value); app.showToast('Copied Webhook URL!');">Copy</button>
+              <input type="text" readonly id="appleHealthWebhookUrl" class="fyn-ob-input" style="font-family:var(--font-mono);font-size:0.72rem;padding:0.48rem 0.65rem;" value="${this.escapeHtmlSafe(fitnessEndpoint)}">
+              <button type="button" class="fyn-ob-ghost-pill" onclick="navigator.clipboard?.writeText(document.getElementById('appleHealthWebhookUrl').value); app.showToast('Copied Activity Endpoint URL!');">Copy</button>
             </div>
           </div>
 
           <div>
-            <label class="fyn-ob-label">SHORTCUT JSON PAYLOAD TEMPLATE</label>
+            <label class="fyn-ob-label">DIRECT JSON PAYLOAD TEMPLATE (ACTIVITY &amp; STEPS)</label>
             <textarea readonly id="appleHealthJsonTemplate" rows="6" style="width:100%;font-family:var(--font-mono);font-size:0.7rem;padding:0.55rem;border-radius:10px;background:#020617;color:#7dd3fc;border:1px solid rgba(56,189,248,0.35);">${this.escapeHtmlSafe(shortcutBody)}</textarea>
           </div>
 
