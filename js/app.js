@@ -6763,148 +6763,226 @@ class FYNApp {
     ];
   }
 
-  renderExerciseAnimationSvg(motionType, primaryMuscle) {
-    if (motionType === 'squat') {
+  renderExerciseAnimationSvg(motionType, primaryMuscle, exName = '') {
+    const type = String(motionType || 'press').toLowerCase();
+    const pm = String(primaryMuscle || 'Target Muscle');
+    const nameLow = String(exName || '').toLowerCase();
+
+    const legendHeader = (primLbl, secLbl, stepBadge) => `
+      <rect x="0" y="0" width="380" height="230" fill="transparent"/>
+      <g font-family="ui-monospace, Menlo, monospace" font-size="9" font-weight="700">
+        <circle cx="16" cy="16" r="4.5" fill="#f43f5e"/>
+        <text x="26" y="19" fill="#fda4af">TARGET: ${this.escapeHtmlSafe(primLbl.toUpperCase())}</text>
+        <circle cx="16" cy="31" r="4" fill="#38bdf8"/>
+        <text x="26" y="34" fill="#7dd3fc">SYNERGIST: ${this.escapeHtmlSafe(secLbl.toUpperCase())}</text>
+        <rect x="234" y="8" width="134" height="20" rx="10" fill="rgba(14,165,233,0.18)" stroke="rgba(56,189,248,0.6)"/>
+        <text x="301" y="21" text-anchor="middle" fill="#e0f2fe">${this.escapeHtmlSafe(stepBadge)}</text>
+      </g>
+    `;
+
+    if (type === 'squat') {
       return `
-        <svg viewBox="0 0 100 80" width="100%" height="100%">
-          <rect x="15" y="65" width="70" height="4" fill="var(--border-medium)" rx="2"/>
-          <!-- Squatting figure animated -->
-          <g class="svg-squat-anim">
-            <line x1="50" y1="20" x2="50" y2="40" stroke="var(--text-primary)" stroke-width="4" stroke-linecap="round"/>
-            <circle cx="50" cy="14" r="6" fill="var(--text-primary)"/>
-            <!-- Barbell on back -->
-            <rect x="25" y="20" width="50" height="3" fill="#ffffff" rx="1.5"/>
-            <circle cx="27" cy="21.5" r="5" fill="#a3a3a3"/>
-            <circle cx="73" cy="21.5" r="5" fill="#a3a3a3"/>
-            <!-- Legs flexing with quad activation highlight -->
-            <path d="M50 40 L40 52 L36 65" stroke="#22c55e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M50 40 L60 52 L64 65" stroke="#22c55e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <svg viewBox="0 0 380 230" width="100%" height="100%" role="img" aria-label="Anatomical Squat & Machine Biomechanics">
+          ${legendHeader(pm || 'Quads + Glutes', 'Core & Calves', 'PATH: KNEE OVER TOE')}
+          <defs>
+            <linearGradient id="bodySkin" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
+            <linearGradient id="steelMach" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#64748b"/><stop offset="100%" stop-color="#334155"/></linearGradient>
+          </defs>
+          <!-- 45-degree Hack Squat / Smith Machine Frame -->
+          <rect x="52" y="198" width="276" height="8" rx="4" fill="#1e293b" stroke="#475569"/>
+          <line x1="88" y1="198" x2="178" y2="48" stroke="url(#steelMach)" stroke-width="7" stroke-linecap="round"/>
+          <line x1="112" y1="198" x2="202" y2="48" stroke="#475569" stroke-width="3" stroke-dasharray="4 4"/>
+          <polygon points="228,198 286,162 292,172 242,198" fill="#334155" stroke="#64748b"/>
+          <text x="275" y="192" font-family="ui-monospace" font-size="8" fill="#94a3b8">HEEL DRIVE</text>
+          <!-- Moving Sled & Sculpted Anatomical Athlete -->
+          <g class="bio-hack-sled">
+            <!-- Back Pad + Shoulder Pads -->
+            <rect x="115" y="92" width="18" height="74" rx="6" transform="rotate(31 124 129)" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.6"/>
+            <rect x="136" y="76" width="26" height="14" rx="5" fill="#334155" stroke="#94a3b8"/>
+            <!-- Plate Weight Stack on Carriage -->
+            <circle cx="110" cy="112" r="18" fill="#0f172a" stroke="#64748b" stroke-width="3"/>
+            <circle cx="110" cy="112" r="6" fill="#38bdf8"/>
+            <!-- Sculpted Human Head & Neck -->
+            <circle cx="164" cy="68" r="11" fill="url(#bodySkin)" stroke="#94a3b8"/>
+            <!-- Torso + Activated Core -->
+            <path d="M156 80 L176 88 L194 146 L172 152 Z" fill="url(#bodySkin)" stroke="#cbd5e1" stroke-width="1.2"/>
+            <path d="M174 108 Q186 125 182 142" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+            <!-- Glute Target Activation -->
+            <ellipse cx="176" cy="150" rx="14" ry="11" fill="#f43f5e" opacity="0.82" class="bio-pulse-target"/>
+            <!-- Quad Femur + Highlighted Vastus Medialis/Lateralis -->
+            <path d="M180 152 Q218 142 238 146 L232 162 Q204 166 176 160 Z" fill="url(#bodySkin)" stroke="#cbd5e1"/>
+            <path d="M188 149 Q214 143 233 148 Q226 158 190 156 Z" fill="#f43f5e" class="bio-pulse-target"/>
+            <!-- Tibia / Calf -> Foot planted on Angled Footplate -->
+            <path d="M236 150 L258 178 L272 170 L244 146 Z" fill="url(#bodySkin)" stroke="#cbd5e1"/>
+            <path d="M238 158 L250 172" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
           </g>
+          <!-- Force Vector Arrow -->
+          <line x1="258" y1="176" x2="212" y2="104" stroke="#22c55e" stroke-width="2" stroke-dasharray="4 3"/>
+          <text x="195" y="192" font-family="ui-monospace" font-size="8" fill="#22c55e" font-weight="700">90°+ KNEE FLEXION • FULL DEPTH</text>
           <style>
-            .svg-squat-anim {
-              animation: squatCycle 2.4s ease-in-out infinite;
-              transform-origin: 50px 65px;
-            }
-            @keyframes squatCycle {
-              0%, 100% { transform: translateY(0); }
-              50% { transform: translateY(14px) scaleY(0.85); }
-            }
+            .bio-hack-sled { animation: bioHackMove 2.6s ease-in-out infinite; }
+            .bio-pulse-target { animation: bioMuscleGlow 1.3s ease-in-out infinite alternate; }
+            @keyframes bioHackMove { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-26px, 34px); } }
+            @keyframes bioMuscleGlow { from { opacity: 0.55; } to { opacity: 1; } }
           </style>
         </svg>
       `;
-    } else if (motionType === 'press') {
+    } else if (type === 'press') {
+      const isIncline = nameLow.includes('incline');
       return `
-        <svg viewBox="0 0 100 80" width="100%" height="100%">
-          <!-- Bench -->
-          <rect x="25" y="55" width="50" height="6" fill="var(--border-strong)" rx="2"/>
-          <line x1="32" y1="61" x2="32" y2="72" stroke="var(--border-medium)" stroke-width="3"/>
-          <line x1="68" y1="61" x2="68" y2="72" stroke="var(--border-medium)" stroke-width="3"/>
-          <!-- Torso on bench -->
-          <line x1="32" y1="52" x2="62" y2="52" stroke="#22c55e" stroke-width="6" stroke-linecap="round"/>
-          <circle cx="26" cy="52" r="5" fill="var(--text-primary)"/>
-          <!-- Barbell Pressing -->
-          <g class="svg-press-anim">
-            <line x1="15" y1="26" x2="85" y2="26" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
-            <rect x="18" y="18" width="6" height="16" fill="#a3a3a3" rx="1"/>
-            <rect x="76" y="18" width="6" height="16" fill="#a3a3a3" rx="1"/>
-            <!-- Arms driving -->
-            <path d="M42 52 L44 32 L40 26" stroke="var(--text-primary)" stroke-width="3" stroke-linecap="round"/>
-            <path d="M55 52 L53 32 L57 26" stroke="var(--text-primary)" stroke-width="3" stroke-linecap="round"/>
+        <svg viewBox="0 0 380 230" width="100%" height="100%" role="img" aria-label="Anatomical Bench Press & Muscle Activation">
+          ${legendHeader(isIncline ? 'Upper Clavicular Pec' : 'Pectoralis Major', 'Ant. Delts & Triceps', isIncline ? '30° INCLINE • 45° TUCK' : 'SCAPULAR RETRACTION')}
+          <!-- Gym Floor & Bench Apparatus -->
+          <rect x="46" y="198" width="288" height="7" rx="3.5" fill="#1e293b" stroke="#475569"/>
+          <line x1="115" y1="168" x2="115" y2="198" stroke="#64748b" stroke-width="6"/>
+          <line x1="262" y1="168" x2="262" y2="198" stroke="#64748b" stroke-width="6"/>
+          <!-- Seat & Backrest (30° Incline if Incline Dumbbell Press, else Flat Bench) -->
+          ${isIncline ? `
+            <rect x="215" y="158" width="54" height="12" rx="5" fill="#334155" stroke="#64748b"/>
+            <rect x="108" y="128" width="112" height="13" rx="6" transform="rotate(-24 164 134)" fill="#334155" stroke="#38bdf8" stroke-opacity="0.55"/>
+          ` : `
+            <rect x="102" y="156" width="174" height="13" rx="6" fill="#334155" stroke="#38bdf8" stroke-opacity="0.55"/>
+          `}
+          <!-- Sculpted Human Legs Planted Firmly (5-Point Contact) -->
+          <path d="M236 154 L276 154 L290 198 L272 198 L264 168 L232 168 Z" fill="#334155" stroke="#94a3b8"/>
+          <text x="278" y="192" font-family="ui-monospace" font-size="8" fill="#38bdf8">FEET DRIVE</text>
+          <!-- Sculpted Torso, Head & Scapular Arch -->
+          ${isIncline ? `
+            <circle cx="114" cy="96" r="12" fill="#475569" stroke="#cbd5e1"/>
+            <path d="M126 102 L222 148 L212 164 L118 118 Z" fill="#475569" stroke="#cbd5e1"/>
+            <!-- Highlighted Upper Pectoralis Target + Anterior Deltoid -->
+            <ellipse cx="152" cy="112" rx="19" ry="10" transform="rotate(24 152 112)" fill="#f43f5e" class="bio-pulse-target"/>
+            <circle cx="136" cy="108" r="9" fill="#38bdf8" opacity="0.8"/>
+          ` : `
+            <circle cx="106" cy="144" r="12" fill="#475569" stroke="#cbd5e1"/>
+            <path d="M118 138 L224 142 L224 156 L118 156 Z" fill="#475569" stroke="#cbd5e1"/>
+            <!-- Highlighted Mid/Lower Pectoralis + Ant Delt -->
+            <ellipse cx="156" cy="142" rx="22" ry="9" fill="#f43f5e" class="bio-pulse-target"/>
+            <circle cx="136" cy="142" r="9" fill="#38bdf8" opacity="0.8"/>
+          `}
+          <!-- Optimal J-Curve / Dumbbell Convergent Arc Guide -->
+          <path d="M156 116 Q160 76 156 52" stroke="#22c55e" stroke-width="2" stroke-dasharray="4 3" fill="none"/>
+          <!-- Moving Upper Arm, Forearm & Dumbbell / Barbell -->
+          <g class="${isIncline ? 'bio-press-incline' : 'bio-press-flat'}">
+            <path d="M138 112 L152 84 L156 54" stroke="#e2e8f0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+            <!-- Secondary Tricep Highlight along upper arm -->
+            <path d="M140 107 L150 86" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round"/>
+            <!-- Barbell / Dumbbell -->
+            <rect x="132" y="45" width="48" height="7" rx="3" fill="#e2e8f0"/>
+            <rect x="128" y="38" width="9" height="21" rx="2.5" fill="#94a3b8" stroke="#38bdf8"/>
+            <rect x="175" y="38" width="9" height="21" rx="2.5" fill="#94a3b8" stroke="#38bdf8"/>
           </g>
+          <text x="188" y="216" text-anchor="middle" font-family="ui-monospace" font-size="8.5" fill="#94a3b8" font-weight="700">PACK SCAPULAE • LOWER 3s WITH ELBOWS AT 45° • DRIVE THROUGH CHEST</text>
           <style>
-            .svg-press-anim {
-              animation: pressCycle 2.2s ease-in-out infinite;
-            }
-            @keyframes pressCycle {
-              0%, 100% { transform: translateY(0); }
-              50% { transform: translateY(18px); }
-            }
+            .bio-press-incline { animation: bioPressInc 2.4s ease-in-out infinite; }
+            .bio-press-flat { animation: bioPressFlat 2.4s ease-in-out infinite; }
+            .bio-pulse-target { animation: bioMuscleGlow 1.2s ease-in-out infinite alternate; }
+            @keyframes bioPressInc { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(4px, 38px); } }
+            @keyframes bioPressFlat { 0%, 100% { transform: translate(0, 26px); } 50% { transform: translate(-2px, 60px); } }
+            @keyframes bioMuscleGlow { from { opacity: 0.55; } to { opacity: 1; } }
           </style>
         </svg>
       `;
-    } else if (motionType === 'pull') {
+    } else if (type === 'pull') {
       return `
-        <svg viewBox="0 0 100 80" width="100%" height="100%">
-          <!-- Machine frame -->
-          <line x1="50" y1="5" x2="50" y2="20" stroke="var(--border-medium)" stroke-width="3"/>
-          <rect x="42" y="62" width="16" height="6" fill="var(--border-strong)" rx="2"/>
-          <!-- Seated Lifter with Lat highlight -->
-          <circle cx="50" cy="38" r="5" fill="var(--text-primary)"/>
-          <line x1="50" y1="43" x2="50" y2="60" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
-          <!-- Moving Pulldown Bar -->
-          <g class="svg-pull-anim">
-            <path d="M20 18 Q50 15 80 18" stroke="#ffffff" stroke-width="3" fill="none" stroke-linecap="round"/>
-            <line x1="50" y1="5" x2="50" y2="17" stroke="var(--border-strong)" stroke-width="1.5" stroke-dasharray="2 2"/>
-            <!-- Arms gripping -->
-            <line x1="50" y1="43" x2="30" y2="18" stroke="var(--text-primary)" stroke-width="3" stroke-linecap="round"/>
-            <line x1="50" y1="43" x2="70" y2="18" stroke="var(--text-primary)" stroke-width="3" stroke-linecap="round"/>
+        <svg viewBox="0 0 380 230" width="100%" height="100%" role="img" aria-label="Anatomical Lat Pulldown Machine & Back Activation">
+          ${legendHeader(pm || 'Latissimus Dorsi', 'Biceps & Mid-Traps', 'ELBOWS TO HIPS')}
+          <!-- Lat Pulldown Machine Tower + Top Pulley + Knee Pad -->
+          <rect x="46" y="198" width="288" height="7" rx="3.5" fill="#1e293b" stroke="#475569"/>
+          <rect x="138" y="38" width="10" height="160" rx="3" fill="#334155" stroke="#64748b"/>
+          <rect x="138" y="36" width="84" height="9" rx="3" fill="#475569"/>
+          <circle cx="206" cy="46" r="7" fill="#38bdf8"/>
+          <!-- Weight Stack -->
+          <rect x="104" y="96" width="28" height="80" rx="3" fill="#0f172a" stroke="#64748b"/>
+          <rect x="106" y="114" width="24" height="46" fill="#334155" class="bio-weight-stack"/>
+          <!-- Machine Seat & Knee Lock Roller -->
+          <rect x="182" y="156" width="52" height="10" rx="4" fill="#334155"/>
+          <line x1="208" y1="166" x2="208" y2="198" stroke="#475569" stroke-width="5"/>
+          <circle cx="192" cy="138" r="7" fill="#38bdf8" stroke="#94a3b8"/>
+          <!-- Athlete Seated Facing Machine (15° Thoracic Lean Back) -->
+          <path d="M196 156 L176 156 L174 196 L188 196 L188 168 L212 166 Z" fill="#475569" stroke="#cbd5e1"/>
+          <path d="M198 156 L220 96 L200 90 L186 154 Z" fill="#475569" stroke="#cbd5e1"/>
+          <circle cx="212" cy="76" r="11" fill="#475569" stroke="#cbd5e1"/>
+          <!-- Sculpted Glowing Latissimus Dorsi Wing + Mid-Back Traps -->
+          <path d="M204 98 Q224 114 208 144 Q194 128 196 102 Z" fill="#f43f5e" class="bio-pulse-target"/>
+          <!-- Moving Cable, Lat Bar, and Arms with Bicep Highlight -->
+          <g class="bio-pull-bar">
+            <line x1="206" y1="46" x2="206" y2="66" stroke="#7dd3fc" stroke-width="2" stroke-dasharray="3 2"/>
+            <path d="M172 68 Q206 62 240 68" stroke="#e2e8f0" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <!-- Arms pulling cleanly down to upper chest -->
+            <path d="M208 94 L188 78 L178 68" stroke="#e2e8f0" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+            <path d="M196 86 L186 78" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
           </g>
+          <text x="190" y="216" text-anchor="middle" font-family="ui-monospace" font-size="8.5" fill="#94a3b8" font-weight="700">DEPRESS SHOULDERS DOWN FIRST • DRIVE ELBOWS STRAIGHT TOWARD RIBS</text>
           <style>
-            .svg-pull-anim {
-              animation: pullCycle 2.3s ease-in-out infinite;
-            }
-            @keyframes pullCycle {
-              0%, 100% { transform: translateY(0); }
-              50% { transform: translateY(16px); }
-            }
+            .bio-pull-bar { animation: bioPullBar 2.4s ease-in-out infinite; }
+            .bio-weight-stack { animation: bioStackLift 2.4s ease-in-out infinite; }
+            .bio-pulse-target { animation: bioMuscleGlow 1.2s ease-in-out infinite alternate; }
+            @keyframes bioPullBar { 0%, 100% { transform: translateY(-10px); } 50% { transform: translateY(30px); } }
+            @keyframes bioStackLift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+            @keyframes bioMuscleGlow { from { opacity: 0.55; } to { opacity: 1; } }
           </style>
         </svg>
       `;
-    } else if (motionType === 'curl') {
+    } else if (type === 'curl') {
       return `
-        <svg viewBox="0 0 100 80" width="100%" height="100%">
-          <!-- Torso -->
-          <circle cx="50" cy="18" r="6" fill="var(--text-primary)"/>
-          <line x1="50" y1="24" x2="50" y2="58" stroke="var(--text-primary)" stroke-width="5" stroke-linecap="round"/>
-          <line x1="50" y1="58" x2="42" y2="74" stroke="var(--border-medium)" stroke-width="3"/>
-          <line x1="50" y1="58" x2="58" y2="74" stroke="var(--border-medium)" stroke-width="3"/>
-          <!-- Upper Arm Pinned -->
-          <line x1="50" y1="28" x2="44" y2="44" stroke="var(--text-primary)" stroke-width="4" stroke-linecap="round"/>
-          <!-- Forearm & Dumbbell Curling -->
-          <g class="svg-curl-anim">
-            <!-- Bicep muscle peak highlight -->
-            <circle cx="44" cy="40" r="4" fill="#22c55e"/>
-            <line x1="44" y1="44" x2="44" y2="60" stroke="var(--text-primary)" stroke-width="3.5" stroke-linecap="round"/>
-            <!-- Dumbbell -->
-            <rect x="36" y="58" width="16" height="6" fill="#a3a3a3" rx="1.5"/>
-            <line x1="44" y1="56" x2="44" y2="66" stroke="#ffffff" stroke-width="2"/>
+        <svg viewBox="0 0 380 230" width="100%" height="100%" role="img" aria-label="Anatomical Arm Curl Biomechanics">
+          ${legendHeader(pm || 'Biceps Brachii', 'Brachialis & Forearms', 'ELBOW PINNED AT SIDE')}
+          <rect x="64" y="198" width="252" height="7" rx="3.5" fill="#1e293b" stroke="#475569"/>
+          <!-- Sculpted Standing Torso + Shoulder -->
+          <circle cx="176" cy="56" r="12" fill="#475569" stroke="#cbd5e1"/>
+          <path d="M162 72 L192 72 L188 142 L166 142 Z" fill="#475569" stroke="#cbd5e1"/>
+          <path d="M168 142 L164 198 L178 198 L178 144 Z" fill="#334155" stroke="#94a3b8"/>
+          <path d="M186 142 L192 198 L204 198 L194 142 Z" fill="#334155" stroke="#94a3b8"/>
+          <!-- Stationary Upper Arm + Glowing Bicep Peak -->
+          <path d="M180 78 L184 122" stroke="#e2e8f0" stroke-width="11" stroke-linecap="round"/>
+          <ellipse cx="187" cy="100" rx="6.5" ry="14" fill="#f43f5e" class="bio-pulse-target"/>
+          <!-- Elbow Pin Marker -->
+          <circle cx="184" cy="122" r="4.5" fill="#22c55e"/>
+          <text x="136" y="125" font-family="ui-monospace" font-size="8" fill="#22c55e" font-weight="700">PINNED</text>
+          <!-- Animated Forearm & Dumbbell Arc -->
+          <g class="bio-arm-curl">
+            <path d="M184 122 L188 164" stroke="#e2e8f0" stroke-width="8.5" stroke-linecap="round"/>
+            <path d="M186 132 L188 156" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+            <rect x="176" y="160" width="24" height="10" rx="3" fill="#94a3b8" stroke="#38bdf8"/>
           </g>
+          <text x="190" y="216" text-anchor="middle" font-family="ui-monospace" font-size="8.5" fill="#94a3b8" font-weight="700">ZERO TORSO SWING • SQUEEZE BICEP PEAK 1s • 3s NEGATIVE</text>
           <style>
-            .svg-curl-anim {
-              transform-origin: 44px 44px;
-              animation: curlCycle 2.1s ease-in-out infinite;
-            }
-            @keyframes curlCycle {
-              0%, 100% { transform: rotate(0deg); }
-              50% { transform: rotate(-95deg); }
-            }
+            .bio-arm-curl { transform-origin: 184px 122px; animation: bioCurlArc 2.2s ease-in-out infinite; }
+            .bio-pulse-target { animation: bioMuscleGlow 1.1s ease-in-out infinite alternate; }
+            @keyframes bioCurlArc { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-110deg); } }
+            @keyframes bioMuscleGlow { from { opacity: 0.55; } to { opacity: 1; } }
           </style>
         </svg>
       `;
     } else {
-      // Hinge / Deadlift motion
+      // Romanian Deadlift / Posterior Chain Hinge
       return `
-        <svg viewBox="0 0 100 80" width="100%" height="100%">
-          <rect x="15" y="68" width="70" height="3" fill="var(--border-medium)" rx="1.5"/>
-          <g class="svg-hinge-anim">
-            <circle cx="48" cy="22" r="5" fill="var(--text-primary)"/>
-            <line x1="48" y1="27" x2="48" y2="48" stroke="#22c55e" stroke-width="4.5" stroke-linecap="round"/>
-            <line x1="48" y1="48" x2="44" y2="68" stroke="var(--text-primary)" stroke-width="3.5" stroke-linecap="round"/>
-            <line x1="48" y1="48" x2="54" y2="68" stroke="var(--text-primary)" stroke-width="3.5" stroke-linecap="round"/>
-            <!-- Barbell -->
-            <line x1="26" y1="52" x2="74" y2="52" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
-            <circle cx="30" cy="52" r="7" fill="#a3a3a3"/>
-            <circle cx="70" cy="52" r="7" fill="#a3a3a3"/>
+        <svg viewBox="0 0 380 230" width="100%" height="100%" role="img" aria-label="Anatomical Romanian Deadlift Hinge Biomechanics">
+          ${legendHeader(pm || 'Hamstrings & Glutes', 'Erector Spinae & Grip', 'HIP HINGE • NEUTRAL SPINE')}
+          <rect x="52" y="198" width="276" height="7" rx="3.5" fill="#1e293b" stroke="#475569"/>
+          <!-- Stationary Legs with Hamstring Target Glow -->
+          <path d="M168 128 L184 128 L194 198 L178 198 L172 152 Z" fill="#475569" stroke="#cbd5e1"/>
+          <path d="M166 136 Q160 158 168 176" stroke="#f43f5e" stroke-width="6.5" stroke-linecap="round" class="bio-pulse-target"/>
+          <ellipse cx="168" cy="128" rx="12" ry="9" fill="#f43f5e" class="bio-pulse-target"/>
+          <!-- Hip Guide Line -->
+          <line x1="115" y1="126" x2="180" y2="126" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <text x="108" y="122" font-family="ui-monospace" font-size="8" fill="#22c55e" font-weight="700">PUSH HIPS BACK</text>
+          <!-- Animated Hinged Neutral Torso & Barbell Tracking Shins -->
+          <g class="bio-rdl-hinge">
+            <path d="M170 124 L172 72 L188 72 L184 124 Z" fill="#475569" stroke="#cbd5e1"/>
+            <line x1="173" y1="78" x2="173" y2="118" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="180" cy="56" r="11" fill="#475569" stroke="#cbd5e1"/>
+            <path d="M180 82 L192 132" stroke="#e2e8f0" stroke-width="7.5" stroke-linecap="round"/>
+            <circle cx="194" cy="136" r="16" fill="#0f172a" stroke="#64748b" stroke-width="3.5"/>
+            <circle cx="194" cy="136" r="5" fill="#38bdf8"/>
           </g>
+          <text x="190" y="216" text-anchor="middle" font-family="ui-monospace" font-size="8.5" fill="#94a3b8" font-weight="700">SLIDE BAR DOWN THIGHS TO MID-SHIN • SNAP HIPS THROUGH WITH GLUTES</text>
           <style>
-            .svg-hinge-anim {
-              transform-origin: 48px 68px;
-              animation: hingeCycle 2.5s ease-in-out infinite;
-            }
-            @keyframes hingeCycle {
-              0%, 100% { transform: translateY(0) rotate(0deg); }
-              50% { transform: translateY(12px) rotate(18deg); }
-            }
+            .bio-rdl-hinge { transform-origin: 174px 124px; animation: bioRdlTilt 2.5s ease-in-out infinite; }
+            .bio-pulse-target { animation: bioMuscleGlow 1.25s ease-in-out infinite alternate; }
+            @keyframes bioRdlTilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(56deg); } }
+            @keyframes bioMuscleGlow { from { opacity: 0.55; } to { opacity: 1; } }
           </style>
         </svg>
       `;
@@ -7100,13 +7178,13 @@ class FYNApp {
         const animationHtml = ex.showDemo ? `
           <div class="exercise-visual-demo">
             <div class="exercise-animation-stage">
-              ${this.renderExerciseAnimationSvg(ex.motionType, ex.primaryMuscle)}
+              ${this.renderExerciseAnimationSvg(ex.motionType, ex.primaryMuscle, ex.name)}
             </div>
-            <div class="exercise-cues-text">
-              <div><strong>Setup:</strong> ${ex.cues ? ex.cues.setup : 'Position joint alignments and grip bar with packed scapula.'}</div>
-              <div><strong>Execution:</strong> ${ex.cues ? ex.cues.execution : 'Control eccentric phase, contract target muscles powerfully.'}</div>
-              <div><strong>Breathing:</strong> ${ex.cues ? ex.cues.breathing : 'Inhale on descent; exhale forcefully on exertion.'}</div>
-              <div><strong>Avoid:</strong> ${ex.cues ? ex.cues.mistakes : 'Excessive momentum or joint hyperextension.'}</div>
+            <div class="fyn-biomech-step-list">
+              <div class="fyn-biomech-step-pill is-key"><span class="fyn-biomech-step-tag">01 SETUP</span> ${this.escapeHtmlSafe(ex.cues ? ex.cues.setup : 'Anchor feet, retract scapulae & lock spine angle.')}</div>
+              <div class="fyn-biomech-step-pill is-key"><span class="fyn-biomech-step-tag">02 EXECUTION</span> ${this.escapeHtmlSafe(ex.cues ? ex.cues.execution : 'Control 3s eccentric, drive powerfully along target vector.')}</div>
+              <div class="fyn-biomech-step-pill"><span class="fyn-biomech-step-tag">03 BREATHING</span> ${this.escapeHtmlSafe(ex.cues ? ex.cues.breathing : 'Inhale & brace core before rep; exhale past sticking point.')}</div>
+              <div class="fyn-biomech-step-pill"><span class="fyn-biomech-step-tag">✕ AVOID</span> ${this.escapeHtmlSafe(ex.cues ? ex.cues.mistakes : 'Excessive momentum or losing target muscle tension.')}</div>
             </div>
           </div>
         ` : '';
@@ -17901,26 +17979,74 @@ class FYNApp {
     `;
   }
 
+  selectFreestyleScienceSplit(presetKey) {
+    const map = {
+      push: ['Chest', 'Shoulders', 'Triceps'],
+      pull: ['Back', 'Biceps', 'Forearms'],
+      legs: ['Legs', 'Glutes', 'Abs'],
+      arms: ['Biceps', 'Triceps', 'Forearms'],
+      clear: []
+    };
+    this.selectedFreestyleMuscles = [...(map[presetKey] || [])];
+    document.querySelectorAll('#fynSciencePresetRow .fyn-science-preset-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-preset') === presetKey && presetKey !== 'clear');
+    });
+    this._syncFreestyleUiState();
+  }
+
   toggleFreestyleMuscle(muscle) {
     if (!this.selectedFreestyleMuscles) this.selectedFreestyleMuscles = [];
     const idx = this.selectedFreestyleMuscles.indexOf(muscle);
     if (idx >= 0) this.selectedFreestyleMuscles.splice(idx, 1);
     else this.selectedFreestyleMuscles.push(muscle);
 
+    document.querySelectorAll('#fynSciencePresetRow .fyn-science-preset-btn').forEach(b => b.classList.remove('active'));
+    this._syncFreestyleUiState();
+  }
+
+  _syncFreestyleUiState() {
+    const sel = this.selectedFreestyleMuscles || [];
     document.querySelectorAll('#fynFreestyleMuscleGrid .fyn-muscle-tile').forEach(btn => {
-      btn.classList.toggle('active', this.selectedFreestyleMuscles.includes(btn.getAttribute('data-muscle')));
+      btn.classList.toggle('active', sel.includes(btn.getAttribute('data-muscle')));
     });
 
-    const count = this.selectedFreestyleMuscles.length;
+    const count = sel.length;
     const badge = document.getElementById('fynFreestyleSelectedBadge');
     const hint = document.getElementById('fynFreestylePreviewHint');
     const startBtn = document.getElementById('fynFreestyleStartBtn');
+    const banner = document.getElementById('fynFreestyleScienceBanner');
 
     if (badge) badge.textContent = `${count} SELECTED`;
+
+    const hasPush = sel.some(m => ['Chest', 'Shoulders', 'Triceps'].includes(m));
+    const hasPull = sel.some(m => ['Back', 'Biceps', 'Forearms'].includes(m));
+    const hasLegs = sel.some(m => ['Legs', 'Glutes'].includes(m));
+
+    if (banner) {
+      if (count === 0) {
+        banner.style.display = 'none';
+      } else {
+        banner.style.display = 'block';
+        if (count >= 4 || (hasPush && hasPull && hasLegs)) {
+          banner.className = 'fyn-science-banner is-warn';
+          banner.innerHTML = `<strong>⚠️ CNS &amp; Recovery Science Alert (${count} groups):</strong> You cannot effectively train conflicting Push, Pull, and Leg systems at peak intensity in one session — later lifts suffer ~25% drop in motor-unit recruitment. Tap <strong>Push Day</strong>, <strong>Pull Day</strong>, or <strong>Leg Day</strong> above for optimal hypertrophy.`;
+        } else if (hasPush && hasPull) {
+          banner.className = 'fyn-science-banner is-warn';
+          banner.innerHTML = `<strong>⚡ Push + Pull Overlap Detected:</strong> Pairing heavy pressing (${sel.filter(m => ['Chest', 'Shoulders', 'Triceps'].includes(m)).join(' + ')}) with pulling (${sel.filter(m => ['Back', 'Biceps', 'Forearms'].includes(m)).join(' + ')}) raises systemic CNS fatigue. Use a dedicated <strong>Push Day</strong> or <strong>Pull Day</strong> split unless deliberately running low-volume supersets (auto-capped to 2 lifts/group).`;
+        } else if ((hasPush || hasPull) && hasLegs) {
+          banner.className = 'fyn-science-banner is-warn';
+          banner.innerHTML = `<strong>🔄 Upper + Lower Blood-Flow Shift:</strong> Alternating heavy upper lifts with Legs redirects blood volume away from the target muscle bed. Dedicated <strong>Leg Day</strong> gives superior lower-body stimulus.`;
+        } else {
+          banner.className = 'fyn-science-banner';
+          banner.innerHTML = `<strong>🧬 Optimal Exercise-Science Split (${sel.join(' + ')}):</strong> Synergistic agonist/assister pairing preserves peak mechanical tension and allows clean 48-hour recovery.`;
+        }
+      }
+    }
+
     if (hint) {
       hint.textContent = count === 0
-        ? 'Tap 1–4 muscle groups to synthesize your workout'
-        : `Synthesizing: ${this.selectedFreestyleMuscles.join(' + ')} (calibrated to your strength baseline)`;
+        ? 'Tap Push / Pull / Leg Day preset or pick 1–3 synergistic muscles'
+        : `Synthesizing: ${sel.join(' + ')} (calibrated to your strength baseline)`;
     }
     if (startBtn) {
       startBtn.disabled = count === 0;
@@ -18013,6 +18139,11 @@ class FYNApp {
         if (!spec) return;
         const w1 = spec.wt;
         const w2 = spec.wt > 0 ? Math.max(2.5, +(spec.wt + (spec.wt >= 30 ? 5 : 2)).toFixed(1)) : 0;
+        const nLow = String(ex.name || '').toLowerCase();
+        ex.motionType = /squat|leg press|extension/.test(nLow) ? 'squat'
+          : (/deadlift|rdl|thrust|leg curl/.test(nLow) ? 'hinge'
+          : (/pulldown|row|face pull/.test(nLow) ? 'pull'
+          : (/curl|raise|crunch/.test(nLow) ? 'curl' : 'press')));
         ex.primaryMuscle = spec.group;
         ex.sets = [
           { id: `s_${Date.now()}_${i}_1`, type: '1', prev: `${w1} kg × ${spec.reps}`, weight: w1, reps: spec.reps, completed: false, isPr: false },
@@ -18138,12 +18269,11 @@ class FYNApp {
 
     if (mode === 'anim') {
       const svg = typeof this.renderExerciseAnimationSvg === 'function'
-        ? this.renderExerciseAnimationSvg(spec.exObj.motionType || 'press', spec.exObj.primaryMuscle || 'Chest')
+        ? this.renderExerciseAnimationSvg(spec.exObj.motionType || 'press', spec.exObj.primaryMuscle || 'Chest', spec.exObj.name || '')
         : '';
       stage.innerHTML = `
-        <div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem;padding:1rem;background:radial-gradient(circle at center, rgba(14,165,233,0.16), #020617);">
-          <div style="transform:scale(1.35);">${svg}</div>
-          <div style="font-family:var(--font-mono);font-size:0.72rem;color:#7dd3fc;font-weight:700;margin-top:0.5rem;">LIVE BIOMECHANICAL PATH • ${(spec.exObj.motionType || 'COMPOUND').toUpperCase()}</div>
+        <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:0.4rem;background:radial-gradient(circle at center, rgba(14,165,233,0.14), #070c17);">
+          ${svg}
         </div>
       `;
       return;

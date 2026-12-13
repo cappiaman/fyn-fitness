@@ -3119,17 +3119,53 @@ body.light-theme .mountain-facets line {
 }
 
 .exercise-animation-stage {
-  width: 140px;
-  height: 110px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
+  width: min(100%, 360px);
+  height: 224px;
+  background: radial-gradient(circle at 50% 35%, rgba(14, 165, 233, 0.14), #070c17 75%);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   overflow: hidden;
   flex-shrink: 0;
+}
+
+.fyn-biomech-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1;
+  min-width: 240px;
+}
+
+.fyn-biomech-step-pill {
+  padding: 0.48rem 0.68rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.78rem;
+  line-height: 1.42;
+}
+body.light-theme .fyn-biomech-step-pill {
+  background: rgba(248, 250, 252, 0.9);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+.fyn-biomech-step-pill.is-key {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.09);
+}
+.fyn-biomech-step-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #38bdf8;
+  letter-spacing: 0.08em;
+  margin-right: 0.35rem;
+}
+body.light-theme .fyn-biomech-step-tag {
+  color: #0284c7;
 }
 
 /* Kinematic Moving Weights Animation */
@@ -8134,6 +8170,83 @@ body.light-theme .fyn-auth-glass-dialog input {
   border-color: #38bdf8;
   background: rgba(14, 165, 233, 0.2);
   color: #7dd3fc;
+}
+
+/* Exercise-Science Split Presets & Advisory Banner */
+.fyn-science-presets-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.fyn-science-presets-lbl {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #38bdf8;
+  margin-right: 0.15rem;
+}
+body.light-theme .fyn-science-presets-lbl {
+  color: #0284c7;
+}
+
+.fyn-science-preset-btn {
+  padding: 0.38rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2e8f0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+body.light-theme .fyn-science-preset-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.fyn-science-preset-btn:hover {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+.fyn-science-preset-btn.active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+}
+body.light-theme .fyn-science-preset-btn.active {
+  border-color: #0284c7;
+  background: rgba(14, 165, 233, 0.14);
+  color: #0369a1;
+}
+
+.fyn-science-banner {
+  margin-bottom: 0.9rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(14, 165, 233, 0.1);
+  color: #e0f2fe;
+}
+body.light-theme .fyn-science-banner {
+  background: rgba(14, 165, 233, 0.09);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0c4a6e;
+}
+.fyn-science-banner.is-warn {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.11);
+  color: #fde68a;
+}
+body.light-theme .fyn-science-banner.is-warn {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(217, 119, 6, 0.55);
+  color: #78350f;
 }
 
 /* Exercise Form Demonstration Modal */

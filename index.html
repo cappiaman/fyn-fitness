@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.41-grocery-pack-serving">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.42-biomech-science">
 </head>
 <body class="unauth-mode">
 
@@ -916,6 +916,15 @@
                 <span class="fyn-blue-count-pill" id="fynFreestyleSelectedBadge">0 SELECTED</span>
               </div>
 
+              <div class="fyn-science-presets-row" id="fynSciencePresetRow">
+                <span class="fyn-science-presets-lbl">SCIENCE SPLITS:</span>
+                <button type="button" class="fyn-science-preset-btn" data-preset="push" onclick="app.selectFreestyleScienceSplit('push')">⚡ Push Day (Chest · Shld · Tri)</button>
+                <button type="button" class="fyn-science-preset-btn" data-preset="pull" onclick="app.selectFreestyleScienceSplit('pull')">🧲 Pull Day (Back · Bi · Forearms)</button>
+                <button type="button" class="fyn-science-preset-btn" data-preset="legs" onclick="app.selectFreestyleScienceSplit('legs')">🦵 Leg Day (Quads · Glutes · Core)</button>
+                <button type="button" class="fyn-science-preset-btn" data-preset="arms" onclick="app.selectFreestyleScienceSplit('arms')">💪 Arms Focus (Bi · Tri · Forearms)</button>
+                <button type="button" class="fyn-science-preset-btn" data-preset="clear" onclick="app.selectFreestyleScienceSplit('clear')">Clear</button>
+              </div>
+
               <div class="fyn-muscle-grid-3x3" id="fynFreestyleMuscleGrid">
                 <button type="button" class="fyn-muscle-tile" data-muscle="Chest" onclick="app.toggleFreestyleMuscle('Chest')"><span>Chest</span><span class="fyn-muscle-check">✓</span></button>
                 <button type="button" class="fyn-muscle-tile" data-muscle="Back" onclick="app.toggleFreestyleMuscle('Back')"><span>Back</span><span class="fyn-muscle-check">✓</span></button>
@@ -927,6 +936,8 @@
                 <button type="button" class="fyn-muscle-tile" data-muscle="Glutes" onclick="app.toggleFreestyleMuscle('Glutes')"><span>Glutes</span><span class="fyn-muscle-check">✓</span></button>
                 <button type="button" class="fyn-muscle-tile" data-muscle="Abs" onclick="app.toggleFreestyleMuscle('Abs')"><span>Abs</span><span class="fyn-muscle-check">✓</span></button>
               </div>
+
+              <div id="fynFreestyleScienceBanner" class="fyn-science-banner" style="display: none;"></div>
 
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
                 <span id="fynFreestylePreviewHint" class="fyn-glass-hint">Tap 1–4 muscle groups to synthesize your workout</span>
@@ -5232,9 +5243,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.41-grocery-pack-serving"></script>
-  <script src="js/outing-menu-db.js?v=5.9.41-grocery-pack-serving"></script>
-  <script src="js/supabase-client.js?v=5.9.41-grocery-pack-serving"></script>
-  <script src="js/app.js?v=5.9.41-grocery-pack-serving"></script>
+  <script src="js/nutrition-engine.js?v=5.9.42-biomech-science"></script>
+  <script src="js/outing-menu-db.js?v=5.9.42-biomech-science"></script>
+  <script src="js/supabase-client.js?v=5.9.42-biomech-science"></script>
+  <script src="js/app.js?v=5.9.42-biomech-science"></script>
 </body>
 </html>
