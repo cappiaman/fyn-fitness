@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.38-night-day-polish">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.40-demo-final">
 </head>
 <body class="unauth-mode">
 
@@ -1367,23 +1367,26 @@
             </div>
           </div>
 
-          <!-- Quick Add: My Whey Protein (Avvatar Original Whey — 1, 1.5, 2 Scoops) -->
+          <!-- Quick Add: Customizable Protein Shake (1, 1.5, 2 Scoops) -->
           <div class="whey-quick-card" id="myWheyQuickCard">
             <div class="whey-quick-header">
               <div style="display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 220px;">
-                <img src="images/recipes/whey-shake.jpg" alt="Avvatar Whey Protein" class="whey-thumb-avatar" loading="lazy">
+                <img src="images/recipes/whey-shake.jpg" alt="Protein Shake" class="whey-thumb-avatar" loading="lazy">
                 <div>
                   <div class="whey-quick-title-row">
-                    <strong class="whey-quick-title">Avvatar Original Whey Protein</strong>
-                    <span class="whey-quick-pill">1 Scoop = 35g · 28g P</span>
+                    <strong class="whey-quick-title" id="wheyQuickTitle">My Whey Protein Shake</strong>
+                    <span class="whey-quick-pill" id="wheyQuickPill">1 Scoop = 35g · 28g P</span>
                   </div>
-                  <div class="whey-quick-sub">
-                    Per scoop (35g): <strong>143 kcal</strong> · 28.0g P · 3.0g C · 2.1g F · Na 75mg · Ca 170mg
+                  <div class="whey-quick-sub" id="wheyQuickSub">
+                    Per scoop (35g): <strong>143 kcal</strong> · 28.0g P · 3.0g C · 2.1g F
                   </div>
                 </div>
               </div>
               <div class="whey-quick-controls">
-                <select id="wheyQuickMealType" aria-label="Meal type for Whey Protein" class="whey-meal-select">
+                <button type="button" class="grocery-mini-btn" onclick="app.openCustomShakeModal()" title="Customize your own protein brand, scoop weight, and macros">
+                  ⚙️ Customize Shake
+                </button>
+                <select id="wheyQuickMealType" aria-label="Meal type for Protein Shake" class="whey-meal-select">
                   <option value="Snack" selected>Snack / Post-Workout</option>
                   <option value="Breakfast">Breakfast</option>
                   <option value="Lunch">Lunch</option>
@@ -1395,21 +1398,21 @@
                 </label>
               </div>
             </div>
-            <div class="whey-scoop-grid">
+            <div class="whey-scoop-grid" id="wheyScoopGrid">
               <button type="button" class="whey-scoop-btn" data-scoops="1" onclick="app.logMyWheyProtein(1)">
                 <div class="whey-scoop-top"><strong>1 Scoop</strong><span>35g</span></div>
                 <div class="whey-scoop-macros"><strong>143 kcal</strong> · 28.0g P</div>
-                <div class="whey-scoop-micro">3.0g C · 2.1g F · 170mg Ca</div>
+                <div class="whey-scoop-micro">3.0g C · 2.1g F</div>
               </button>
               <button type="button" class="whey-scoop-btn is-popular" data-scoops="1.5" onclick="app.logMyWheyProtein(1.5)">
                 <div class="whey-scoop-top"><strong>1.5 Scoops</strong><span>52.5g</span></div>
                 <div class="whey-scoop-macros"><strong>214 kcal</strong> · 42.0g P</div>
-                <div class="whey-scoop-micro">4.5g C · 3.2g F · 255mg Ca</div>
+                <div class="whey-scoop-micro">4.5g C · 3.2g F</div>
               </button>
               <button type="button" class="whey-scoop-btn" data-scoops="2" onclick="app.logMyWheyProtein(2)">
                 <div class="whey-scoop-top"><strong>2 Scoops</strong><span>70g</span></div>
                 <div class="whey-scoop-macros"><strong>286 kcal</strong> · 56.0g P</div>
-                <div class="whey-scoop-micro">6.0g C · 4.2g F · 340mg Ca</div>
+                <div class="whey-scoop-micro">6.0g C · 4.2g F</div>
               </button>
             </div>
           </div>
@@ -1727,7 +1730,7 @@
             <div class="panel-header collapsible-food-header" onclick="app.toggleThreeMealPlan()" role="button" tabindex="0" aria-expanded="false" aria-controls="threeMealPlanBody">
               <div class="panel-title">
                 <i data-lucide="calendar" style="width: 18px; height: 18px;"></i>
-                <span>Aman Yadav's Three-Meal Plan</span>
+                <span id="threeMealPlanHeading">Daily Three-Meal Plan</span>
                 <span class="dt-pill" id="threeMealPlanCountBadge">Saved</span>
               </div>
               <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;" onclick="event.stopPropagation()">
@@ -4238,7 +4241,7 @@
        MODAL 3: AUTH LOGIN / CREATE ACCOUNT / FORGOT & RESET PASSWORD
        =================================================================== -->
   <div id="authModal" class="modal-overlay" style="z-index: 1100;" onclick="app.closeAuthModalIfOutside(event)">
-    <div class="modal-dialog">
+    <div class="modal-dialog fyn-auth-glass-dialog">
       <div class="modal-header">
         <h3 class="modal-title" id="authModalTitle">Client Account Access</h3>
         <button class="modal-close-btn" onclick="app.closeAuthModal()"><i data-lucide="x" style="width: 18px; height: 18px;"></i></button>
@@ -5194,14 +5197,21 @@
   </div>
 
   <!-- Supabase Cloud JS SDK -->
+  <!-- ===================================================================
+       CUSTOMIZE PROTEIN SHAKE MODAL (Multi-User Personalized 1/1.5/2 Scoop)
+       =================================================================== -->
+  <div id="fynCustomShakeOverlay" class="fyn-demo-modal-overlay" role="dialog" aria-modal="true" aria-label="Customize Protein Shake" style="display: none;" onclick="if (event.target === this) app.closeCustomShakeModal()">
+    <div id="fynCustomShakeCard" class="fyn-demo-modal-card" style="max-width: 480px;"></div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Client-Side OCR Engine for Garmin/Apple Health Telemetry -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.38-night-day-polish"></script>
-  <script src="js/outing-menu-db.js?v=5.9.38-night-day-polish"></script>
-  <script src="js/supabase-client.js?v=5.9.38-night-day-polish"></script>
-  <script src="js/app.js?v=5.9.38-night-day-polish"></script>
+  <script src="js/nutrition-engine.js?v=5.9.40-demo-final"></script>
+  <script src="js/outing-menu-db.js?v=5.9.40-demo-final"></script>
+  <script src="js/supabase-client.js?v=5.9.40-demo-final"></script>
+  <script src="js/app.js?v=5.9.40-demo-final"></script>
 </body>
 </html>

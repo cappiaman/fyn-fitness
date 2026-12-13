@@ -310,6 +310,7 @@ class FYNApp {
     this.populateProfileForm(user);
     this.populateTargetsForm(user);
     this.hydrateAlarmsAndWaterFromCloud();
+    this.renderUserPersonalizationUi(user);
   }
 
   populateProfileForm(user) {
@@ -6429,6 +6430,7 @@ class FYNApp {
         this.token = res.token;
         localStorage.setItem('fyn_session_token', res.token);
         const newUid = res.user?.id || 'pending';
+        localStorage.setItem('fyn_onboarding_prefill', JSON.stringify({ name, phone }));
         localStorage.setItem(`fyn_onboarding_pending_${newUid}`, '1');
         localStorage.setItem('fyn_onboarding_just_registered', '1');
         this.closeAuthModal();
@@ -10882,23 +10884,169 @@ class FYNApp {
     }
   }
 
+  getCustomShakeProfile() {
+    const uid = this.currentUser?.id || 'guest';
+    const def = {
+      name: 'Avvatar Original Whey Protein',
+      scoopGrams: 35,
+      calories: 143,
+      protein: 28.0,
+      carbs: 3.0,
+      fat: 2.1,
+      fiber: 0.0,
+      groceryItem: 'Avvatar Unflavoured Whey'
+    };
+    try {
+      const raw = localStorage.getItem(`fyn_custom_shake_${uid}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { ...def, ...parsed };
+      }
+    } catch (_) {}
+    return def;
+  }
+
+  renderUserPersonalizationUi(user = this.currentUser) {
+    const headingEl = document.getElementById('threeMealPlanHeading');
+    if (headingEl && user) {
+      const uname = String(user.username || '').toLowerCase();
+      const firstName = String(user.name || user.username || 'My').trim().split(' ')[0];
+      headingEl.textContent = uname === 'aman' ? "Aman Yadav's Three-Meal Plan" : `${firstName}'s Daily Three-Meal Plan`;
+    }
+    this.renderMyWheyQuickCard();
+  }
+
+  renderMyWheyQuickCard() {
+    const p = this.getCustomShakeProfile();
+    const g1 = +(Number(p.scoopGrams) || 35).toFixed(1);
+    const cal1 = Math.round(Number(p.calories) || 0);
+    const pro1 = +(Number(p.protein) || 0).toFixed(1);
+    const carb1 = +(Number(p.carbs) || 0).toFixed(1);
+    const fat1 = +(Number(p.fat) || 0).toFixed(1);
+
+    const tEl = document.getElementById('wheyQuickTitle');
+    const pillEl = document.getElementById('wheyQuickPill');
+    const subEl = document.getElementById('wheyQuickSub');
+    const gridEl = document.getElementById('wheyScoopGrid');
+
+    if (tEl) tEl.textContent = p.name;
+    if (pillEl) pillEl.textContent = `1 Scoop = ${g1}g · ${pro1}g P`;
+    if (subEl) subEl.innerHTML = `Per scoop (${g1}g): <strong>${cal1} kcal</strong> · ${pro1}g P · ${carb1}g C · ${fat1}g F`;
+
+    if (gridEl) {
+      const tiers = [
+        { mult: 1, label: '1 Scoop', pop: false },
+        { mult: 1.5, label: '1.5 Scoops', pop: true },
+        { mult: 2, label: '2 Scoops', pop: false }
+      ];
+      gridEl.innerHTML = tiers.map(t => `
+        <button type="button" class="whey-scoop-btn ${t.pop ? 'is-popular' : ''}" data-scoops="${t.mult}" onclick="app.logMyWheyProtein(${t.mult})">
+          <div class="whey-scoop-top"><strong>${t.label}</strong><span>${+(g1 * t.mult).toFixed(1)}g</span></div>
+          <div class="whey-scoop-macros"><strong>${Math.round(cal1 * t.mult)} kcal</strong> · ${+(pro1 * t.mult).toFixed(1)}g P</div>
+          <div class="whey-scoop-micro">${+(carb1 * t.mult).toFixed(1)}g C · ${+(fat1 * t.mult).toFixed(1)}g F</div>
+        </button>
+      `).join('');
+    }
+  }
+
+  openCustomShakeModal() {
+    const overlay = document.getElementById('fynCustomShakeOverlay');
+    const card = document.getElementById('fynCustomShakeCard');
+    if (!overlay || !card) return;
+    const p = this.getCustomShakeProfile();
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;">
+        <div>
+          <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>PERSONAL PROTEIN SHAKE</span></div>
+          <h3 style="font-size:1.15rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">Customize Your 1-Tap Shake</h3>
+        </div>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeCustomShakeModal()">✕ CLOSE</button>
+      </div>
+      <form onsubmit="app.saveCustomShakeModal(event)" style="display:flex;flex-direction:column;gap:0.75rem;">
+        <div>
+          <label class="fyn-ob-label" for="csShakeName">PROTEIN BRAND / SHAKE NAME</label>
+          <input type="text" id="csShakeName" class="fyn-ob-input" value="${this.escapeHtmlSafe(p.name)}" required placeholder="e.g. Optimum Nutrition Gold Standard Whey">
+        </div>
+        <div class="fyn-ob-grid-2">
+          <div>
+            <label class="fyn-ob-label" for="csScoopGrams">1 SCOOP WEIGHT (G)</label>
+            <input type="number" step="0.5" min="5" max="150" id="csScoopGrams" class="fyn-ob-input" value="${p.scoopGrams}" required>
+          </div>
+          <div>
+            <label class="fyn-ob-label" for="csCalories">CALORIES / SCOOP</label>
+            <input type="number" step="1" min="10" max="1000" id="csCalories" class="fyn-ob-input" value="${p.calories}" required>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.5rem;">
+          <div>
+            <label class="fyn-ob-label" for="csProtein">PROTEIN (G)</label>
+            <input type="number" step="0.1" min="0" id="csProtein" class="fyn-ob-input" value="${p.protein}" required>
+          </div>
+          <div>
+            <label class="fyn-ob-label" for="csCarbs">CARBS (G)</label>
+            <input type="number" step="0.1" min="0" id="csCarbs" class="fyn-ob-input" value="${p.carbs}">
+          </div>
+          <div>
+            <label class="fyn-ob-label" for="csFat">FAT (G)</label>
+            <input type="number" step="0.1" min="0" id="csFat" class="fyn-ob-input" value="${p.fat}">
+          </div>
+          <div>
+            <label class="fyn-ob-label" for="csFiber">FIBER (G)</label>
+            <input type="number" step="0.1" min="0" id="csFiber" class="fyn-ob-input" value="${p.fiber || 0}">
+          </div>
+        </div>
+        <div>
+          <label class="fyn-ob-label" for="csGroceryItem">AUTO-DEDUCT GROCERY NAME (OPTIONAL)</label>
+          <input type="text" id="csGroceryItem" class="fyn-ob-input" value="${this.escapeHtmlSafe(p.groceryItem || '')}" placeholder="e.g. Whey Protein">
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:0.25rem;">
+          <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeCustomShakeModal()">Cancel</button>
+          <button type="submit" class="fyn-blue-cta-btn" style="padding:0.65rem 1.2rem;">SAVE SHAKE PROFILE</button>
+        </div>
+      </form>
+    `;
+    overlay.style.display = 'flex';
+  }
+
+  closeCustomShakeModal() {
+    const overlay = document.getElementById('fynCustomShakeOverlay');
+    if (overlay) overlay.style.display = 'none';
+  }
+
+  saveCustomShakeModal(e) {
+    e.preventDefault();
+    const uid = this.currentUser?.id || 'guest';
+    const updated = {
+      name: (document.getElementById('csShakeName')?.value || '').trim() || 'Custom Protein Shake',
+      scoopGrams: Math.max(5, parseFloat(document.getElementById('csScoopGrams')?.value) || 35),
+      calories: Math.max(10, parseFloat(document.getElementById('csCalories')?.value) || 140),
+      protein: Math.max(0, parseFloat(document.getElementById('csProtein')?.value) || 25),
+      carbs: Math.max(0, parseFloat(document.getElementById('csCarbs')?.value) || 0),
+      fat: Math.max(0, parseFloat(document.getElementById('csFat')?.value) || 0),
+      fiber: Math.max(0, parseFloat(document.getElementById('csFiber')?.value) || 0),
+      groceryItem: (document.getElementById('csGroceryItem')?.value || '').trim()
+    };
+    localStorage.setItem(`fyn_custom_shake_${uid}`, JSON.stringify(updated));
+    this.renderMyWheyQuickCard();
+    this.closeCustomShakeModal();
+    this.showToast(`Saved "${updated.name}" (${updated.scoopGrams}g / ${updated.protein}g P per scoop)!`);
+  }
+
   async logMyWheyProtein(scoops = 1) {
     const sc = parseFloat(scoops) || 1;
-    const grams = +(35 * sc).toFixed(1);
+    const p = this.getCustomShakeProfile();
+    const grams = +(Number(p.scoopGrams || 35) * sc).toFixed(1);
     const scoopLabel = sc === 1 ? '1 Scoop' : `${sc} Scoops`;
-    const dishName = `Avvatar Original Whey Protein (${scoopLabel} · ${grams}g)`;
-    const cal = Math.round(142.9 * sc);
-    const protein = +(28.0 * sc).toFixed(1);
-    const carbs = +(3.0 * sc).toFixed(1);
-    const fat = +(2.1 * sc).toFixed(1);
-    const sodium = Math.round(75 * sc);
-    const calcium = Math.round(170 * sc);
-    const chol = +(5.6 * sc).toFixed(1);
-    const vitA = Math.round(19 * sc);
+    const dishName = `${p.name} (${scoopLabel} · ${grams}g)`;
+    const cal = Math.round(Number(p.calories || 143) * sc);
+    const protein = +(Number(p.protein || 28) * sc).toFixed(1);
+    const carbs = +(Number(p.carbs || 3) * sc).toFixed(1);
+    const fat = +(Number(p.fat || 2.1) * sc).toFixed(1);
+    const fiber = +(Number(p.fiber || 0) * sc).toFixed(1);
     const mealType = document.getElementById('wheyQuickMealType')?.value || 'Snack';
     const loggedTime = new Date().toTimeString().substring(0, 5);
     const loggedDate = document.getElementById('foodLoggedDate')?.value || this.selectedDate || new Date().toISOString().split('T')[0];
-    const notes = `Parag Label (${grams}g): ${cal} kcal · P ${protein}g · C ${carbs}g · F ${fat}g · Na ${sodium}mg · Ca ${calcium}mg · Chol ${chol}mg · Vit A ${vitA}mcg`;
+    const notes = `Custom Shake (${grams}g): ${cal} kcal · P ${protein}g · C ${carbs}g · F ${fat}g · Fib ${fiber}g`;
     const fillOnly = !!document.getElementById('wheyQuickFillOnly')?.checked;
 
     if (fillOnly) {
@@ -10911,7 +11059,7 @@ class FYNApp {
       setVal('foodProtein', protein);
       setVal('foodCarbs', carbs);
       setVal('foodFat', fat);
-      setVal('foodFiber', 0);
+      setVal('foodFiber', fiber);
       setVal('foodNotes', notes);
       if (typeof this.resetFoodPortionBase === 'function') this.resetFoodPortionBase();
       const noteEl = document.getElementById('mainFoodAiResultNote');
@@ -10932,10 +11080,10 @@ class FYNApp {
       protein: protein,
       carbs: carbs,
       fat: fat,
-      fiber: 0,
+      fiber: fiber,
       items: [
         {
-          ingredient: `Avvatar Original Whey Protein (${scoopLabel})`,
+          ingredient: `${p.name} (${scoopLabel})`,
           quantity: `${grams}g`,
           calories: cal,
           protein: protein,
@@ -10944,7 +11092,7 @@ class FYNApp {
         }
       ],
       notes: notes,
-      ingredients_deduct: [{ name: 'Avvatar Unflavoured Whey', qty: grams, unit: 'g' }],
+      ingredients_deduct: p.groceryItem ? [{ name: p.groceryItem, qty: grams, unit: 'g' }] : [],
       logged_date: loggedDate
     };
 
@@ -16532,15 +16680,44 @@ class FYNApp {
         </div>
       </div>
 
+      <!-- Customize Name, Notes & Prep Details for Any User -->
+      <div class="cook-section-box" style="margin-bottom:0.25rem;">
+        <div class="cook-section-head">
+          <strong style="font-size:0.82rem;">✏️ Customize Recipe Title &amp; Add Ingredient</strong>
+        </div>
+        <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:0.45rem;margin-bottom:0.45rem;">
+          <input type="text" id="cookEditTitleInput" value="${this.escapeHtmlSafe(r.name || '')}" onchange="app.cookModalState.recipe.name=this.value.trim()||app.cookModalState.recipe.name;" placeholder="Recipe Name..." style="padding:0.42rem 0.6rem;border-radius:8px;border:1px solid var(--border-light);background:var(--bg-surface);color:var(--text-primary);font-size:0.8rem;">
+          <input type="text" id="cookAddIngName" placeholder="+ Ingredient (e.g. 100g tofu)" style="padding:0.42rem 0.6rem;border-radius:8px;border:1px solid var(--border-light);background:var(--bg-surface);color:var(--text-primary);font-size:0.8rem;">
+        </div>
+        <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+          <input type="number" id="cookAddIngQty" placeholder="Grams (e.g. 100)" min="1" step="1" style="width:125px;padding:0.38rem 0.55rem;border-radius:8px;border:1px solid var(--border-light);background:var(--bg-surface);color:var(--text-primary);font-size:0.78rem;">
+          <button type="button" class="grocery-mini-btn" onclick="app.addCookModalCustomIngredient()">+ Add Ingredient</button>
+          <button type="button" class="grocery-mini-btn" onclick="app.saveCookModalToFolder()">💾 Save Custom Recipe</button>
+        </div>
+      </div>
+
       <!-- Actions -->
       <div style="display:flex;gap:0.55rem;flex-wrap:wrap;">
         <button type="button" class="btn-primary" onclick="app.logCookModalRecipe()" style="flex:2;min-width:200px;">
           ✅ Log ${sc}× Recipe (${cal} kcal · ${p}g P)
         </button>
-        ${!r._isCustomSaved ? `<button type="button" class="btn-secondary" onclick="app.saveCookModalToFolder()" style="flex:1;min-width:150px;">💾 Save Copy to Folder</button>` : ''}
+        <button type="button" class="btn-secondary" onclick="app.saveCookModalToFolder()" style="flex:1;min-width:150px;">💾 Save to My Cookbook</button>
       </div>
     `;
     this.refreshIcons();
+  }
+
+  addCookModalCustomIngredient() {
+    const st = this.cookModalState;
+    if (!st) return;
+    const nameEl = document.getElementById('cookAddIngName');
+    const qtyEl = document.getElementById('cookAddIngQty');
+    const rawName = (nameEl?.value || '').trim();
+    if (!rawName) return;
+    const qty = Math.max(1, parseFloat(qtyEl?.value) || 50);
+    st.ingredients.push({ name: rawName, qty, unit: 'g', cal: 0, p: 0, c: 0, f: 0 });
+    this.showToast(`Added ${qty}g ${rawName} to recipe!`);
+    this.renderRecipeCookModal();
   }
 
   setCookScale(mult) {
@@ -16775,12 +16952,18 @@ class FYNApp {
 
   _initOnboardingState() {
     const u = this.currentUser || {};
+    let prefill = {};
+    try { prefill = JSON.parse(localStorage.getItem('fyn_onboarding_prefill') || '{}'); } catch (_) {}
+    const resolvedName = (u.name || prefill.name || u.username || '').trim();
+    const resolvedPhone = (u.phone || prefill.phone || '').trim();
+    const hasContact = Boolean(resolvedName.length >= 2 && resolvedPhone.replace(/\D/g, '').length >= 7);
     const curW = Number(u.weight_kg) > 0 ? Number(u.weight_kg) : 70;
     const curH = Number(u.height_cm) > 0 ? Number(u.height_cm) : 175;
     this.onboardingState = {
       step: 1,
-      name: u.name || u.username || '',
-      phone: u.phone || '+91 ',
+      skipContactStep: hasContact,
+      name: resolvedName,
+      phone: resolvedPhone || '+91 ',
       targetWeightKg: Math.max(45, +(curW - 5).toFixed(1)),
       heightCm: curH,
       weightKg: curW,
@@ -16798,6 +16981,15 @@ class FYNApp {
         row: { mode: 'slider', kg10rm: 0, wt: 45, reps: 10 }
       }
     };
+  }
+
+  _obUpdateRangeSlider(fillId, valId, rawVal, min, max, formatLocale = false) {
+    const num = Number(rawVal) || 0;
+    const pct = Math.max(0, Math.min(100, ((num - min) / (max - min)) * 100));
+    const fillEl = document.getElementById(fillId);
+    if (fillEl) fillEl.style.width = `${pct.toFixed(1)}%`;
+    const valEl = document.getElementById(valId);
+    if (valEl) valEl.textContent = formatLocale ? num.toLocaleString() : String(num);
   }
 
   openOnboardingWizard(resetState = false) {
@@ -16878,12 +17070,9 @@ class FYNApp {
 
   obUpdateStrengthSlider(liftKey, val) {
     if (!this.onboardingState) return;
-    const num = Math.max(0, Math.min(220, parseFloat(val) || 0));
+    const num = Math.max(0, Math.min(200, parseFloat(val) || 0));
     this.onboardingState.strength[liftKey].kg10rm = num;
-    const readout = document.getElementById(`obStrengthVal_${liftKey}`);
-    if (readout) readout.textContent = num;
-    const slider = document.getElementById(`obStrengthSlider_${liftKey}`);
-    if (slider) slider.style.setProperty('--slider-pct', `${Math.round((num / 200) * 100)}%`);
+    this._obUpdateRangeSlider(`obStrengthFill_${liftKey}`, `obStrengthVal_${liftKey}`, num, 0, 200, false);
   }
 
   obUpdateStrengthWtReps(liftKey, field, val) {
@@ -16945,7 +17134,17 @@ class FYNApp {
     const stage = document.getElementById('fynOnboardingStage');
     if (!stage || !this.onboardingState) return;
     const s = this.onboardingState;
-    const step = s.step || 1;
+    const skipContact = Boolean(s.skipContactStep);
+    const flowSteps = skipContact ? [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+    let step = s.step || 1;
+    if (skipContact && step === 2) {
+      step = 3;
+      s.step = 3;
+    }
+    const flowIdx = Math.max(0, flowSteps.indexOf(step));
+    const displayStep = flowIdx + 1;
+    const totalSteps = flowSteps.length;
+    const prevStep = flowIdx > 0 ? flowSteps[flowIdx - 1] : 1;
 
     const topBarHtml = step === 1 ? `
       <div class="fyn-ob-topbar">
@@ -16955,13 +17154,13 @@ class FYNApp {
     ` : `
       <div class="fyn-ob-topbar">
         <div class="fyn-ob-step-left">
-          <button type="button" class="fyn-ob-back-btn" onclick="app.obGoToStep(${step - 1})" aria-label="Previous step">←</button>
-          <span class="fyn-ob-step-tag">STEP ${String(step).padStart(2, '0')} / 13</span>
+          <button type="button" class="fyn-ob-back-btn" onclick="app.obGoToStep(${prevStep})" aria-label="Previous step">←</button>
+          <span class="fyn-ob-step-tag">STEP ${String(displayStep).padStart(2, '0')} / ${totalSteps}</span>
         </div>
         <div class="fyn-ob-dots">
-          ${Array.from({ length: 13 }, (_, idx) => {
+          ${flowSteps.map((_, idx) => {
             const n = idx + 1;
-            const cls = n < step ? 'done' : (n === step ? 'active' : '');
+            const cls = n < displayStep ? 'done' : (n === displayStep ? 'active' : '');
             return `<span class="fyn-ob-dot ${cls}"></span>`;
           }).join('')}
         </div>
@@ -16979,10 +17178,10 @@ class FYNApp {
           </div>
           <h1 class="fyn-ob-title" style="font-size: clamp(1.85rem, 5vw, 2.55rem);">Build your perfect workout &amp; nutrition plan.</h1>
           <p class="fyn-ob-sub" style="font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.14em; text-transform: uppercase;">
-            2 MINUTES • 12 QUESTIONS • ADAPTIVE BLUEPRINT
+            2 MINUTES • ${totalSteps - 1} QUESTIONS • ADAPTIVE BLUEPRINT
           </p>
           <div style="width: 100%; max-width: 420px; margin-top: 1rem;">
-            <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(2)">BEGIN</button>
+            <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(${skipContact ? 3 : 2})">BEGIN</button>
           </div>
         </div>
       `;
@@ -17077,14 +17276,17 @@ class FYNApp {
         </div>
       `;
     } else if (step === 7) {
-      const pct = Math.round(((s.daysPerWeek - 2) / 4) * 100);
+      const pct = Math.max(0, Math.min(100, ((s.daysPerWeek - 2) / 4) * 100));
       bodyHtml = `
         <h2 class="fyn-ob-title">How many days per week can you work out?</h2>
         <div class="fyn-ob-glass fyn-ob-hero-stat">
           <span id="obDaysVal">${s.daysPerWeek}</span> <span style="font-size:1.3rem;color:#93c5fd;">days</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:0.45rem;">
-          <input type="range" min="2" max="6" step="1" value="${s.daysPerWeek}" class="fyn-ob-slider" style="--slider-pct:${pct}%;" oninput="app.obUpdateField('daysPerWeek', parseInt(this.value,10)); document.getElementById('obDaysVal').textContent=this.value; this.style.setProperty('--slider-pct', Math.round(((this.value-2)/4)*100)+'%');">
+          <div class="fyn-ob-slider-wrap">
+            <div class="fyn-ob-slider-track"><div id="obDaysFill" class="fyn-ob-slider-fill" style="width:${pct.toFixed(1)}%;"></div></div>
+            <input type="range" min="2" max="6" step="1" value="${s.daysPerWeek}" class="fyn-ob-slider" oninput="app.obUpdateField('daysPerWeek', parseInt(this.value,10)); app._obUpdateRangeSlider('obDaysFill','obDaysVal',this.value,2,6,false);">
+          </div>
           <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:0.72rem;color:#64748b;">
             <span>2 days</span><span>6 days</span>
           </div>
@@ -17110,14 +17312,17 @@ class FYNApp {
         </div>
       `;
     } else if (step === 9) {
-      const pct = Math.round(((s.dailySteps - 2000) / 18000) * 100);
+      const pct = Math.max(0, Math.min(100, ((s.dailySteps - 2000) / 18000) * 100));
       bodyHtml = `
         <h2 class="fyn-ob-title">How many steps do you usually take in a day?</h2>
         <div class="fyn-ob-glass fyn-ob-hero-stat">
           <span id="obStepsVal">${Number(s.dailySteps).toLocaleString()}</span> <span style="font-size:1.3rem;color:#93c5fd;">steps</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:0.45rem;">
-          <input type="range" min="2000" max="20000" step="500" value="${s.dailySteps}" class="fyn-ob-slider" style="--slider-pct:${pct}%;" oninput="app.obUpdateField('dailySteps', parseInt(this.value,10)); document.getElementById('obStepsVal').textContent=Number(this.value).toLocaleString(); this.style.setProperty('--slider-pct', Math.round(((this.value-2000)/18000)*100)+'%');">
+          <div class="fyn-ob-slider-wrap">
+            <div class="fyn-ob-slider-track"><div id="obStepsFill" class="fyn-ob-slider-fill" style="width:${pct.toFixed(1)}%;"></div></div>
+            <input type="range" min="2000" max="20000" step="500" value="${s.dailySteps}" class="fyn-ob-slider" oninput="app.obUpdateField('dailySteps', parseInt(this.value,10)); app._obUpdateRangeSlider('obStepsFill','obStepsVal',this.value,2000,20000,true);">
+          </div>
           <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:0.72rem;color:#64748b;">
             <span>2,000</span><span>20,000</span>
           </div>
@@ -17198,7 +17403,10 @@ class FYNApp {
                   <button type="button" class="fyn-ob-mode-btn ${st.mode === 'wt_reps' ? 'active' : ''}" onclick="app.obSetStrengthMode('${lf.key}', 'wt_reps')">WEIGHT + REPS</button>
                 </div>
                 ${st.mode === 'slider' ? `
-                  <input type="range" id="obStrengthSlider_${lf.key}" min="0" max="200" step="2.5" value="${st.kg10rm}" class="fyn-ob-slider" style="--slider-pct:${pct}%;" oninput="app.obUpdateStrengthSlider('${lf.key}', this.value)">
+                  <div class="fyn-ob-slider-wrap">
+                    <div class="fyn-ob-slider-track"><div id="obStrengthFill_${lf.key}" class="fyn-ob-slider-fill" style="width:${pct}%;"></div></div>
+                    <input type="range" id="obStrengthSlider_${lf.key}" min="0" max="200" step="2.5" value="${st.kg10rm}" class="fyn-ob-slider" oninput="app.obUpdateStrengthSlider('${lf.key}', this.value)">
+                  </div>
                 ` : `
                   <div class="fyn-ob-grid-2">
                     <div>
@@ -17548,9 +17756,10 @@ class FYNApp {
         <div class="fyn-tour-phone-card">
           <div style="font-family:var(--font-mono);font-size:0.62rem;color:#38bdf8;">FORM DEMONSTRATION • IN-SET</div>
           <div style="font-weight:800;font-size:0.9rem;margin:0.2rem 0 0.45rem;">Bench Press (Barbell)</div>
-          <div style="aspect-ratio:16/9;border-radius:10px;border:1px solid rgba(56,189,248,0.4);background:radial-gradient(circle at center, rgba(14,165,233,0.25), rgba(2,6,23,0.92));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.25rem;">
-            <div style="width:36px;height:36px;border-radius:50%;background:rgba(56,189,248,0.25);border:1px solid #38bdf8;display:flex;align-items:center;justify-content:center;font-size:1rem;">▶</div>
-            <div style="font-size:0.68rem;color:#e0f2fe;font-weight:700;">5-Point Scapular Retraction + J-Curve</div>
+          <div role="button" tabindex="0" onclick="app.openExerciseDemoModal('Flat Barbell Bench Press')" style="cursor:pointer;aspect-ratio:16/9;border-radius:10px;border:1px solid rgba(56,189,248,0.55);background:radial-gradient(circle at center, rgba(14,165,233,0.28), rgba(2,6,23,0.94));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.3rem;padding:0.5rem;">
+            <div style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#0284c7,#1d4ed8);border:1px solid #38bdf8;display:flex;align-items:center;justify-content:center;font-size:1.05rem;color:#fff;box-shadow:0 0 18px rgba(56,189,248,0.5);">▶</div>
+            <div style="font-size:0.7rem;color:#e0f2fe;font-weight:800;">Tap to Watch Live Form Demo</div>
+            <div style="font-family:var(--font-mono);font-size:0.58rem;color:#7dd3fc;">VIDEO + BIOMECHANICS ANIMATION</div>
           </div>
           <div style="font-size:0.7rem;color:#cbd5e1;margin-top:0.45rem;line-height:1.4;">Keep feet planted, tuck elbows ~45°, lower to lower sternum with full control.</div>
         </div>
@@ -17791,9 +18000,10 @@ class FYNApp {
 
     const lowerName = String(exObj.name || '').toLowerCase();
     const matchedVid = ytVideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.vid || 'rT7DgCr-3pg';
+    const ytWatchUrl = `https://www.youtube.com/watch?v=${matchedVid}`;
     const ytSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(exObj.name + ' proper form tutorial')}`;
-    const posterUrl = `https://i.ytimg.com/vi/${matchedVid}/hqdefault.jpg`;
     const cues = exObj.cues || {};
+    this._currentDemoSpec = { exObj, matchedVid, ytWatchUrl };
 
     const card = document.getElementById('fynExerciseDemoCard');
     const overlay = document.getElementById('fynExerciseDemoOverlay');
@@ -17812,19 +18022,12 @@ class FYNApp {
         <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeExerciseDemoModal()" aria-label="Close demonstration">✕ CLOSE</button>
       </div>
 
-      <div id="fynDemoVideoStage" class="fyn-demo-video-frame">
-        <div class="fyn-demo-poster-wrap" onclick="app._playDemoVideo('${matchedVid}', '${this.escapeHtmlSafe(exObj.name).replace(/'/g, '')}')" role="button" tabindex="0" aria-label="Play Form Demonstration Video">
-          <img src="${posterUrl}" alt="${this.escapeHtmlSafe(exObj.name)} Demonstration Preview" class="fyn-demo-poster-img" loading="eager">
-          <div class="fyn-demo-poster-scrim"></div>
-          <div class="fyn-demo-play-badge">
-            <span class="fyn-demo-play-circle">▶</span>
-            <div>
-              <div style="font-weight:800;font-size:0.9rem;color:#ffffff;">Play Form Video Demo</div>
-              <div style="font-family:var(--font-mono);font-size:0.66rem;color:#bae6fd;letter-spacing:0.06em;">HD FORM WALKTHROUGH • YOUTUBE</div>
-            </div>
-          </div>
-        </div>
+      <div class="fyn-demo-mode-tabs">
+        <button type="button" id="demoTabVideoBtn" class="fyn-demo-mode-tab active" onclick="app._switchDemoMode('video')">▶ YouTube Video</button>
+        <button type="button" id="demoTabAnimBtn" class="fyn-demo-mode-tab" onclick="app._switchDemoMode('anim')">📐 Animated Biomechanics</button>
       </div>
+
+      <div id="fynDemoVideoStage" class="fyn-demo-video-frame"></div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;">
         <div class="fyn-demo-cue-box">
@@ -17846,19 +18049,58 @@ class FYNApp {
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-        <a href="${ytSearchUrl}" target="_blank" rel="noopener noreferrer" style="font-size:0.76rem;color:#38bdf8;text-decoration:none;font-weight:700;">Open Full Form Tutorials on YouTube ↗</a>
+        <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+          <a href="${ytWatchUrl}" target="_blank" rel="noopener noreferrer" style="font-size:0.76rem;color:#38bdf8;text-decoration:none;font-weight:700;">Watch on YouTube ↗</a>
+          <a href="${ytSearchUrl}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#94a3b8;text-decoration:none;">More Tutorials ↗</a>
+        </div>
         <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 1.05rem;font-size:0.72rem;" onclick="app.closeExerciseDemoModal()">BACK TO MY SET</button>
       </div>
     `;
 
     overlay.style.display = 'flex';
+    this._switchDemoMode('video');
+  }
+
+  _switchDemoMode(mode = 'video') {
+    const stage = document.getElementById('fynDemoVideoStage');
+    const spec = this._currentDemoSpec;
+    if (!stage || !spec) return;
+    document.getElementById('demoTabVideoBtn')?.classList.toggle('active', mode === 'video');
+    document.getElementById('demoTabAnimBtn')?.classList.toggle('active', mode === 'anim');
+
+    if (mode === 'anim') {
+      const svg = typeof this.renderExerciseAnimationSvg === 'function'
+        ? this.renderExerciseAnimationSvg(spec.exObj.motionType || 'press', spec.exObj.primaryMuscle || 'Chest')
+        : '';
+      stage.innerHTML = `
+        <div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.5rem;padding:1rem;background:radial-gradient(circle at center, rgba(14,165,233,0.16), #020617);">
+          <div style="transform:scale(1.35);">${svg}</div>
+          <div style="font-family:var(--font-mono);font-size:0.72rem;color:#7dd3fc;font-weight:700;margin-top:0.5rem;">LIVE BIOMECHANICAL PATH • ${(spec.exObj.motionType || 'COMPOUND').toUpperCase()}</div>
+        </div>
+      `;
+      return;
+    }
+
+    const posterUrl = `https://i.ytimg.com/vi/${spec.matchedVid}/hqdefault.jpg`;
+    stage.innerHTML = `
+      <div class="fyn-demo-poster-wrap" onclick="app._playDemoVideo('${spec.matchedVid}', '${this.escapeHtmlSafe(spec.exObj.name).replace(/'/g, '')}')" role="button" tabindex="0" aria-label="Play Form Demonstration Video">
+        <img src="${posterUrl}" alt="${this.escapeHtmlSafe(spec.exObj.name)} Demonstration Preview" class="fyn-demo-poster-img" loading="eager">
+        <div class="fyn-demo-poster-scrim"></div>
+        <div class="fyn-demo-play-badge">
+          <span class="fyn-demo-play-circle">▶</span>
+          <div>
+            <div style="font-weight:800;font-size:0.9rem;color:#ffffff;">Play Form Video Demo</div>
+            <div style="font-family:var(--font-mono);font-size:0.66rem;color:#bae6fd;letter-spacing:0.06em;">EMBEDDED YOUTUBE PLAYER</div>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   _playDemoVideo(vid, title) {
     const stage = document.getElementById('fynDemoVideoStage');
     if (!stage || !vid) return;
-    stage.style.borderRadius = '8px';
-    stage.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}?autoplay=1&rel=0&modestbranding=1" title="${this.escapeHtmlSafe(title || 'Form Video')}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:100%;height:100%;border:0;display:block;"></iframe>`;
+    stage.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(vid)}?autoplay=1&rel=0&playsinline=1" title="${this.escapeHtmlSafe(title || 'Form Video')}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="width:100%;height:100%;border:0;display:block;"></iframe>`;
   }
 
   closeExerciseDemoModal() {
