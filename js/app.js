@@ -7175,10 +7175,14 @@ class FYNApp {
     const exContainer = document.getElementById('hevyExercisesContainer');
     if (exContainer) {
       exContainer.innerHTML = this.activeWorkout.exercises.map((ex, exIdx) => {
+        const motionLow = String(ex.motionType || 'press').toLowerCase();
+        const posterMap = { press: 'press-3d.jpg', pull: 'pull-3d.jpg', squat: 'squat-3d.jpg', hinge: 'hinge-3d.jpg', curl: 'curl-3d.jpg' };
+        const studioPoster = `images/biomechanics/${posterMap[motionLow] || 'press-3d.jpg'}`;
         const animationHtml = ex.showDemo ? `
           <div class="exercise-visual-demo">
-            <div class="exercise-animation-stage">
-              ${this.renderExerciseAnimationSvg(ex.motionType, ex.primaryMuscle, ex.name)}
+            <div class="exercise-animation-stage" style="display:flex;flex-direction:column;background:#090d14;cursor:pointer;" onclick="app.openExerciseDemoModal(${exIdx})" title="Click to open Interactive 3D Ecorche Studio">
+              <img src="${studioPoster}" alt="${this.escapeHtmlSafe(ex.name)} 3D Split Form Comparison" style="width:100%;height:100%;object-fit:cover;display:block;">
+              <div style="position:absolute;bottom:8px;left:50%;transform:translateX(-50%);padding:4px 10px;border-radius:999px;background:rgba(11,15,25,0.9);border:1px solid rgba(56,189,248,0.65);color:#7dd3fc;font-family:var(--font-mono);font-size:10px;font-weight:800;white-space:nowrap;">🧊 TAP FOR LIVE 3D MOTION</div>
             </div>
             <div class="fyn-biomech-step-list">
               <div class="fyn-biomech-step-pill is-key"><span class="fyn-biomech-step-tag">01 SETUP</span> ${this.escapeHtmlSafe(ex.cues ? ex.cues.setup : 'Anchor feet, retract scapulae & lock spine angle.')}</div>
@@ -18222,27 +18226,38 @@ class FYNApp {
       </div>
 
       <div class="fyn-demo-mode-tabs">
-        <button type="button" id="demoTabVideoBtn" class="fyn-demo-mode-tab active" onclick="app._switchDemoMode('video')">▶ YouTube Video</button>
-        <button type="button" id="demoTabAnimBtn" class="fyn-demo-mode-tab" onclick="app._switchDemoMode('anim')">📐 Animated Biomechanics</button>
+        <button type="button" id="demoTab3dBtn" class="fyn-demo-mode-tab active" onclick="app._switchDemoMode('3d')">🧊 Live 3D Ecorche (✕ vs ✓)</button>
+        <button type="button" id="demoTabPosterBtn" class="fyn-demo-mode-tab" onclick="app._switchDemoMode('poster')">🖼️ 3D Studio Reference</button>
+        <button type="button" id="demoTabVideoBtn" class="fyn-demo-mode-tab" onclick="app._switchDemoMode('video')">▶ YouTube Video</button>
+      </div>
+
+      <div id="fynDemo3dControls" style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+        <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+          <button type="button" id="demoSplitToggleBtn" class="fyn-demo-mode-tab active" onclick="app._toggle3dSplitMode()">Split: ✕ vs ✓</button>
+          <button type="button" class="fyn-demo-mode-tab" onclick="app._set3dCamera('diag')">3/4 Angle</button>
+          <button type="button" class="fyn-demo-mode-tab" onclick="app._set3dCamera('front')">Front View</button>
+          <button type="button" class="fyn-demo-mode-tab" onclick="app._set3dCamera('side')">Side View</button>
+        </div>
+        <button type="button" id="demoPlayPauseBtn" class="fyn-demo-mode-tab" onclick="app._toggle3dPlay()">⏸ Pause</button>
       </div>
 
       <div id="fynDemoVideoStage" class="fyn-demo-video-frame"></div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;">
-        <div class="fyn-demo-cue-box">
-          <div class="fyn-demo-cue-title">SETUP</div>
+        <div class="fyn-demo-cue-box" style="border-color:rgba(56,189,248,0.55);">
+          <div class="fyn-demo-cue-title">01 • SETUP &amp; POSTURE</div>
           <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.setup || 'Brace core and stabilize shoulders.')}</div>
         </div>
-        <div class="fyn-demo-cue-box">
-          <div class="fyn-demo-cue-title">EXECUTION</div>
+        <div class="fyn-demo-cue-box" style="border-color:rgba(56,189,248,0.55);">
+          <div class="fyn-demo-cue-title">02 • CORRECT EXECUTION PATH</div>
           <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.execution || '3s controlled eccentric, drive smoothly.')}</div>
         </div>
         <div class="fyn-demo-cue-box">
-          <div class="fyn-demo-cue-title">BREATHING</div>
+          <div class="fyn-demo-cue-title">03 • BREATHING &amp; BRACING</div>
           <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.breathing || 'Inhale & brace on lowering; exhale on drive.')}</div>
         </div>
         <div class="fyn-demo-cue-box">
-          <div class="fyn-demo-cue-title">AVOID</div>
+          <div class="fyn-demo-cue-title">✕ • FORM MISTAKE TO AVOID</div>
           <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.mistakes || 'Swinging momentum or bouncing reps.')}</div>
         </div>
       </div>
@@ -18257,23 +18272,46 @@ class FYNApp {
     `;
 
     overlay.style.display = 'flex';
-    this._switchDemoMode('video');
+    this._switchDemoMode('3d');
   }
 
-  _switchDemoMode(mode = 'video') {
+  _switchDemoMode(mode = '3d') {
     const stage = document.getElementById('fynDemoVideoStage');
+    const controls = document.getElementById('fynDemo3dControls');
     const spec = this._currentDemoSpec;
     if (!stage || !spec) return;
-    document.getElementById('demoTabVideoBtn')?.classList.toggle('active', mode === 'video');
-    document.getElementById('demoTabAnimBtn')?.classList.toggle('active', mode === 'anim');
 
-    if (mode === 'anim') {
-      const svg = typeof this.renderExerciseAnimationSvg === 'function'
-        ? this.renderExerciseAnimationSvg(spec.exObj.motionType || 'press', spec.exObj.primaryMuscle || 'Chest', spec.exObj.name || '')
-        : '';
+    if (this._active3dPlayer) {
+      this._active3dPlayer.dispose();
+      this._active3dPlayer = null;
+    }
+
+    document.getElementById('demoTab3dBtn')?.classList.toggle('active', mode === '3d');
+    document.getElementById('demoTabPosterBtn')?.classList.toggle('active', mode === 'poster');
+    document.getElementById('demoTabVideoBtn')?.classList.toggle('active', mode === 'video');
+    if (controls) controls.style.display = mode === '3d' ? 'flex' : 'none';
+
+    if (mode === '3d') {
+      const mType = String(spec.exObj.motionType || 'press').toLowerCase();
+      if (typeof window.FynBiomech3DPlayer === 'function') {
+        this._active3dPlayer = new window.FynBiomech3DPlayer(stage, {
+          motionType: mType,
+          exerciseName: spec.exObj.name,
+          primaryMuscle: spec.exObj.primaryMuscle || 'Target Muscle',
+          splitMode: true
+        });
+        return;
+      }
+      mode = 'poster';
+    }
+
+    if (mode === 'poster') {
+      const posterMap = { press: 'press-3d.jpg', pull: 'pull-3d.jpg', squat: 'squat-3d.jpg', hinge: 'hinge-3d.jpg', curl: 'curl-3d.jpg' };
+      const imgFile = posterMap[String(spec.exObj.motionType || 'press').toLowerCase()] || 'press-3d.jpg';
       stage.innerHTML = `
-        <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:0.4rem;background:radial-gradient(circle at center, rgba(14,165,233,0.14), #070c17);">
-          ${svg}
+        <div style="position:relative;width:100%;height:100%;background:#0a0e17;">
+          <img src="images/biomechanics/${imgFile}" alt="${this.escapeHtmlSafe(spec.exObj.name)} 3D Studio Reference" style="width:100%;height:100%;object-fit:cover;display:block;">
+          <div style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(11,15,25,0.9);border:1px solid rgba(56,189,248,0.65);color:#f8fafc;font-family:var(--font-mono);font-size:10px;font-weight:800;white-space:nowrap;">✕ WRONG VS ✓ RIGHT • 3D ANATOMY</div>
         </div>
       `;
       return;
@@ -18295,6 +18333,29 @@ class FYNApp {
     `;
   }
 
+  _toggle3dSplitMode() {
+    if (!this._active3dPlayer) return;
+    const next = !this._active3dPlayer.splitMode;
+    this._active3dPlayer.setSplitMode(next);
+    const btn = document.getElementById('demoSplitToggleBtn');
+    if (btn) {
+      btn.classList.toggle('active', next);
+      btn.textContent = next ? 'Split: ✕ vs ✓' : 'Single 3D Orbit';
+    }
+  }
+
+  _set3dCamera(preset) {
+    if (!this._active3dPlayer) return;
+    this._active3dPlayer.setCameraPreset(preset);
+  }
+
+  _toggle3dPlay() {
+    if (!this._active3dPlayer) return;
+    const playing = this._active3dPlayer.togglePlay();
+    const btn = document.getElementById('demoPlayPauseBtn');
+    if (btn) btn.textContent = playing ? '⏸ Pause' : '▶ Play';
+  }
+
   _playDemoVideo(vid, title) {
     const stage = document.getElementById('fynDemoVideoStage');
     if (!stage || !vid) return;
@@ -18302,6 +18363,10 @@ class FYNApp {
   }
 
   closeExerciseDemoModal() {
+    if (this._active3dPlayer) {
+      this._active3dPlayer.dispose();
+      this._active3dPlayer = null;
+    }
     const overlay = document.getElementById('fynExerciseDemoOverlay');
     const card = document.getElementById('fynExerciseDemoCard');
     if (overlay) overlay.style.display = 'none';
