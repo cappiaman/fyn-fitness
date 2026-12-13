@@ -2886,6 +2886,205 @@ def estimate_indian_food_macros(query: str, api_key: str = ""):
         "healthifyme_source": True
     }
 
+_UNIVERSAL_SEARCH_CACHE_PY = {}
+
+def _fetch_online_multi_py(food_query: str, limit: int = 6):
+    import urllib.parse
+    clean_q = re.sub(r'\d+(?:\.\d+)?\s*(?:g|gm|gms|grams|ml|pcs?|pieces?|tbsp|tsp|scoop|scoops|cup|cups|bowl|katori)\b', '', food_query or '', flags=re.IGNORECASE).strip()
+    if len(clean_q) < 2:
+        return []
+    hits_out = []
+    seen_names = set()
+
+    # 1. USDA FoodData Central Live API
+    try:
+        u = f"https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&pageSize={max(5, limit)}&query={urllib.parse.quote(clean_q)}"
+        req = urllib.request.Request(u, headers={"User-Agent": "FYNHealth/1.0"})
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            j = json.loads(resp.read().decode("utf-8"))
+            for hit in (j.get("foods") or []):
+                desc = (hit.get("description") or "").strip()
+                if not desc or not _online_name_matches_py(clean_q, desc):
+                    continue
+                d_key = desc.lower()
+                if d_key in seen_names:
+                    continue
+                def _get_n(names, ufilter=None):
+                    for fn in (hit.get("foodNutrients") or []):
+                        nm = (fn.get("nutrientName") or "").lower()
+                        un = (fn.get("unitName") or "").lower()
+                        if any(n in nm for n in names) and (not ufilter or un == ufilter):
+                            return float(fn.get("value") or 0)
+                    return 0.0
+                cal_v = round(_get_n(["energy"], "kcal") or _get_n(["energy"]))
+                p_v = round(_get_n(["protein"]), 1)
+                c_v = round(_get_n(["carbohydrate"]), 1)
+                f_v = round(_get_n(["total lipid", "fat"]), 1)
+                fib_v = round(_get_n(["fiber"]), 1)
+                if cal_v <= 0 and p_v <= 0 and c_v <= 0 and f_v <= 0:
+                    continue
+                seen_names.add(d_key)
+                li = _validate_line_item_per100_py({
+                    "name": desc.title() if desc.isupper() else desc,
+                    "grams": 100,
+                    "kcal_per_100g": cal_v,
+                    "protein_per_100g": p_v,
+                    "carbs_per_100g": c_v,
+                    "fat_per_100g": f_v,
+                    "fiber_per_100g": fib_v,
+                })
+                hits_out.append({
+                    "name": f"{li['name']} (100g)",
+                    "rawName": li["name"],
+                    "cal": int(round(li["kcal_per_100g"])),
+                    "p": li["protein_per_100g"],
+                    "c": li["carbs_per_100g"],
+                    "f": li["fat_per_100g"],
+                    "fib": li["fiber_per_100g"],
+                    "type": "Lunch",
+                    "category": "USDA Global DB",
+                    "notes": f"USDA FoodData Central • {int(round(li['kcal_per_100g']))} kcal/100g",
+                    "kind": "universal",
+                    "badge": "USDA GLOBAL",
+                    "line_items": [li],
+                })
+                if len(hits_out) >= limit:
+                    return hits_out
+    except Exception:
+        pass
+
+    # 2. OpenFoodFacts Global Search
+    try:
+        u2 = f"https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size={max(5, limit)}&search_terms={urllib.parse.quote(clean_q)}"
+        req2 = urllib.request.Request(u2, headers={"User-Agent": "FYNHealth/1.0"})
+        with urllib.request.urlopen(req2, timeout=4.5) as resp2:
+            j2 = json.loads(resp2.read().decode("utf-8"))
+            for prod in (j2.get("products") or []):
+                p_name = (prod.get("product_name") or "").strip()
+                nut = prod.get("nutriments") or {}
+                cal_v = round(float(nut.get("energy-kcal_100g") or 0))
+                if not p_name or cal_v <= 0 or not _online_name_matches_py(clean_q, p_name):
+                    continue
+                d_key = p_name.lower()
+                if d_key in seen_names:
+                    continue
+                seen_names.add(d_key)
+                li = _validate_line_item_per100_py({
+                    "name": p_name,
+                    "grams": 100,
+                    "kcal_per_100g": cal_v,
+                    "protein_per_100g": round(float(nut.get("proteins_100g") or 0), 1),
+                    "carbs_per_100g": round(float(nut.get("carbohydrates_100g") or 0), 1),
+                    "fat_per_100g": round(float(nut.get("fat_100g") or 0), 1),
+                    "fiber_per_100g": round(float(nut.get("fiber_100g") or 0), 1),
+                })
+                brand = (prod.get("brands") or "").split(",")[0].strip()
+                hits_out.append({
+                    "name": f"{li['name']} (100g)",
+                    "rawName": li["name"],
+                    "cal": int(round(li["kcal_per_100g"])),
+                    "p": li["protein_per_100g"],
+                    "c": li["carbs_per_100g"],
+                    "f": li["fat_per_100g"],
+                    "fib": li["fiber_per_100g"],
+                    "type": "Snack",
+                    "category": "OpenFoodFacts Global",
+                    "notes": f"OpenFoodFacts{(' • ' + brand) if brand else ''} • 100g",
+                    "kind": "universal",
+                    "badge": "GLOBAL DB",
+                    "line_items": [li],
+                })
+                if len(hits_out) >= limit:
+                    break
+    except Exception:
+        pass
+
+    return hits_out
+
+def universal_food_search(query: str, api_key: str = ""):
+    q_clean = re.sub(r'\s+', ' ', (query or "").strip())
+    if len(q_clean) < 2:
+        return []
+    ckey = q_clean.lower()
+    if ckey in _UNIVERSAL_SEARCH_CACHE_PY:
+        return _UNIVERSAL_SEARCH_CACHE_PY[ckey]
+
+    results = []
+    seen = set()
+    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+
+    if key:
+        prompt = (
+            f"You are an expert Indian & global nutrition search engine (IFCT 2017, HealthifyMe, USDA FoodData Central).\n"
+            f"User search query (may contain spelling mistakes): \"{q_clean}\"\n\n"
+            f"Return up to 6 universal relatable dishes/foods matching this query (spelling-corrected).\n"
+            f"Decompose EACH dish into realistic base ingredient line_items with exact grams and per-100g nutrients (protein_per_100g capped <= 35g unless whey protein isolate/powder or dry soya chunks). NEVER compute meal totals.\n"
+            f"Respond ONLY with a valid JSON array:\n"
+            f"[\n"
+            f"  {{\n"
+            f"    \"name\": string,\n"
+            f"    \"meal_type\": \"Breakfast\" | \"Lunch\" | \"Dinner\" | \"Snack\",\n"
+            f"    \"notes\": string,\n"
+            f"    \"line_items\": [\n"
+            f"      {{\"name\": string, \"grams\": number, \"kcal_per_100g\": number, \"protein_per_100g\": number, \"carbs_per_100g\": number, \"fat_per_100g\": number, \"fiber_per_100g\": number}}\n"
+            f"    ]\n"
+            f"  }}\n"
+            f"]"
+        )
+        for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
+                payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"}}
+                req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    res_json = json.loads(resp.read().decode("utf-8"))
+                    raw_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
+                    clean_text = re.sub(r'^```json\s*|\s*```$', '', raw_text.strip(), flags=re.MULTILINE)
+                    arr = json.loads(clean_text)
+                    if isinstance(arr, list) and arr:
+                        for entry in arr[:6]:
+                            if not isinstance(entry, dict) or not entry.get("name"):
+                                continue
+                            raw_li = entry.get("line_items") or []
+                            if not isinstance(raw_li, list) or not raw_li:
+                                continue
+                            det = _compute_deterministic_meal_from_line_items_py(raw_li, voice_text="", default_meal_type=entry.get("meal_type") or "Lunch", has_label_images=False, source=f"Google Gemini ({model_name})")
+                            dname = str(entry["name"]).strip()
+                            dk = dname.lower()
+                            if dk in seen:
+                                continue
+                            seen.add(dk)
+                            results.append({
+                                "name": dname,
+                                "rawName": dname,
+                                "cal": det["calories"],
+                                "p": det["protein"],
+                                "c": det["carbs"],
+                                "f": det["fat"],
+                                "fib": det["fiber"],
+                                "type": entry.get("meal_type") or det["meal_type"] or "Lunch",
+                                "category": "Google AI Universal Search",
+                                "notes": entry.get("notes") or det["clinical_dietitian_summary"],
+                                "kind": "universal",
+                                "badge": "GOOGLE AI",
+                                "line_items": det["line_items"],
+                            })
+                        if results:
+                            break
+            except Exception:
+                continue
+
+    if len(results) < 5:
+        for item in _fetch_online_multi_py(q_clean, limit=6 - len(results)):
+            dk = item["name"].lower()
+            if dk not in seen:
+                seen.add(dk)
+                results.append(item)
+
+    if results:
+        _UNIVERSAL_SEARCH_CACHE_PY[ckey] = results
+    return results
+
 def _parse_json_safe(raw, fallback):
     if isinstance(raw, (list, dict)):
         return raw
@@ -5182,6 +5381,17 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             estimate = estimate_indian_food_macros(query_text, user_api_key)
             conn.close()
             return self.send_json({"success": True, "result": estimate})
+
+        # 20b. Universal Google AI + Global Food DB Live Autocomplete Search
+        if path == '/api/food/universal-search':
+            query_text = (body.get('query') or '').strip()
+            if len(query_text) < 2:
+                conn.close()
+                return self.send_json({"success": True, "items": []})
+            user_api_key = (body.get('gemini_api_key') or '').strip() or user.get('gemini_api_key', '')
+            items = universal_food_search(query_text, user_api_key)
+            conn.close()
+            return self.send_json({"success": True, "items": items})
 
         # 21. Medical, Tablets, Injections, Illness & Blood Tests
         if path == '/api/medical':

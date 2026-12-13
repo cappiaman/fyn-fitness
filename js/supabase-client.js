@@ -2153,6 +2153,22 @@ window.FYN_SUPABASE = {
       return { message: 'Medical record deleted successfully.' };
     }
 
+    // 33b. Universal Google AI + Global DB Food Search (/api/food/universal-search)
+    if (path === '/api/food/universal-search' && method === 'POST') {
+      const qText = String(body.query || '').trim();
+      const geminiKey = (
+        body.gemini_api_key ||
+        (typeof localStorage !== 'undefined' ? localStorage.getItem('fyn_gemini_key') : '') ||
+        activeUser?.gemini_api_key ||
+        ''
+      ).trim();
+      const eng = typeof window !== 'undefined' ? window.FYN_NUTRITION_ENGINE : null;
+      const items = (eng && typeof eng.universalSearchFoodsClient === 'function')
+        ? await eng.universalSearchFoodsClient(qText, geminiKey)
+        : [];
+      return { success: true, items };
+    }
+
     // 34. Recipe AI Lab: Voice & Packaging Nutrition Analyzer (/api/ai/recipe-voice-analyze)
     if (path === '/api/ai/recipe-voice-analyze' && method === 'POST') {
       const images = body.images || [];

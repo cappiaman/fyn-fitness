@@ -1714,6 +1714,178 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
     return await callGeminiText('Reply strictly with "FYN Gemini Connected".', geminiKey, { temperature: 0, maxOutputTokens: 30 });
   }
 
+  const UNIVERSAL_SEARCH_CACHE = {};
+
+  async function universalSearchFoodsClient(query, geminiKey = '') {
+    const qClean = String(query || '').replace(/\s+/g, ' ').trim();
+    if (qClean.length < 2) return [];
+    const ckey = qClean.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(UNIVERSAL_SEARCH_CACHE, ckey)) {
+      return UNIVERSAL_SEARCH_CACHE[ckey];
+    }
+
+    const results = [];
+    const seen = new Set();
+    const key = String(geminiKey || '').trim();
+
+    if (key) {
+      const prompt = `You are an expert Indian & global nutrition search engine (IFCT 2017, HealthifyMe, USDA FoodData Central).
+User search query (may contain spelling mistakes): "${qClean}"
+
+Return up to 6 universal relatable dishes/foods matching this query (spelling-corrected).
+Decompose EACH dish into realistic base ingredient line_items with exact grams and per-100g nutrients (protein_per_100g capped <= 35g unless whey protein isolate/powder or dry soya chunks). NEVER compute meal totals.
+Respond ONLY with a valid JSON array:
+[
+  {
+    "name": string,
+    "meal_type": "Breakfast" | "Lunch" | "Dinner" | "Snack",
+    "notes": string,
+    "line_items": [
+      {"name": string, "grams": number, "kcal_per_100g": number, "protein_per_100g": number, "carbs_per_100g": number, "fat_per_100g": number, "fiber_per_100g": number}
+    ]
+  }
+]`;
+      for (const modelName of ACTIVE_GEMINI_MODELS) {
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.15, responseMimeType: 'application/json' } })
+          });
+          if (!resp.ok) continue;
+          const json = await resp.json();
+          const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cleanJson = raw.replace(/^```json\s*|\s*```$/g, '').trim();
+          const arr = JSON.parse(cleanJson);
+          if (Array.isArray(arr) && arr.length > 0) {
+            for (const entry of arr.slice(0, 6)) {
+              if (!entry || !entry.name || !Array.isArray(entry.line_items) || entry.line_items.length === 0) continue;
+              const det = computeDeterministicMealFromLineItems(entry.line_items, '', entry.meal_type || 'Lunch', { source: `Google Gemini (${modelName})` });
+              const dname = String(entry.name).trim();
+              const dk = dname.toLowerCase();
+              if (seen.has(dk)) continue;
+              seen.add(dk);
+              results.push({
+                name: dname,
+                rawName: dname,
+                cal: det.calories,
+                p: det.protein,
+                c: det.carbs,
+                f: det.fat,
+                fib: det.fiber,
+                type: entry.meal_type || det.meal_type || 'Lunch',
+                category: 'Google AI Universal Search',
+                notes: entry.notes || det.clinical_dietitian_summary,
+                kind: 'universal',
+                badge: 'GOOGLE AI',
+                line_items: det.line_items
+              });
+            }
+            if (results.length > 0) break;
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (results.length < 5) {
+      const cleanQ = qClean.replace(/\d+(?:\.\d+)?\s*(?:g|gm|gms|grams|ml|pcs?|pieces?|tbsp|tsp|scoop|scoops|cup|cups|bowl|katori)\b/gi, '').trim();
+      if (cleanQ.length >= 2) {
+        try {
+          const r = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&pageSize=6&query=${encodeURIComponent(cleanQ)}`);
+          if (r.ok) {
+            const j = await r.json();
+            for (const hit of (j?.foods || [])) {
+              const desc = String(hit.description || '').trim();
+              if (!desc || !onlineNameMatchesQuery(cleanQ, desc)) continue;
+              const dk = desc.toLowerCase();
+              if (seen.has(dk)) continue;
+              const getN = (names, unit) => {
+                const f = (hit.foodNutrients || []).find(n => {
+                  const nm = String(n.nutrientName || '').toLowerCase();
+                  const un = String(n.unitName || '').toLowerCase();
+                  return names.some(x => nm.includes(x)) && (!unit || un === unit);
+                });
+                return f ? Number(f.value || 0) : 0;
+              };
+              const calV = Math.round(getN(['energy'], 'kcal') || getN(['energy']));
+              const pV = round1(getN(['protein']));
+              const cV = round1(getN(['carbohydrate']));
+              const fV = round1(getN(['total lipid', 'fat']));
+              const fibV = round1(getN(['fiber']));
+              if (calV <= 0 && pV <= 0 && cV <= 0 && fV <= 0) continue;
+              seen.add(dk);
+              const niceName = desc === desc.toUpperCase() ? toTitleCaseClean(desc.toLowerCase()) : desc;
+              const li = validateLineItemPer100({ name: niceName, grams: 100, kcal_per_100g: calV, protein_per_100g: pV, carbs_per_100g: cV, fat_per_100g: fV, fiber_per_100g: fibV });
+              results.push({
+                name: `${li.name} (100g)`,
+                rawName: li.name,
+                cal: Math.round(li.kcal_per_100g),
+                p: li.protein_per_100g,
+                c: li.carbs_per_100g,
+                f: li.fat_per_100g,
+                fib: li.fiber_per_100g,
+                type: 'Lunch',
+                category: 'USDA Global DB',
+                notes: `USDA FoodData Central • ${Math.round(li.kcal_per_100g)} kcal/100g`,
+                kind: 'universal',
+                badge: 'USDA GLOBAL',
+                line_items: [li]
+              });
+              if (results.length >= 6) break;
+            }
+          }
+        } catch (_) {}
+
+        if (results.length < 5) {
+          try {
+            const r2 = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=6&search_terms=${encodeURIComponent(cleanQ)}`);
+            if (r2.ok) {
+              const j2 = await r2.json();
+              for (const prod of (j2?.products || [])) {
+                const pname = String(prod.product_name || '').trim();
+                const nut = prod.nutriments || {};
+                const calV = Math.round(Number(nut['energy-kcal_100g'] || 0));
+                if (!pname || calV <= 0 || !onlineNameMatchesQuery(cleanQ, pname)) continue;
+                const dk = pname.toLowerCase();
+                if (seen.has(dk)) continue;
+                seen.add(dk);
+                const li = validateLineItemPer100({
+                  name: pname,
+                  grams: 100,
+                  kcal_per_100g: calV,
+                  protein_per_100g: round1(nut.proteins_100g || 0),
+                  carbs_per_100g: round1(nut.carbohydrates_100g || 0),
+                  fat_per_100g: round1(nut.fat_100g || 0),
+                  fiber_per_100g: round1(nut.fiber_100g || 0)
+                });
+                const brand = String(prod.brands || '').split(',')[0].trim();
+                results.push({
+                  name: `${li.name} (100g)`,
+                  rawName: li.name,
+                  cal: Math.round(li.kcal_per_100g),
+                  p: li.protein_per_100g,
+                  c: li.carbs_per_100g,
+                  f: li.fat_per_100g,
+                  fib: li.fiber_per_100g,
+                  type: 'Snack',
+                  category: 'OpenFoodFacts Global',
+                  notes: `OpenFoodFacts${brand ? ' • ' + brand : ''} • 100g`,
+                  kind: 'universal',
+                  badge: 'GLOBAL DB',
+                  line_items: [li]
+                });
+                if (results.length >= 6) break;
+              }
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    if (results.length > 0) UNIVERSAL_SEARCH_CACHE[ckey] = results;
+    return results;
+  }
+
   global.FYN_NUTRITION_ENGINE = {
     ACTIVE_GEMINI_MODELS,
     FOODS: FYN_CLINICAL_FOODS,
@@ -1729,6 +1901,7 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
     resolveGramWeight,
     scalePer100,
     fetchOnlineNutritionPer100,
+    universalSearchFoodsClient,
     normalizeVoiceText,
     extractContainerDishMeta,
     splitNutritionClauses,

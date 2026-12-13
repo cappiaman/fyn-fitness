@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.32-line-items-clean">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.33-universal-brain">
 </head>
 <body class="unauth-mode">
 
@@ -1588,6 +1588,9 @@
                     <button type="button" class="filter-chip" data-mult="2" onclick="app.applyFoodPortionMultiplier(2, this)">2×</button>
                   </div>
                 </div>
+
+                <!-- Dynamic Ingredient & Qty Customizer after dish/item selection -->
+                <div id="mainFoodCustomItemsBox" class="food-custom-items-panel" style="display: none;"></div>
 
                 <div class="form-grid-3">
                   <div class="form-group">
@@ -3688,6 +3691,7 @@
               </div>
               <div id="qFoodAiResultNote" style="display: none; font-size: 0.74rem; color: #10b981; margin-top: 0.35rem; font-weight: 600;"></div>
             </div>
+            <div id="qFoodCustomItemsBox" class="food-custom-items-panel" style="display: none;"></div>
             <div class="form-grid-3">
               <div class="form-group">
                 <label class="form-label">Meal Type</label>
@@ -5108,9 +5112,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.32-line-items-clean"></script>
-  <script src="js/outing-menu-db.js?v=5.9.32-line-items-clean"></script>
-  <script src="js/supabase-client.js?v=5.9.32-line-items-clean"></script>
-  <script src="js/app.js?v=5.9.32-line-items-clean"></script>
+  <script src="js/nutrition-engine.js?v=5.9.33-universal-brain"></script>
+  <script src="js/outing-menu-db.js?v=5.9.33-universal-brain"></script>
+  <script src="js/supabase-client.js?v=5.9.33-universal-brain"></script>
+  <script src="js/app.js?v=5.9.33-universal-brain"></script>
 </body>
 </html>

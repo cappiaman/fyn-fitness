@@ -4145,6 +4145,26 @@ class FYNApp {
     const timeEl = document.getElementById('foodLoggedTime');
     const dateEl = document.getElementById('foodLoggedDate');
     const dishName = document.getElementById('foodDishName').value;
+    const customItems = Array.isArray(this._customFoodItems?.main) ? this._customFoodItems.main : [];
+    const customIngredientsDeduct = customItems.map(it => ({ name: it.name || '', qty: Number(it.grams || 50), unit: 'g' })).filter(x => x.name);
+    const customBreakdown = customItems.map(it => {
+      const f = Number(it.grams || 0) / 100;
+      return {
+        ingredient: it.name,
+        quantity: `${it.grams}g`,
+        weight_g: Number(it.grams || 0),
+        calories: Math.round(f * Number(it.kcal_per_100g || 0)),
+        protein: +(f * Number(it.protein_per_100g || 0)).toFixed(1),
+        carbs: +(f * Number(it.carbs_per_100g || 0)).toFixed(1),
+        fat: +(f * Number(it.fat_per_100g || 0)).toFixed(1),
+        fiber: +(f * Number(it.fiber_per_100g || 0)).toFixed(1),
+        kcal_per_100g: it.kcal_per_100g,
+        protein_per_100g: it.protein_per_100g,
+        carbs_per_100g: it.carbs_per_100g,
+        fat_per_100g: it.fat_per_100g,
+        fiber_per_100g: it.fiber_per_100g
+      };
+    });
     const payload = {
       dish_name: dishName,
       meal_type: document.getElementById('foodMealType').value,
@@ -4154,9 +4174,10 @@ class FYNApp {
       carbs: parseFloat(document.getElementById('foodCarbs').value || 0),
       fat: parseFloat(document.getElementById('foodFat').value || 0),
       fiber: parseFloat(document.getElementById('foodFiber').value || 0),
+      ...(customBreakdown.length > 0 ? { items: customBreakdown, line_items: customItems } : {}),
       notes: document.getElementById('foodNotes').value,
       image_url: document.getElementById('foodImageUrl').value || this.uploadedUrls.food,
-      ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
+      ingredients_deduct: customIngredientsDeduct.length > 0 ? customIngredientsDeduct : this.getRecipeIngredientsForDish(dishName),
       logged_date: (dateEl && dateEl.value) ? dateEl.value : this.selectedDate
     };
 
@@ -4165,6 +4186,9 @@ class FYNApp {
       this.showToast(this.formatFoodLoggedMessage(`Meal logged for ${payload.logged_date}!`, res?.grocery_deductions));
       this.clearPreview('food');
       document.getElementById('foodForm').reset();
+      if (this._customFoodItems) delete this._customFoodItems.main;
+      const customBox = document.getElementById('mainFoodCustomItemsBox');
+      if (customBox) { customBox.innerHTML = ''; customBox.style.display = 'none'; }
       this.syncDateTimeInputsForView('food');
       this.loadFoodList();
       this.loadDashboard();
@@ -4176,6 +4200,9 @@ class FYNApp {
       this.deductLocalGroceryFallback(payload.dish_name, payload.ingredients_deduct);
       this.clearPreview('food');
       document.getElementById('foodForm').reset();
+      if (this._customFoodItems) delete this._customFoodItems.main;
+      const customBox = document.getElementById('mainFoodCustomItemsBox');
+      if (customBox) { customBox.innerHTML = ''; customBox.style.display = 'none'; }
       this.syncDateTimeInputsForView('food');
       this.loadFoodList();
       this.loadDashboard();
@@ -6017,6 +6044,26 @@ class FYNApp {
     const dateEl = document.getElementById('qFoodDate');
     const fatEl = document.getElementById('qFoodFat');
     const dishName = document.getElementById('qFoodName').value;
+    const customQItems = Array.isArray(this._customFoodItems?.quick) ? this._customFoodItems.quick : [];
+    const qIngDeduct = customQItems.map(it => ({ name: it.name || '', qty: Number(it.grams || 50), unit: 'g' })).filter(x => x.name);
+    const qBreakdown = customQItems.map(it => {
+      const f = Number(it.grams || 0) / 100;
+      return {
+        ingredient: it.name,
+        quantity: `${it.grams}g`,
+        weight_g: Number(it.grams || 0),
+        calories: Math.round(f * Number(it.kcal_per_100g || 0)),
+        protein: +(f * Number(it.protein_per_100g || 0)).toFixed(1),
+        carbs: +(f * Number(it.carbs_per_100g || 0)).toFixed(1),
+        fat: +(f * Number(it.fat_per_100g || 0)).toFixed(1),
+        fiber: +(f * Number(it.fiber_per_100g || 0)).toFixed(1),
+        kcal_per_100g: it.kcal_per_100g,
+        protein_per_100g: it.protein_per_100g,
+        carbs_per_100g: it.carbs_per_100g,
+        fat_per_100g: it.fat_per_100g,
+        fiber_per_100g: it.fiber_per_100g
+      };
+    });
     const payload = {
       dish_name: dishName,
       meal_type: document.getElementById('qFoodType').value,
@@ -6025,9 +6072,13 @@ class FYNApp {
       protein: parseFloat(document.getElementById('qFoodProtein').value || 0),
       carbs: parseFloat(document.getElementById('qFoodCarbs').value || 0),
       fat: parseFloat(fatEl ? fatEl.value || 0 : 0),
-      ingredients_deduct: this.getRecipeIngredientsForDish(dishName),
+      ...(qBreakdown.length > 0 ? { items: qBreakdown, line_items: customQItems } : {}),
+      ingredients_deduct: qIngDeduct.length > 0 ? qIngDeduct : this.getRecipeIngredientsForDish(dishName),
       logged_date: (dateEl && dateEl.value) ? dateEl.value : this.selectedDate
     };
+    if (this._customFoodItems) delete this._customFoodItems.quick;
+    const qCustomBox = document.getElementById('qFoodCustomItemsBox');
+    if (qCustomBox) { qCustomBox.innerHTML = ''; qCustomBox.style.display = 'none'; }
     try {
       const res = await this.apiFetch('/api/food', { method: 'POST', body: payload });
       this.closeQuickModal();
@@ -7942,6 +7993,23 @@ class FYNApp {
   }
 
   _getUnifiedRelatableCatalog() {
+    const brainItems = (this.savedCookbookRecipes || []).map(r => ({
+      name: r.name,
+      rawName: r.name,
+      alias: [r.name, r.meal_type || ''],
+      cal: Math.round(r.calories || 0),
+      p: Number(r.protein || 0),
+      c: Number(r.carbs || 0),
+      f: Number(r.fat || 0),
+      fib: Number(r.fiber || 0),
+      type: r.meal_type || 'Lunch',
+      category: 'My FYN Brain',
+      notes: r.notes || 'Saved in Your FYN Brain Cookbook',
+      ingredients: r.ingredients || [],
+      isBrain: true,
+      kind: 'brain'
+    }));
+
     const baseDb = this.getHealthifyMeDatabase().map(x => ({
       ...x,
       rawName: x.name,
@@ -7995,8 +8063,8 @@ class FYNApp {
 
     const seen = new Set();
     const unified = [];
-    // Prioritize Go-To recipes and Clinical Ingredients cleanly without duplicates
-    for (const item of [...baseDb, ...clinicalItems, ...outingItems]) {
+    // Prioritize FYN Brain recipes, Go-To recipes, Clinical Ingredients, and Outing items
+    for (const item of [...brainItems, ...baseDb, ...clinicalItems, ...outingItems]) {
       const key = String(item.rawName || item.name).toLowerCase().replace(/\s*\([^)]*\)\s*/g, '').trim();
       const fullKey = `${item.kind === 'ingredient' ? 'ing:' : 'dish:'}${key}`;
       if (seen.has(fullKey)) continue;
@@ -8131,38 +8199,19 @@ class FYNApp {
     return results.slice(0, limit);
   }
 
-  onFoodSearchInput(query, context = 'quick') {
-    const mapId = {
-      quick: 'qFoodSuggestions',
-      main: 'mainFoodSuggestions',
-      manual: 'manualFoodSuggestions'
-    };
-    const dropdown = document.getElementById(mapId[context] || 'mainFoodSuggestions');
+  _renderFoodSuggestionsDropdown(dropdown, matches, context, q, isSearchingUniversal = false) {
     if (!dropdown) return;
-
-    const q = (query || '').trim();
-    if (!q || q.length < 1) {
-      dropdown.classList.remove('active');
-      dropdown.innerHTML = '';
-      return;
-    }
-
-    const matches = this.searchRelatableFoods(q, 6, 'all');
-    if (matches.length === 0) {
-      dropdown.classList.remove('active');
-      dropdown.innerHTML = '';
-      return;
-    }
-
     this._foodSuggestionResults = this._foodSuggestionResults || {};
     this._foodSuggestionResults[context] = matches;
 
-    dropdown.innerHTML = matches.map((item, idx) => `
+    const listHtml = matches.map((item, idx) => `
       <div class="food-suggestion-item" onclick="app.selectFoodSuggestionByIdx('${context}', ${idx})">
         <div>
           <div class="food-suggestion-name">
+            ${item.isBrain ? '<span style="background:rgba(139,92,246,0.16);color:#6d28d9;font-size:0.65rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">🧠 FYN BRAIN</span>' : ''}
             ${item.isGoTo ? '<span style="background:rgba(212,163,89,0.2);color:var(--gold-dark);font-size:0.65rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">GO-TO RECIPE</span>' : ''}
             ${item.kind === 'ingredient' ? '<span style="background:rgba(16,185,129,0.14);color:#047857;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">INGREDIENT</span>' : ''}
+            ${item.badge ? `<span style="background:rgba(59,130,246,0.15);color:#1d4ed8;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">🌐 ${this.escapeHtmlSafe(item.badge)}</span>` : ''}
             ${item._isRelatable ? '<span style="background:rgba(148,163,184,0.18);color:var(--text-muted);font-size:0.62rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:600;">RELATED</span>' : ''}
             ${this.escapeHtmlSafe(item.name)}
           </div>
@@ -8175,7 +8224,116 @@ class FYNApp {
       </div>
     `).join('');
 
+    const footerHtml = (q && q.length >= 2) ? `
+      <div class="food-sugg-search-btn" onclick="app.runManualUniversalFoodSearch('${context}')">
+        <span>${isSearchingUniversal ? '🌐 Searching Google AI & Global Food DB...' : `🌐 Search Google & Global DB for "${this.escapeHtmlSafe(q)}"`}</span>
+        <span style="font-size: 0.7rem; opacity: 0.85;">Universal AI ↗</span>
+      </div>
+    ` : '';
+
+    if (!listHtml && !footerHtml) {
+      dropdown.classList.remove('active');
+      dropdown.innerHTML = '';
+      return;
+    }
+
+    dropdown.innerHTML = listHtml + footerHtml;
     dropdown.classList.add('active');
+  }
+
+  async runManualUniversalFoodSearch(context = 'main') {
+    const inputMap = { quick: 'qFoodName', main: 'foodDishName', manual: 'manFoodName' };
+    const dropMap = { quick: 'qFoodSuggestions', main: 'mainFoodSuggestions', manual: 'manualFoodSuggestions' };
+    const inputEl = document.getElementById(inputMap[context] || 'foodDishName');
+    const dropdown = document.getElementById(dropMap[context] || 'mainFoodSuggestions');
+    const q = (inputEl?.value || '').trim();
+    if (q.length < 2) return;
+
+    const localMatches = this.searchRelatableFoods(q, 4, 'all');
+    this._renderFoodSuggestionsDropdown(dropdown, localMatches, context, q, true);
+
+    const universal = await this._fetchUniversalSearchItems(q);
+    if ((inputEl?.value || '').trim().toLowerCase() !== q.toLowerCase()) return;
+
+    const merged = [...localMatches];
+    const seen = new Set(merged.map(m => String(m.rawName || m.name).toLowerCase()));
+    for (const u of universal) {
+      const k = String(u.rawName || u.name).toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push(u);
+      }
+    }
+    this._renderFoodSuggestionsDropdown(dropdown, merged.slice(0, 8), context, q, false);
+  }
+
+  async _fetchUniversalSearchItems(query) {
+    const q = String(query || '').trim();
+    if (q.length < 2) return [];
+    const geminiKey = (typeof this.getConfiguredGeminiKey === 'function' ? this.getConfiguredGeminiKey() : '').trim();
+    try {
+      const res = await this.apiFetch('/api/food/universal-search', {
+        method: 'POST',
+        body: { query: q, gemini_api_key: geminiKey }
+      });
+      if (Array.isArray(res?.items) && res.items.length > 0) return res.items;
+    } catch (_) {}
+    const eng = window.FYN_NUTRITION_ENGINE;
+    if (eng && typeof eng.universalSearchFoodsClient === 'function') {
+      try {
+        return await eng.universalSearchFoodsClient(q, geminiKey);
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  onFoodSearchInput(query, context = 'quick') {
+    const mapId = {
+      quick: 'qFoodSuggestions',
+      main: 'mainFoodSuggestions',
+      manual: 'manualFoodSuggestions'
+    };
+    const inputMap = { quick: 'qFoodName', main: 'foodDishName', manual: 'manFoodName' };
+    const dropdown = document.getElementById(mapId[context] || 'mainFoodSuggestions');
+    if (!dropdown) return;
+
+    const q = (query || '').trim();
+    if (!q || q.length < 1) {
+      dropdown.classList.remove('active');
+      dropdown.innerHTML = '';
+      return;
+    }
+
+    const matches = this.searchRelatableFoods(q, 6, 'all');
+    const searching = q.length >= 3;
+    this._renderFoodSuggestionsDropdown(dropdown, matches, context, q, searching);
+
+    if (q.length >= 3) {
+      this._universalSearchTimers = this._universalSearchTimers || {};
+      clearTimeout(this._universalSearchTimers[context]);
+      this._universalSearchTimers[context] = setTimeout(async () => {
+        const curVal = (document.getElementById(inputMap[context] || 'foodDishName')?.value || '').trim();
+        if (curVal !== q) return;
+        const universal = await this._fetchUniversalSearchItems(q);
+        const latestVal = (document.getElementById(inputMap[context] || 'foodDishName')?.value || '').trim();
+        if (latestVal !== q) return;
+        if (universal.length === 0) {
+          this._renderFoodSuggestionsDropdown(dropdown, matches, context, q, false);
+          return;
+        }
+        // Prioritize exact universal matches first when user searched a dish not fully covered locally (e.g. "panner tikka")
+        const merged = [];
+        const seen = new Set();
+        for (const item of [...universal.slice(0, 4), ...matches, ...universal.slice(4)]) {
+          const key = String(item.rawName || item.name).toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(item);
+          if (merged.length >= 7) break;
+        }
+        this._renderFoodSuggestionsDropdown(dropdown, merged, context, q, false);
+      }, 320);
+    }
   }
 
   selectFoodSuggestionByIdx(context = 'quick', idx) {
@@ -8216,6 +8374,7 @@ class FYNApp {
 
       const dropdown = document.getElementById('qFoodSuggestions');
       if (dropdown) dropdown.classList.remove('active');
+      this.setCustomFoodItemsFromSelection(item, 'quick');
     } else if (context === 'manual') {
       const nameInput = document.getElementById('manFoodName');
       const calInput = document.getElementById('manFoodCal');
@@ -8262,9 +8421,319 @@ class FYNApp {
 
       const dropdown = document.getElementById('mainFoodSuggestions');
       if (dropdown) dropdown.classList.remove('active');
+      this.setCustomFoodItemsFromSelection(item, 'main');
     }
 
-    this.showToast(`Loaded "${item.name}" (${item.cal} kcal, ${item.p}g P)!`);
+    this.showToast(`Loaded "${item.name}" — customize qty & items below!`);
+  }
+
+  setCustomFoodItemsFromSelection(item, context = 'main') {
+    if (context !== 'main' && context !== 'quick') return;
+    const eng = window.FYN_NUTRITION_ENGINE;
+    let resolvedItems = [];
+
+    if (Array.isArray(item?.line_items) && item.line_items.length > 0) {
+      resolvedItems = item.line_items.map(li => ({
+        name: li.name || li.ingredient || 'Ingredient',
+        grams: Math.max(1, Number(li.grams ?? li.weight_g ?? 100) || 100),
+        kcal_per_100g: Number(li.kcal_per_100g ?? 0),
+        protein_per_100g: Number(li.protein_per_100g ?? 0),
+        carbs_per_100g: Number(li.carbs_per_100g ?? 0),
+        fat_per_100g: Number(li.fat_per_100g ?? 0),
+        fiber_per_100g: Number(li.fiber_per_100g ?? 0)
+      }));
+    } else if (Array.isArray(item?.ingredients_breakdown) && item.ingredients_breakdown.length > 0) {
+      resolvedItems = item.ingredients_breakdown.map(ing => {
+        const g = Math.max(1, Number(ing.weight_g || 100));
+        const p100 = ing.per100 || {};
+        return {
+          name: ing.ingredient || ing.name || 'Ingredient',
+          grams: g,
+          kcal_per_100g: p100.cal ?? Math.round((Number(ing.calories || 0) * 100) / g),
+          protein_per_100g: p100.p ?? +((Number(ing.protein || 0) * 100) / g).toFixed(1),
+          carbs_per_100g: p100.c ?? +((Number(ing.carbs || 0) * 100) / g).toFixed(1),
+          fat_per_100g: p100.f ?? +((Number(ing.fat || 0) * 100) / g).toFixed(1),
+          fiber_per_100g: p100.fib ?? +((Number(ing.fiber || 0) * 100) / g).toFixed(1)
+        };
+      });
+    } else if (Array.isArray(item?.ingredients) && item.ingredients.length > 0 && eng) {
+      for (const ing of item.ingredients) {
+        const rawNm = ing.name || ing.ingredient || '';
+        const qNum = parseFloat(ing.qty ?? ing.quantity ?? 50) || 50;
+        const unit = ing.unit || 'g';
+        const match = eng.matchLocalClinicalFood ? eng.matchLocalClinicalFood(rawNm) : null;
+        const grams = match ? eng.resolveGramWeight(match, qNum, unit) : (unit === 'g' || unit === 'ml' ? qNum : qNum * 50);
+        const p100 = match?.per100 || { cal: 120, p: 4, c: 18, f: 3, fib: 2 };
+        resolvedItems.push({
+          name: rawNm || match?.name || 'Ingredient',
+          grams,
+          kcal_per_100g: p100.cal ?? 0,
+          protein_per_100g: p100.p ?? 0,
+          carbs_per_100g: p100.c ?? 0,
+          fat_per_100g: p100.f ?? 0,
+          fiber_per_100g: p100.fib ?? 0
+        });
+      }
+    } else if (item) {
+      const g = Math.max(1, Number(item.weight_g || (item.foodObj ? (eng?.resolveGramWeight ? eng.resolveGramWeight(item.foodObj, item.defaultQty || 100, item.defaultUnit || 'g') : 100) : 100)));
+      const p100 = item.per100 || {};
+      resolvedItems = [{
+        name: item.rawName || item.name || item.dish_name || 'Food Item',
+        grams: g,
+        kcal_per_100g: p100.cal ?? Math.round((Number(item.cal ?? item.calories ?? 0) * 100) / g),
+        protein_per_100g: p100.p ?? +((Number(item.p ?? item.protein ?? 0) * 100) / g).toFixed(1),
+        carbs_per_100g: p100.c ?? +((Number(item.c ?? item.carbs ?? 0) * 100) / g).toFixed(1),
+        fat_per_100g: p100.f ?? +((Number(item.f ?? item.fat ?? 0) * 100) / g).toFixed(1),
+        fiber_per_100g: p100.fib ?? +((Number(item.fib ?? item.fiber ?? 0) * 100) / g).toFixed(1)
+      }];
+    }
+
+    this._customFoodItems = this._customFoodItems || {};
+    this._customFoodItems[context] = resolvedItems;
+    this.renderCustomFoodItemsPanel(context);
+  }
+
+  renderCustomFoodItemsPanel(context = 'main') {
+    const boxId = context === 'quick' ? 'qFoodCustomItemsBox' : 'mainFoodCustomItemsBox';
+    const box = document.getElementById(boxId);
+    if (!box) return;
+
+    const items = this._customFoodItems?.[context] || [];
+    if (items.length === 0) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+
+    box.style.display = 'block';
+    box.innerHTML = `
+      <div class="food-custom-items-header">
+        <span style="font-size: 0.78rem; font-weight: 800; color: var(--gold-dark); display: inline-flex; align-items: center; gap: 0.35rem;">
+          ✏️ Customize Items &amp; Quantities (${items.length})
+        </span>
+        <span style="font-size: 0.69rem; color: var(--text-muted);">Edit grams, kcal/macros or add items to recalculate live</span>
+      </div>
+      <div class="food-custom-items-list">
+        ${items.map((it, idx) => {
+          const f = Number(it.grams || 0) / 100;
+          const kcal = Math.round(f * Number(it.kcal_per_100g || 0));
+          const prot = +(f * Number(it.protein_per_100g || 0)).toFixed(1);
+          const carb = +(f * Number(it.carbs_per_100g || 0)).toFixed(1);
+          const fat = +(f * Number(it.fat_per_100g || 0)).toFixed(1);
+          const safeName = this.escapeHtmlSafe(it.name);
+          return `
+            <div class="food-custom-item-row">
+              <div class="food-custom-item-name">${safeName}</div>
+              <div class="food-custom-item-controls">
+                <input type="number" step="1" min="0" value="${it.grams}" class="recipe-ing-edit-input" aria-label="Grams for ${safeName}" onchange="app.updateCustomFoodItemQty('${context}', ${idx}, this.value)" onfocus="this.select()">
+                <span class="recipe-macro-unit">g</span>
+                <span class="food-custom-item-macros">
+                  <input type="number" step="1" min="0" value="${kcal}" class="recipe-macro-edit-input kcal" style="width:52px!important;" aria-label="Calories for ${safeName}" onchange="app.updateCustomFoodItemMacro('${context}', ${idx}, 'kcal_per_100g', this.value)" onfocus="this.select()"><span class="recipe-macro-unit">kcal</span>
+                  <input type="number" step="0.1" min="0" value="${prot}" class="recipe-macro-edit-input" style="width:46px!important;" aria-label="Protein for ${safeName}" onchange="app.updateCustomFoodItemMacro('${context}', ${idx}, 'protein_per_100g', this.value)" onfocus="this.select()"><span class="recipe-macro-unit">P</span>
+                  <span style="opacity:0.75;">• C:${carb}g F:${fat}g</span>
+                </span>
+                <button type="button" class="timeline-delete-btn" onclick="app.removeCustomFoodItem('${context}', ${idx})" title="Remove item">✕</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="recipe-add-ing-bar" style="margin-top: 0.55rem;">
+        <div class="food-search-wrapper" style="flex: 2; min-width: 140px; position: relative;">
+          <input type="text" id="customAddName_${context}" autocomplete="off" placeholder="+ Add ingredient (e.g. Capsicum, Paneer, Oil)..." style="width: 100%; font-size: 0.77rem; padding: 0.34rem 0.55rem;" oninput="app.onCustomAddIngSearch('${context}', this.value)" onfocus="app.onCustomAddIngSearch('${context}', this.value)">
+          <div id="customAddSuggestions_${context}" class="food-suggestions-dropdown recipe-lab-suggestions-dropdown"></div>
+        </div>
+        <input type="number" step="1" min="0" id="customAddGrams_${context}" value="50" style="width: 68px; font-size: 0.77rem; padding: 0.34rem 0.45rem;">
+        <span class="recipe-macro-unit">g</span>
+        <button type="button" class="grocery-mini-btn" onclick="app.addCustomFoodPanelIngredient('${context}')" style="border-color: var(--gold-dark); color: var(--gold-dark); font-weight: 700;">+ Add</button>
+      </div>
+    `;
+  }
+
+  _syncCustomFoodItemsToForm(context = 'main') {
+    const items = this._customFoodItems?.[context] || [];
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const summed = eng?.sumLineItemsDeterministically
+      ? eng.sumLineItemsDeterministically(items)
+      : {
+          line_items: items,
+          calories: Math.round(items.reduce((a, b) => a + (Number(b.grams || 0) / 100) * Number(b.kcal_per_100g || 0), 0)),
+          protein: +(items.reduce((a, b) => a + (Number(b.grams || 0) / 100) * Number(b.protein_per_100g || 0), 0)).toFixed(1),
+          carbs: +(items.reduce((a, b) => a + (Number(b.grams || 0) / 100) * Number(b.carbs_per_100g || 0), 0)).toFixed(1),
+          fat: +(items.reduce((a, b) => a + (Number(b.grams || 0) / 100) * Number(b.fat_per_100g || 0), 0)).toFixed(1),
+          fiber: +(items.reduce((a, b) => a + (Number(b.grams || 0) / 100) * Number(b.fiber_per_100g || 0), 0)).toFixed(1)
+        };
+
+    const summaryStr = items.map(it => `${it.grams}g ${it.name}`).join(', ');
+    if (context === 'quick') {
+      const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setV('qFoodCalories', summed.calories);
+      setV('qFoodProtein', summed.protein);
+      setV('qFoodCarbs', summed.carbs);
+      setV('qFoodFat', summed.fat);
+      const noteEl = document.getElementById('qFoodAiResultNote');
+      if (noteEl) {
+        noteEl.textContent = `✓ Customized: ${summed.calories} kcal | ${summed.protein}g P | ${summed.carbs}g C | ${summed.fat}g F (${summaryStr})`;
+        noteEl.style.display = 'block';
+      }
+    } else {
+      const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setV('foodCalories', summed.calories);
+      setV('foodProtein', summed.protein);
+      setV('foodCarbs', summed.carbs);
+      setV('foodFat', summed.fat);
+      setV('foodFiber', summed.fiber);
+      if (summaryStr) setV('foodNotes', `Customized Ingredients: ${summaryStr}`);
+      const noteEl = document.getElementById('mainFoodAiResultNote');
+      if (noteEl) {
+        noteEl.textContent = `✓ Customized: ${summed.calories} kcal | ${summed.protein}g P | ${summed.carbs}g C | ${summed.fat}g F | ${summed.fiber}g Fiber`;
+        noteEl.style.display = 'block';
+      }
+      if (typeof this.resetFoodPortionBase === 'function') this.resetFoodPortionBase();
+    }
+    this.renderCustomFoodItemsPanel(context);
+  }
+
+  updateCustomFoodItemQty(context = 'main', idx, rawVal) {
+    const it = this._customFoodItems?.[context]?.[idx];
+    if (!it) return;
+    it.grams = Math.max(0, Number(rawVal) || 0);
+    this._syncCustomFoodItemsToForm(context);
+  }
+
+  updateCustomFoodItemMacro(context = 'main', idx, per100Field, rawVal) {
+    const it = this._customFoodItems?.[context]?.[idx];
+    if (!it) return;
+    const val = Math.max(0, Number(rawVal) || 0);
+    const grams = Math.max(1, Number(it.grams) || 100);
+    it[per100Field] = per100Field === 'kcal_per_100g'
+      ? Math.round((val * 100) / grams)
+      : +((val * 100) / grams).toFixed(1);
+    this._syncCustomFoodItemsToForm(context);
+  }
+
+  removeCustomFoodItem(context = 'main', idx) {
+    const list = this._customFoodItems?.[context];
+    if (!Array.isArray(list)) return;
+    list.splice(idx, 1);
+    if (list.length === 0) {
+      this.renderCustomFoodItemsPanel(context);
+    } else {
+      this._syncCustomFoodItemsToForm(context);
+    }
+  }
+
+  onCustomAddIngSearch(context = 'main', query = '') {
+    const dropdown = document.getElementById(`customAddSuggestions_${context}`);
+    if (!dropdown) return;
+    const q = String(query || '').trim();
+    if (!q) {
+      dropdown.classList.remove('active');
+      dropdown.innerHTML = '';
+      return;
+    }
+    const matches = this.searchRelatableFoods(q, 6, 'ingredient');
+    this._customAddSuggestionResults = this._customAddSuggestionResults || {};
+    this._customAddSuggestionResults[context] = matches;
+    if (matches.length === 0) {
+      dropdown.classList.remove('active');
+      dropdown.innerHTML = '';
+      return;
+    }
+    dropdown.innerHTML = matches.map((item, idx) => `
+      <div class="food-suggestion-item" onclick="app.selectCustomAddIngSuggestion('${context}', ${idx})">
+        <div>
+          <div class="food-suggestion-name">${this.escapeHtmlSafe(item.rawName || item.name)}</div>
+          <div class="food-suggestion-notes">${this.escapeHtmlSafe(item.notes || '')}</div>
+        </div>
+        <div class="food-suggestion-macros">
+          <span style="font-weight:700;color:var(--gold-dark);">${item.cal} kcal</span>
+          <span>P:${item.p}g C:${item.c}g F:${item.f}g</span>
+        </div>
+      </div>
+    `).join('');
+    dropdown.classList.add('active');
+  }
+
+  selectCustomAddIngSuggestion(context = 'main', idx) {
+    const item = this._customAddSuggestionResults?.[context]?.[idx];
+    if (!item) return;
+    const nameEl = document.getElementById(`customAddName_${context}`);
+    const gramsEl = document.getElementById(`customAddGrams_${context}`);
+    const drop = document.getElementById(`customAddSuggestions_${context}`);
+    if (nameEl) nameEl.value = item.rawName || item.name;
+    if (gramsEl && item.defaultQty && item.defaultUnit === 'g') gramsEl.value = item.defaultQty;
+    if (drop) drop.classList.remove('active');
+    this._pendingCustomAddSelection = this._pendingCustomAddSelection || {};
+    this._pendingCustomAddSelection[context] = item;
+  }
+
+  async addCustomFoodPanelIngredient(context = 'main') {
+    const nameEl = document.getElementById(`customAddName_${context}`);
+    const gramsEl = document.getElementById(`customAddGrams_${context}`);
+    const drop = document.getElementById(`customAddSuggestions_${context}`);
+    const name = (nameEl?.value || '').trim();
+    const grams = Math.max(1, parseFloat(gramsEl?.value || 50) || 50);
+    if (!name) {
+      this.showToast('Enter an ingredient or item name first.');
+      return;
+    }
+    if (drop) drop.classList.remove('active');
+
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const pending = this._pendingCustomAddSelection?.[context];
+    if (pending) delete this._pendingCustomAddSelection[context];
+
+    let newItem = null;
+    const localHit = eng?.matchLocalClinicalFood ? eng.matchLocalClinicalFood(name) : null;
+    if (localHit) {
+      newItem = {
+        name: localHit.name,
+        grams,
+        kcal_per_100g: localHit.per100.cal,
+        protein_per_100g: localHit.per100.p,
+        carbs_per_100g: localHit.per100.c,
+        fat_per_100g: localHit.per100.f,
+        fiber_per_100g: localHit.per100.fib
+      };
+    } else if (pending && String(pending.rawName || pending.name).toLowerCase() === name.toLowerCase()) {
+      const refG = Math.max(1, Number(pending.defaultQty || 100));
+      const p100 = pending.per100 || {};
+      newItem = {
+        name: pending.rawName || pending.name,
+        grams,
+        kcal_per_100g: p100.cal ?? Math.round((Number(pending.cal || 0) * 100) / refG),
+        protein_per_100g: p100.p ?? +((Number(pending.p || 0) * 100) / refG).toFixed(1),
+        carbs_per_100g: p100.c ?? +((Number(pending.c || 0) * 100) / refG).toFixed(1),
+        fat_per_100g: p100.f ?? +((Number(pending.f || 0) * 100) / refG).toFixed(1),
+        fiber_per_100g: p100.fib ?? +((Number(pending.fib || 0) * 100) / refG).toFixed(1)
+      };
+    } else {
+      const univ = await this._fetchUniversalSearchItems(name);
+      if (univ && univ[0]) {
+        const u = univ[0];
+        const refLi = u.line_items?.[0];
+        newItem = refLi ? { ...refLi, grams } : {
+          name: u.rawName || u.name,
+          grams,
+          kcal_per_100g: u.cal || 150,
+          protein_per_100g: u.p || 5,
+          carbs_per_100g: u.c || 20,
+          fat_per_100g: u.f || 4,
+          fiber_per_100g: u.fib || 2
+        };
+      }
+    }
+
+    if (!newItem) {
+      newItem = { name, grams, kcal_per_100g: 120, protein_per_100g: 4, carbs_per_100g: 18, fat_per_100g: 3, fiber_per_100g: 2 };
+    }
+    this._customFoodItems = this._customFoodItems || {};
+    this._customFoodItems[context] = this._customFoodItems[context] || [];
+    this._customFoodItems[context].push(newItem);
+    if (nameEl) nameEl.value = '';
+    this._syncCustomFoodItemsToForm(context);
+    this.showToast(`Added ${newItem.name} (${grams}g)!`);
   }
 
   onAddLabIngSearch(scope = 'main', query = '') {
@@ -8290,6 +8759,7 @@ class FYNApp {
         <div>
           <div class="food-suggestion-name">
             ${item.kind === 'ingredient' ? '<span style="background:rgba(16,185,129,0.14);color:#047857;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">INGREDIENT</span>' : ''}
+            ${item.badge ? `<span style="background:rgba(59,130,246,0.15);color:#1d4ed8;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">🌐 ${this.escapeHtmlSafe(item.badge)}</span>` : ''}
             ${item._isRelatable ? '<span style="background:rgba(148,163,184,0.18);color:var(--text-muted);font-size:0.62rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:600;">RELATED</span>' : ''}
             ${this.escapeHtmlSafe(item.rawName || item.name)}
           </div>
@@ -8302,6 +8772,47 @@ class FYNApp {
       </div>
     `).join('');
     dropdown.classList.add('active');
+
+    if (q.length >= 3) {
+      this._labUniversalTimers = this._labUniversalTimers || {};
+      clearTimeout(this._labUniversalTimers[scope]);
+      this._labUniversalTimers[scope] = setTimeout(async () => {
+        const curVal = (document.getElementById(`addLabIngName_${scope}`)?.value || '').trim();
+        if (curVal !== q) return;
+        const univ = await this._fetchUniversalSearchItems(q);
+        const latestVal = (document.getElementById(`addLabIngName_${scope}`)?.value || '').trim();
+        if (latestVal !== q || !univ.length) return;
+        const seen = new Set(matches.map(m => String(m.rawName || m.name).toLowerCase()));
+        const combined = [...matches];
+        for (const u of univ) {
+          const k = String(u.rawName || u.name).toLowerCase();
+          if (!seen.has(k)) {
+            seen.add(k);
+            combined.push(u);
+          }
+          if (combined.length >= 7) break;
+        }
+        this._addLabIngSuggestionResults[scope] = combined;
+        dropdown.innerHTML = combined.map((item, idx) => `
+          <div class="food-suggestion-item" onclick="app.selectAddLabIngSuggestion('${scope}', ${idx})">
+            <div>
+              <div class="food-suggestion-name">
+                ${item.kind === 'ingredient' ? '<span style="background:rgba(16,185,129,0.14);color:#047857;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">INGREDIENT</span>' : ''}
+                ${item.badge ? `<span style="background:rgba(59,130,246,0.15);color:#1d4ed8;font-size:0.64rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:700;">🌐 ${this.escapeHtmlSafe(item.badge)}</span>` : ''}
+                ${item._isRelatable ? '<span style="background:rgba(148,163,184,0.18);color:var(--text-muted);font-size:0.62rem;padding:1px 5px;border-radius:4px;margin-right:4px;font-weight:600;">RELATED</span>' : ''}
+                ${this.escapeHtmlSafe(item.rawName || item.name)}
+              </div>
+              <div class="food-suggestion-notes">${this.escapeHtmlSafe(item.notes || '')}</div>
+            </div>
+            <div class="food-suggestion-macros">
+              <span style="font-weight: 700; color: var(--gold-dark);">${item.cal} kcal</span>
+              <span>P: ${item.p}g • C: ${item.c}g • F: ${item.f}g</span>
+            </div>
+          </div>
+        `).join('');
+        dropdown.classList.add('active');
+      }, 340);
+    }
   }
 
   selectAddLabIngSuggestion(scope = 'main', idx) {
@@ -8337,9 +8848,10 @@ class FYNApp {
     this.showToast('Querying HealthifyMe Indian Food AI database...');
 
     try {
+      const geminiKey = typeof this.getConfiguredGeminiKey === 'function' ? this.getConfiguredGeminiKey() : '';
       const res = await this.apiFetch('/api/food/ai-estimate', {
         method: 'POST',
-        body: { query }
+        body: { query, gemini_api_key: geminiKey }
       });
 
       const r = res.result;
@@ -8366,6 +8878,7 @@ class FYNApp {
 
         const dropdown = document.getElementById('qFoodSuggestions');
         if (dropdown) dropdown.classList.remove('active');
+        this.setCustomFoodItemsFromSelection(r, 'quick');
       } else {
         const calInput = document.getElementById('foodCalories');
         const pInput = document.getElementById('foodProtein');
@@ -8389,6 +8902,7 @@ class FYNApp {
 
         const dropdown = document.getElementById('mainFoodSuggestions');
         if (dropdown) dropdown.classList.remove('active');
+        this.setCustomFoodItemsFromSelection(r, 'main');
       }
 
       this.showToast(`AI Auto-Fill Applied: ${r.calories} kcal, ${r.protein}g protein!`);
@@ -13139,8 +13653,13 @@ class FYNApp {
     if (!modal || !bodyEl) return;
 
     const analysis = this.analyzeLoggedMealIntelligence(meal);
+    this._lastLoggedBrainMeal = meal;
     if (titleEl) titleEl.textContent = `FYN Brain: ${meal.dish_name || 'Logged Meal'}`;
     modal.classList.add('open');
+
+    const folders = Array.isArray(this.recipeFolders) ? this.recipeFolders : [];
+    const mealTypeLow = String(meal.meal_type || 'Lunch').toLowerCase();
+    const matchedFolder = folders.find(f => String(f.name || '').toLowerCase() === mealTypeLow) || folders[0];
 
     // Fetch live remaining daily targets + grocery stock
     let dash = null;
@@ -13214,6 +13733,23 @@ class FYNApp {
         ` : ''}
       </div>
 
+      <!-- Save Logged Meal to My FYN Brain (Personal Cookbook & Search Memory) -->
+      <div class="brain-save-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.35rem;">
+          <strong style="font-size:0.86rem;color:var(--gold-dark);">🧠 Save This Meal in My FYN Brain?</strong>
+          <span style="font-size:0.69rem;color:var(--text-muted);">Adds customized items &amp; macros to your Cookbook &amp; Search</span>
+        </div>
+        <div class="brain-save-row">
+          <input type="text" id="brainSaveMealTitle" value="${this.escapeHtmlSafe(meal.dish_name || 'Custom Meal')}" style="flex:2;min-width:160px;font-size:0.8rem;padding:0.4rem 0.6rem;">
+          <select id="brainSaveFolderId" style="flex:1;min-width:120px;font-size:0.78rem;padding:0.4rem 0.5rem;">
+            ${folders.length > 0 ? folders.map(f => `<option value="${f.id}" ${matchedFolder && String(matchedFolder.id) === String(f.id) ? 'selected' : ''}>${this.escapeHtmlSafe((f.icon ? f.icon + ' ' : '') + f.name)}</option>`).join('') : '<option value="">Saved Cookbook</option>'}
+          </select>
+          <button type="button" id="brainSaveMealBtn" class="btn-primary" onclick="app.saveLoggedMealToFynBrain()" style="width:auto;padding:0.45rem 0.9rem;font-size:0.78rem;white-space:nowrap;">
+            🧠 Save to FYN Brain
+          </button>
+        </div>
+      </div>
+
       <!-- 2. Same-Taste Low-Calorie & High-Protein Qty Swaps -->
       <div class="meal-brain-section">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
@@ -13281,6 +13817,78 @@ class FYNApp {
     this.closeMealBrainModal();
     this.navigate('food');
     setTimeout(() => this.loadGoToRecipeToForm(recipeName), 120);
+  }
+
+  async saveLoggedMealToFynBrain() {
+    const meal = this._lastLoggedBrainMeal;
+    if (!meal) return;
+    const btn = document.getElementById('brainSaveMealBtn');
+    const titleVal = (document.getElementById('brainSaveMealTitle')?.value || meal.dish_name || 'Custom Meal').trim();
+    const folderId = document.getElementById('brainSaveFolderId')?.value || null;
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+    let ingredients = Array.isArray(meal.items) && meal.items.length > 0
+      ? meal.items.map(it => ({
+          name: it.ingredient || it.name || 'Ingredient',
+          ingredient: it.ingredient || it.name || 'Ingredient',
+          qty: Number(it.weight_g || it.grams || it.qty || 100),
+          unit: it.unit || 'g',
+          quantity: it.quantity || `${Number(it.weight_g || it.grams || 100)}g`,
+          calories: it.calories || 0,
+          protein: it.protein || 0,
+          carbs: it.carbs || 0,
+          fat: it.fat || 0,
+          fiber: it.fiber || 0
+        }))
+      : (Array.isArray(meal.line_items) ? meal.line_items.map(li => {
+          const f = Number(li.grams || 0) / 100;
+          return {
+            name: li.name,
+            ingredient: li.name,
+            qty: Number(li.grams || 0),
+            unit: 'g',
+            quantity: `${li.grams}g`,
+            calories: Math.round(f * Number(li.kcal_per_100g || 0)),
+            protein: +(f * Number(li.protein_per_100g || 0)).toFixed(1),
+            carbs: +(f * Number(li.carbs_per_100g || 0)).toFixed(1),
+            fat: +(f * Number(li.fat_per_100g || 0)).toFixed(1),
+            fiber: +(f * Number(li.fiber_per_100g || 0)).toFixed(1)
+          };
+        }) : []);
+
+    try {
+      await this.apiFetch('/api/recipes/saved', {
+        method: 'POST',
+        body: {
+          folder_id: folderId ? Number(folderId) : null,
+          folder_ids: folderId ? [Number(folderId)] : [],
+          name: titleVal,
+          meal_type: meal.meal_type || 'Lunch',
+          calories: Math.round(meal.calories || 0),
+          protein: Number(meal.protein || 0),
+          carbs: Number(meal.carbs || 0),
+          fat: Number(meal.fat || 0),
+          fiber: Number(meal.fiber || 0),
+          servings: 1,
+          prep_time: 'Custom Logged Meal',
+          source_type: 'fyn_brain',
+          ingredients,
+          steps: [],
+          micros: meal.micros || {},
+          notes: meal.notes || 'Saved to FYN Brain'
+        }
+      });
+      await this.loadRecipeFoldersAndSaved();
+      if (btn) {
+        btn.textContent = '✓ Saved in FYN Brain!';
+        btn.style.background = '#10b981';
+        btn.style.borderColor = '#10b981';
+      }
+      this.showToast(`🧠 Saved "${titleVal}" into your FYN Brain & Cookbook!`);
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = '🧠 Save to FYN Brain'; }
+      this.showToast(`Could not save to FYN Brain: ${err?.message || 'Error'}`);
+    }
   }
 
   // =========================================================================
