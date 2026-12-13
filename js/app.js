@@ -18474,7 +18474,7 @@ class FYNApp {
     }, null, 2);
 
     this._appleShortcutFixPrompt = [
-      `Change Steps and Active Calories filters from "in the last 1 day" to "Start Date is Today". In Find Health Samples for Sleep, add a filter where Value is not In Bed (count Asleep / Core / Deep / REM only so sleep is not doubled).`,
+      `Change Steps and Active Calories filters from "in the last 1 day" to "Start Date is Today". In Find Health Samples for Sleep, change the date filter from "Start Date is in the last 1 day" to "End Date is Today" AND add a filter where Value is not In Bed (count Asleep / Core / Deep / REM only so sleep is never doubled and yesterday's sleep is never re-logged before bedtime).`,
       `Replace the single Get contents of URL action with TWO POST JSON requests (both using headers Content-Type: application/json and apikey: ${sbAnonKey}):`,
       `1) POST to ${fitnessEndpoint} with JSON body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": 30, "calories_burned": ActiveCaloriesInt, "avg_hr": RestingHRInt, "distance_km": 0, "steps": StepsInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}`,
       `2) POST to ${sleepEndpoint} with JSON body: {"user_id": ${canonicalUid}, "total_hours": SleepSum, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}`
@@ -18492,7 +18492,7 @@ class FYNApp {
       `8. Find Health Samples: Heart Rate Variability (Latest 1), round to Integer (HrvMsInt).`,
       `9. Find Health Samples: Blood Oxygen (Latest 1), round to Integer (Spo2Pct).`,
       `10. Find Health Samples: Weight in kg (last 30 days, Latest 1), round to Tenths (WeightKg).`,
-      `11. Find Health Samples: Sleep (last 1 day, exclude In Bed so Value is Asleep only), get Duration and sum (SleepDuration).`,
+      `11. Find Health Samples: Sleep (End Date is Today AND Value is not In Bed — Asleep / Core / Deep / REM only), get Duration and sum (SleepDuration).`,
       `12. POST JSON to ${fitnessEndpoint} with headers Content-Type: application/json and apikey: ${sbAnonKey}, body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": ExMinInt, "calories_burned": ActiveKcalInt, "avg_hr": RestingHRInt, "distance_km": DistKm, "steps": StepsInt, "notes": "Apple Health Shortcut Sync [AH_EXT:{\\"hrv_ms\\":HrvMsInt,\\"spo2_pct\\":Spo2Pct,\\"flights_climbed\\":FlightsInt,\\"exercise_min\\":ExMinInt}]", "logged_date": SyncDate}.`,
       `13. POST JSON to ${sleepEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "total_hours": SleepDuration, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
       `14. POST JSON to ${weightEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "weight_kg": WeightKg, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
