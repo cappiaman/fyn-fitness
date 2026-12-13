@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.34-blue-liquid-onboarding">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.37-vxs-demo-fix">
 </head>
 <body class="unauth-mode">
 
@@ -220,6 +220,10 @@
           <button class="btn-secondary" onclick="app.openAuthModal('register')">
             <i data-lucide="user-plus" style="width: 16px; height: 16px;"></i>
             <span>Create Client Account</span>
+          </button>
+          <button type="button" class="fyn-blue-tour-trigger" onclick="app.openFynTourModal(false)">
+            <i data-lucide="compass" style="width: 15px; height: 15px;"></i>
+            <span>Take the Interactive Tour →</span>
           </button>
           <button type="button" class="auth-link-btn" onclick="app.openAuthModal('forgot')" style="margin-top: 0.25rem; text-align: center;">
             Forgot Password or Need Reset?
@@ -896,6 +900,42 @@
               </div>
             </div>
 
+            <!-- OFF-PROGRAM FREESTYLE MUSCLE SESSION BUILDER (Blue Liquid Glass) -->
+            <div id="fynFreestylePanel" class="fyn-blue-glass-panel">
+              <div class="fyn-freestyle-header">
+                <div>
+                  <div class="fyn-blue-eyebrow">
+                    <span class="fyn-blue-pulse-dot"></span>
+                    <span>OFF-PROGRAM • FREESTYLE BUILDER</span>
+                  </div>
+                  <h3 style="font-size: 1.25rem; font-weight: 800; margin: 0.35rem 0 0.25rem; letter-spacing: -0.02em;">Not a program day? Train anyway.</h3>
+                  <p style="font-size: 0.82rem; color: var(--text-secondary); margin: 0; line-height: 1.48; max-width: 600px;">
+                    Tap the muscles you're training today; FYN calibrates exercises &amp; working weights from your strength baseline. Counts toward your streak &amp; weekly leaderboard.
+                  </p>
+                </div>
+                <span class="fyn-blue-count-pill" id="fynFreestyleSelectedBadge">0 SELECTED</span>
+              </div>
+
+              <div class="fyn-muscle-grid-3x3" id="fynFreestyleMuscleGrid">
+                <button type="button" class="fyn-muscle-tile" data-muscle="Chest" onclick="app.toggleFreestyleMuscle('Chest')"><span>Chest</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Back" onclick="app.toggleFreestyleMuscle('Back')"><span>Back</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Shoulders" onclick="app.toggleFreestyleMuscle('Shoulders')"><span>Shoulders</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Biceps" onclick="app.toggleFreestyleMuscle('Biceps')"><span>Biceps</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Triceps" onclick="app.toggleFreestyleMuscle('Triceps')"><span>Triceps</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Forearms" onclick="app.toggleFreestyleMuscle('Forearms')"><span>Forearms</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Legs" onclick="app.toggleFreestyleMuscle('Legs')"><span>Legs</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Glutes" onclick="app.toggleFreestyleMuscle('Glutes')"><span>Glutes</span><span class="fyn-muscle-check">✓</span></button>
+                <button type="button" class="fyn-muscle-tile" data-muscle="Abs" onclick="app.toggleFreestyleMuscle('Abs')"><span>Abs</span><span class="fyn-muscle-check">✓</span></button>
+              </div>
+
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+                <span id="fynFreestylePreviewHint" style="font-size: 0.76rem; color: var(--text-muted); font-family: var(--font-mono);">Tap 1–4 muscle groups to synthesize your workout</span>
+                <button type="button" id="fynFreestyleStartBtn" class="fyn-blue-cta-btn" disabled onclick="app.generateAndStartFreestyleWorkout()">
+                  SELECT MUSCLE GROUPS
+                </button>
+              </div>
+            </div>
+
             <!-- Active Workout Area (Visible when workout is in progress) -->
             <div id="hevyActiveWorkoutArea" style="display: none; display: flex; flex-direction: column; gap: 1.5rem;">
               
@@ -1027,6 +1067,25 @@
                 <textarea id="hevySessionNotes" rows="2" placeholder="e.g. Great energy after Meal 1. Pushed leg press to failure on set 3. Felt hydrated, left knee felt 100% stable." style="width: 100%; background: var(--glass-bg-elevated); border: 1px solid var(--glass-border); border-radius: var(--radius-md); padding: 0.75rem; color: var(--text-primary); font-size: 0.85rem; outline: none;"></textarea>
               </div>
 
+            </div>
+
+            <!-- WEEKLY TRAINING LEADERBOARD (Blue Liquid Glass) -->
+            <div id="fynWeeklyLeaderboardCard" class="fyn-blue-glass-panel" style="margin-top: 1.15rem;">
+              <div class="fyn-freestyle-header" style="margin-bottom: 0.65rem;">
+                <div>
+                  <div class="fyn-blue-eyebrow">
+                    <i data-lucide="trophy" style="width: 13px; height: 13px; color: #38bdf8;"></i>
+                    <span>WEEKLY TRAINING LEADERBOARD</span>
+                  </div>
+                  <p style="font-size: 0.75rem; color: var(--text-muted); margin: 0.25rem 0 0; font-family: var(--font-mono);">
+                    Counts days trained (Mon–Sun), ties broken on working sets • Resets every Monday
+                  </p>
+                </div>
+                <span class="fyn-blue-count-pill" id="fynLeaderboardMetaPill">TOP 5 • --D LEFT</span>
+              </div>
+              <div id="fynLeaderboardRows" class="fyn-lb-list">
+                <div style="font-size: 0.8rem; color: var(--text-muted); padding: 0.5rem 0;">Loading weekly rankings...</div>
+              </div>
             </div>
 
             <!-- Previous Completed Workout Sessions Log for Selected Date -->
@@ -5118,15 +5177,31 @@
     <div id="fynOnboardingStage" class="fyn-ob-stage"></div>
   </div>
 
+  <!-- ===================================================================
+       FYN INTERACTIVE SAMPLE-DAY TOUR OVERLAY ("This is you on a Thursday.")
+       =================================================================== -->
+  <div id="fynTourOverlay" class="fyn-ob-overlay fyn-tour-overlay" role="dialog" aria-modal="true" aria-label="FYN Interactive App Tour" style="display: none;">
+    <div class="fyn-ob-ambient-glow fyn-ob-glow-1"></div>
+    <div class="fyn-ob-ambient-glow fyn-ob-glow-2"></div>
+    <div id="fynTourStage" class="fyn-tour-stage"></div>
+  </div>
+
+  <!-- ===================================================================
+       FYN IN-SET EXERCISE FORM DEMONSTRATION MODAL (VIDEO + CUES)
+       =================================================================== -->
+  <div id="fynExerciseDemoOverlay" class="fyn-demo-modal-overlay" role="dialog" aria-modal="true" aria-label="Exercise Form Demonstration" style="display: none;" onclick="if (event.target === this) app.closeExerciseDemoModal()">
+    <div id="fynExerciseDemoCard" class="fyn-demo-modal-card"></div>
+  </div>
+
   <!-- Supabase Cloud JS SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Client-Side OCR Engine for Garmin/Apple Health Telemetry -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.34-blue-liquid-onboarding"></script>
-  <script src="js/outing-menu-db.js?v=5.9.34-blue-liquid-onboarding"></script>
-  <script src="js/supabase-client.js?v=5.9.34-blue-liquid-onboarding"></script>
-  <script src="js/app.js?v=5.9.34-blue-liquid-onboarding"></script>
+  <script src="js/nutrition-engine.js?v=5.9.37-vxs-demo-fix"></script>
+  <script src="js/outing-menu-db.js?v=5.9.37-vxs-demo-fix"></script>
+  <script src="js/supabase-client.js?v=5.9.37-vxs-demo-fix"></script>
+  <script src="js/app.js?v=5.9.37-vxs-demo-fix"></script>
 </body>
 </html>

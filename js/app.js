@@ -6522,6 +6522,9 @@ class FYNApp {
     if (subLibrary) subLibrary.style.display = tab === 'library' ? 'block' : 'none';
     if (subHabits) subHabits.style.display = tab === 'habits' ? 'block' : 'none';
 
+    if (tab === 'tracker') {
+      this.loadWeeklyLeaderboard();
+    }
     this.refreshIcons();
   }
 
@@ -7171,9 +7174,13 @@ class FYNApp {
               </div>
 
               <div class="hevy-ex-controls">
+                <button type="button" class="fyn-ex-demo-pill" onclick="app.openExerciseDemoModal(${exIdx})" title="Watch Form Demo Video & Biomechanics">
+                  <i data-lucide="clapperboard" style="width: 13px; height: 13px;"></i>
+                  <span>Demo</span>
+                </button>
                 <button type="button" class="btn-secondary" onclick="app.toggleExerciseFormDemo(${exIdx})" style="font-size: 0.75rem; padding: 0.35rem 0.65rem;">
                   <i data-lucide="${ex.showDemo ? 'eye-off' : 'play-circle'}" style="width: 14px; height: 14px;"></i>
-                  <span>${ex.showDemo ? 'Hide Form Guide' : 'Animated Form & Cues'}</span>
+                  <span>${ex.showDemo ? 'Hide Cues' : 'Biomechanics'}</span>
                 </button>
                 <button type="button" class="btn-secondary" onclick="app.removeExerciseFromSession(${exIdx})" style="padding: 0.35rem 0.55rem; color: #ef4444;" title="Remove Exercise">
                   <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
@@ -7753,9 +7760,11 @@ class FYNApp {
       this.cachedWorkoutSessions = sessions;
       this.renderCompletedWorkoutSessions(sessions);
       this.renderMuscleHeatmapAndOverload(sessions);
+      this.loadWeeklyLeaderboard();
     } catch (err) {
       console.warn("Could not load workout sessions:", err);
       this.renderMuscleHeatmapAndOverload([]);
+      this.loadWeeklyLeaderboard();
     }
   }
 
@@ -16940,7 +16949,7 @@ class FYNApp {
     const topBarHtml = step === 1 ? `
       <div class="fyn-ob-topbar">
         <button type="button" class="fyn-ob-ghost-pill" onclick="app.logout()">SIGN OUT</button>
-        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeOnboardingWizard(true)">TAKE THE TOUR →</button>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.openFynTourModal(true)">TAKE THE TOUR →</button>
       </div>
     ` : `
       <div class="fyn-ob-topbar">
@@ -17359,6 +17368,583 @@ class FYNApp {
     } catch (err) {
       if (btn) { btn.disabled = false; btn.textContent = 'LAUNCH MY PERSONALIZED PLAN →'; }
       alert('Failed saving onboarding blueprint: ' + (err?.message || 'Error'));
+    }
+  }
+
+  // ===================================================================
+  // VXS-INSPIRED FEATURES: INTERACTIVE TOUR, FREESTYLE MUSCLE BUILDER,
+  // IN-SET EXERCISE FORM VIDEO DEMO & WEEKLY TRAINING LEADERBOARD
+  // ===================================================================
+
+  openFynTourModal(fromOnboarding = false) {
+    this._tourFromOnboarding = Boolean(fromOnboarding);
+    this._tourChapterIdx = 0;
+    this._tourPhoneTab = 'home';
+    const overlay = document.getElementById('fynTourOverlay');
+    if (!overlay) return;
+    overlay.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    this._renderFynTourStage();
+  }
+
+  closeFynTourModal() {
+    const overlay = document.getElementById('fynTourOverlay');
+    if (overlay) overlay.style.display = 'none';
+    const onboardingOpen = document.getElementById('fynOnboardingOverlay')?.style.display === 'flex';
+    if (!onboardingOpen) document.body.style.overflow = '';
+  }
+
+  selectTourChapter(idx) {
+    const num = Math.max(0, Math.min(5, Number(idx) || 0));
+    this._tourChapterIdx = num;
+    const phoneTabByChapter = ['home', 'train', 'freestyle', 'eat', 'demo', 'leaderboard'];
+    this._tourPhoneTab = phoneTabByChapter[num] || 'home';
+    this._renderFynTourStage();
+  }
+
+  _tourSamplePhoneTab(tabKey) {
+    const map = { home: 0, train: 1, freestyle: 2, eat: 3, demo: 4, leaderboard: 5 };
+    this._tourPhoneTab = tabKey;
+    if (typeof map[tabKey] === 'number') this._tourChapterIdx = map[tabKey];
+    this._renderFynTourStage();
+  }
+
+  _tourCtaAction() {
+    const loggedIn = Boolean(this.currentUser);
+    this.closeFynTourModal();
+    if (this._tourFromOnboarding && document.getElementById('fynOnboardingOverlay')?.style.display === 'flex') {
+      this.obGoToStep(2);
+      return;
+    }
+    if (loggedIn) {
+      this.closeOnboardingWizard(true);
+      this.navigate('workouts');
+      return;
+    }
+    this.openAuthModal('register');
+  }
+
+  _renderFynTourStage() {
+    const stage = document.getElementById('fynTourStage');
+    if (!stage) return;
+    const chIdx = this._tourChapterIdx || 0;
+    const isAuth = Boolean(this.currentUser);
+    const ctaText = this._tourFromOnboarding ? 'START SETUP →' : (isAuth ? 'OPEN MY WORKOUTS →' : 'CREATE FREE ACCOUNT →');
+
+    const chapters = [
+      {
+        num: '01 · HOME',
+        time: '08:15 AM',
+        title: 'One screen, the whole day.',
+        desc: 'Training split, remaining calories & protein, hydration, and bodyweight trends unified on a single live screen.'
+      },
+      {
+        num: '02 · TRAIN',
+        time: '06:00 PM',
+        title: 'The card says what to lift.',
+        desc: 'Every working weight and rep range is pre-computed from your strength score and progressively overloaded automatically.'
+      },
+      {
+        num: '03 · OFF-PROGRAM',
+        time: '07:30 PM',
+        title: 'Not a program day? Train anyway.',
+        desc: 'Tap the muscles you feel like hitting. FYN builds a balanced session around your equipment and counts toward your streak.'
+      },
+      {
+        num: '04 · EAT',
+        time: '01:15 PM',
+        title: 'Log lunch in one tap.',
+        desc: 'Use your FYN Brain go-to recipes or voice-log any meal with decomposed 100g accuracy and zero manual math.'
+      },
+      {
+        num: '05 · DEMO',
+        time: '06:20 PM',
+        title: 'Not sure of the form? Tap Demo.',
+        desc: 'Crisp biomechanics breakdown and instant form demonstration video right inside the set without losing your timer.'
+      },
+      {
+        num: '06 · LEADERBOARD',
+        time: '10:00 PM',
+        title: 'Before bed, check where you stand.',
+        desc: 'The weekly leaderboard counts days trained (Mon–Sun), breaks ties on working sets, and resets every Monday.'
+      }
+    ];
+
+    const phoneBodies = {
+      home: `
+        <div class="fyn-tour-phone-card">
+          <div style="font-family:var(--font-mono);font-size:0.62rem;color:#38bdf8;letter-spacing:0.1em;">THURSDAY • PUSH HYPERTROPHY</div>
+          <div style="font-size:1.1rem;font-weight:800;margin:0.2rem 0 0.45rem;">Hi ${this.escapeHtmlSafe((this.currentUser?.name || 'Aman').split(' ')[0])}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+            <div style="padding:0.55rem;border-radius:10px;background:rgba(56,189,248,0.09);border:1px solid rgba(56,189,248,0.28);">
+              <div style="font-size:0.62rem;color:#94a3b8;">TRAIN</div>
+              <div style="font-weight:800;font-size:0.9rem;margin-top:2px;">Push • 5 Ex</div>
+              <div style="font-size:0.68rem;color:#7dd3fc;">55 min • RPE 8</div>
+            </div>
+            <div style="padding:0.55rem;border-radius:10px;background:rgba(56,189,248,0.09);border:1px solid rgba(56,189,248,0.28);">
+              <div style="font-size:0.62rem;color:#94a3b8;">EAT • LEFT</div>
+              <div style="font-weight:800;font-size:0.9rem;margin-top:2px;">1,799 kcal</div>
+              <div style="font-size:0.68rem;color:#7dd3fc;">137g protein left</div>
+            </div>
+          </div>
+          <button type="button" class="fyn-blue-cta-btn" style="width:100%;margin-top:0.65rem;padding:0.55rem;" onclick="app._tourSamplePhoneTab('train')">⚡ START PUSH SESSION</button>
+        </div>
+      `,
+      train: `
+        <div class="fyn-tour-phone-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+            <div>
+              <div style="font-weight:800;font-size:0.92rem;">Incline Dumbbell Press</div>
+              <div style="font-size:0.66rem;color:#38bdf8;">Upper Chest • 3 Working Sets</div>
+            </div>
+            <button type="button" class="fyn-ex-demo-pill" style="padding:0.2rem 0.5rem;font-size:0.64rem;" onclick="app._tourSamplePhoneTab('demo')">🎬 Demo</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.3rem;font-family:var(--font-mono);font-size:0.7rem;">
+            <div style="display:flex;justify-content:space-between;padding:0.35rem 0.5rem;border-radius:8px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);">
+              <span>SET 1</span><span>24 kg × 12</span><span>✓ DONE</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:0.35rem 0.5rem;border-radius:8px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.38);">
+              <span>SET 2</span><span>26 kg × 10</span><span>● LIVE</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:0.35rem 0.5rem;border-radius:8px;background:rgba(255,255,255,0.04);">
+              <span>SET 3</span><span>26 kg × 8</span><span>NEXT</span>
+            </div>
+          </div>
+        </div>
+      `,
+      freestyle: `
+        <div class="fyn-tour-phone-card">
+          <div style="font-family:var(--font-mono);font-size:0.6rem;color:#38bdf8;">OFF-PROGRAM • FREESTYLE</div>
+          <div style="font-weight:800;font-size:0.95rem;margin:0.15rem 0 0.45rem;">What are we training?</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.35rem;font-size:0.68rem;">
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid #38bdf8;background:rgba(14,165,233,0.22);font-weight:700;">Chest ✓</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid rgba(148,163,184,0.25);">Back</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid rgba(148,163,184,0.25);">Shoulders</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid rgba(148,163,184,0.25);">Biceps</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid #38bdf8;background:rgba(14,165,233,0.22);font-weight:700;">Triceps ✓</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid rgba(148,163,184,0.25);">Forearms</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid rgba(148,163,184,0.25);">Legs</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid rgba(148,163,184,0.25);">Glutes</div>
+            <div style="padding:0.45rem;border-radius:8px;border:1px solid rgba(148,163,184,0.25);">Abs</div>
+          </div>
+          <button type="button" class="fyn-blue-cta-btn" style="width:100%;margin-top:0.6rem;padding:0.5rem;font-size:0.66rem;" onclick="app._tourSamplePhoneTab('train')">GENERATE &amp; START · 2 GROUPS</button>
+        </div>
+      `,
+      eat: `
+        <div class="fyn-tour-phone-card">
+          <div style="font-family:var(--font-mono);font-size:0.6rem;color:#38bdf8;">FYN NUTRITION ENGINE</div>
+          <div style="font-weight:800;font-size:0.95rem;margin:0.2rem 0 0.4rem;">Grilled Chicken &amp; Quinoa Bowl</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.35rem;text-align:center;font-family:var(--font-mono);font-size:0.68rem;">
+            <div style="padding:0.4rem;border-radius:8px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.25);"><strong>567</strong><br>kcal</div>
+            <div style="padding:0.4rem;border-radius:8px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.25);"><strong>62g</strong><br>prot</div>
+            <div style="padding:0.4rem;border-radius:8px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.25);"><strong>45g</strong><br>carb</div>
+            <div style="padding:0.4rem;border-radius:8px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.25);"><strong>14g</strong><br>fat</div>
+          </div>
+          <div style="font-size:0.7rem;color:#94a3b8;margin-top:0.45rem;">100g-normalized deterministic sum + Gut Score 9/10</div>
+        </div>
+      `,
+      demo: `
+        <div class="fyn-tour-phone-card">
+          <div style="font-family:var(--font-mono);font-size:0.62rem;color:#38bdf8;">FORM DEMONSTRATION • IN-SET</div>
+          <div style="font-weight:800;font-size:0.9rem;margin:0.2rem 0 0.45rem;">Bench Press (Barbell)</div>
+          <div style="aspect-ratio:16/9;border-radius:10px;border:1px solid rgba(56,189,248,0.4);background:radial-gradient(circle at center, rgba(14,165,233,0.25), rgba(2,6,23,0.92));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.25rem;">
+            <div style="width:36px;height:36px;border-radius:50%;background:rgba(56,189,248,0.25);border:1px solid #38bdf8;display:flex;align-items:center;justify-content:center;font-size:1rem;">▶</div>
+            <div style="font-size:0.68rem;color:#e0f2fe;font-weight:700;">5-Point Scapular Retraction + J-Curve</div>
+          </div>
+          <div style="font-size:0.7rem;color:#cbd5e1;margin-top:0.45rem;line-height:1.4;">Keep feet planted, tuck elbows ~45°, lower to lower sternum with full control.</div>
+        </div>
+      `,
+      leaderboard: `
+        <div class="fyn-tour-phone-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;">
+            <span style="font-weight:800;font-size:0.9rem;">Weekly Leaderboard</span>
+            <span style="font-family:var(--font-mono);font-size:0.6rem;color:#38bdf8;">TOP 5 • RESETS MON</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;font-size:0.75rem;">
+            <div style="display:flex;justify-content:space-between;padding:0.4rem 0.55rem;border-radius:8px;border:1px solid #38bdf8;background:rgba(14,165,233,0.16);">
+              <span><strong style="color:#38bdf8;">1</strong> Aman • LEADER</span><span><strong>4 days</strong> (54 sets)</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:0.35rem 0.55rem;border-radius:8px;border:1px solid rgba(148,163,184,0.18);">
+              <span>2 Aarav</span><span>3 days (42 sets)</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:0.35rem 0.55rem;border-radius:8px;border:1px solid rgba(148,163,184,0.18);">
+              <span>3 Kabir</span><span>2 days (30 sets)</span>
+            </div>
+          </div>
+        </div>
+      `
+    };
+
+    const currentTab = this._tourPhoneTab || 'home';
+
+    stage.innerHTML = `
+      <div class="fyn-ob-topbar">
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeFynTourModal()">← BACK</button>
+        <div class="fyn-ob-eyebrow" style="margin:0;">
+          <span>FYN PERFORMANCE OS • TOUR</span>
+          <span class="fyn-ob-eyebrow-dot"></span>
+        </div>
+        <button type="button" class="fyn-ob-ghost-pill" style="border-color:#38bdf8;color:#38bdf8;" onclick="app._tourCtaAction()">${ctaText}</button>
+      </div>
+
+      <div style="text-align:left;">
+        <div class="fyn-blue-eyebrow" style="margin-bottom:0.35rem;">
+          <span>THE TOUR • SAMPLE THURSDAY</span>
+          <span class="fyn-blue-pulse-dot"></span>
+        </div>
+        <h1 class="fyn-ob-title" style="font-size:clamp(1.85rem, 4.5vw, 2.8rem);">This is you on a Thursday.</h1>
+        <p class="fyn-ob-sub" style="margin:0.35rem 0 0;font-family:var(--font-mono);font-size:0.76rem;">The real app running on a sample day — tap chapters or the phone screen.</p>
+      </div>
+
+      <div class="fyn-tour-layout">
+        <div class="fyn-tour-chapters">
+          ${chapters.map((c, idx) => `
+            <button type="button" class="fyn-tour-chapter ${idx === chIdx ? 'active' : ''}" onclick="app.selectTourChapter(${idx})">
+              <div class="fyn-tour-chap-num">${c.num} • ${c.time}</div>
+              <div class="fyn-tour-chap-title">${c.title}</div>
+              ${idx === chIdx ? `<div class="fyn-tour-chap-desc">${c.desc}</div>` : ''}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="fyn-tour-phone">
+          <div class="fyn-tour-phone-head">
+            <span>THU • ${chapters[chIdx].time}</span>
+            <span style="color:#38bdf8;font-weight:800;">FYN OS 2.0</span>
+          </div>
+          ${phoneBodies[currentTab] || phoneBodies.home}
+          <div class="fyn-tour-phone-nav">
+            <button type="button" class="fyn-tour-phone-tab ${currentTab === 'train' ? 'active' : ''}" onclick="app._tourSamplePhoneTab('train')">🏋️ TRAIN</button>
+            <button type="button" class="fyn-tour-phone-tab ${currentTab === 'freestyle' ? 'active' : ''}" onclick="app._tourSamplePhoneTab('freestyle')">⚡ FREE</button>
+            <button type="button" class="fyn-tour-phone-tab ${currentTab === 'leaderboard' ? 'active' : ''}" onclick="app._tourSamplePhoneTab('leaderboard')">🏆 RANK</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  toggleFreestyleMuscle(muscle) {
+    if (!this.selectedFreestyleMuscles) this.selectedFreestyleMuscles = [];
+    const idx = this.selectedFreestyleMuscles.indexOf(muscle);
+    if (idx >= 0) this.selectedFreestyleMuscles.splice(idx, 1);
+    else this.selectedFreestyleMuscles.push(muscle);
+
+    document.querySelectorAll('#fynFreestyleMuscleGrid .fyn-muscle-tile').forEach(btn => {
+      btn.classList.toggle('active', this.selectedFreestyleMuscles.includes(btn.getAttribute('data-muscle')));
+    });
+
+    const count = this.selectedFreestyleMuscles.length;
+    const badge = document.getElementById('fynFreestyleSelectedBadge');
+    const hint = document.getElementById('fynFreestylePreviewHint');
+    const startBtn = document.getElementById('fynFreestyleStartBtn');
+
+    if (badge) badge.textContent = `${count} SELECTED`;
+    if (hint) {
+      hint.textContent = count === 0
+        ? 'Tap 1–4 muscle groups to synthesize your workout'
+        : `Synthesizing: ${this.selectedFreestyleMuscles.join(' + ')} (calibrated to your strength baseline)`;
+    }
+    if (startBtn) {
+      startBtn.disabled = count === 0;
+      startBtn.textContent = count === 0
+        ? 'SELECT MUSCLE GROUPS'
+        : `GENERATE & START · ${count} ${count === 1 ? 'GROUP' : 'GROUPS'}`;
+    }
+  }
+
+  generateAndStartFreestyleWorkout() {
+    const selected = this.selectedFreestyleMuscles || [];
+    if (selected.length === 0) {
+      this.showToast('Select at least one muscle group first.');
+      return;
+    }
+
+    const userWeight = Math.max(45, Number(this.currentUser?.weight_kg) || 72);
+    const obStrength = this.onboardingState?.strength || {};
+    const benchRef = Number(obStrength.bench?.kg10rm) || Math.round((userWeight * 0.65) / 2.5) * 2.5;
+    const squatRef = Number(obStrength.squat?.kg10rm) || Math.round((userWeight * 1.05) / 2.5) * 2.5;
+    const rowRef = Number(obStrength.row?.kg10rm) || Math.round((userWeight * 0.72) / 2.5) * 2.5;
+
+    const injuries = (this.onboardingState?.injuries || []).map(x => x.toLowerCase());
+    const hasShoulderIssue = injuries.some(j => j.includes('shoulder'));
+    const hasKneeIssue = injuries.some(j => j.includes('knee'));
+    const hasLowerBackIssue = injuries.some(j => j.includes('lower back'));
+
+    const catalog = {
+      Chest: [
+        { name: hasShoulderIssue ? 'Machine Chest Press' : 'Flat Barbell Bench Press', wt: benchRef, reps: 10 },
+        { name: 'Incline Dumbbell Press', wt: Math.max(10, Math.round((benchRef * 0.42) / 2) * 2), reps: 12 },
+        { name: 'Pec Deck / Cable Chest Fly', wt: Math.max(15, Math.round((benchRef * 0.6) / 2.5) * 2.5), reps: 14 }
+      ],
+      Back: [
+        { name: 'Wide-Grip Lat Pulldown', wt: rowRef, reps: 12 },
+        { name: hasLowerBackIssue ? 'Chest-Supported Machine Row' : 'Seated Cable Row', wt: Math.max(20, Math.round((rowRef * 0.95) / 2.5) * 2.5), reps: 10 },
+        { name: 'Single-Arm Dumbbell Row', wt: Math.max(12, Math.round((rowRef * 0.42) / 2) * 2), reps: 12 }
+      ],
+      Shoulders: [
+        { name: hasShoulderIssue ? 'Seated Machine Shoulder Press' : 'Seated Dumbbell Overhead Press', wt: Math.max(10, Math.round((benchRef * 0.35) / 2) * 2), reps: 10 },
+        { name: 'Dumbbell Lateral Raises', wt: 8, reps: 15 },
+        { name: 'Cable Face Pulls', wt: 20, reps: 15 }
+      ],
+      Biceps: [
+        { name: 'Incline Dumbbell Curls', wt: 10, reps: 12 },
+        { name: 'EZ-Bar / Cable Hammer Curls', wt: Math.max(15, Math.round((rowRef * 0.45) / 2.5) * 2.5), reps: 12 }
+      ],
+      Triceps: [
+        { name: 'Cable Tricep Rope Pushdown', wt: 22.5, reps: 12 },
+        { name: 'Overhead Cable Tricep Extension', wt: 17.5, reps: 12 }
+      ],
+      Forearms: [
+        { name: 'Reverse EZ-Bar Wrist Curls', wt: 15, reps: 15 },
+        { name: 'Heavy Dumbbell Farmer Carry / Hold', wt: 20, reps: 30 }
+      ],
+      Legs: [
+        { name: hasKneeIssue ? 'Leg Extensions' : 'Hack Squats', wt: squatRef, reps: 10 },
+        { name: hasLowerBackIssue ? 'Lying Leg Curls' : 'Romanian Deadlift', wt: Math.max(25, Math.round((squatRef * 0.78) / 2.5) * 2.5), reps: 10 },
+        { name: 'Leg Press', wt: Math.max(40, Math.round((squatRef * 1.35) / 5) * 5), reps: 12 }
+      ],
+      Glutes: [
+        { name: 'Barbell Hip Thrusts', wt: Math.max(30, Math.round((squatRef * 0.9) / 2.5) * 2.5), reps: 10 },
+        { name: 'Bulgarian Split Squats', wt: 14, reps: 10 }
+      ],
+      Abs: [
+        { name: 'Cable Crunch', wt: 25, reps: 15 },
+        { name: 'Hanging Leg Raises', wt: 0, reps: 12 }
+      ]
+    };
+
+    const chosenExercises = [];
+    selected.forEach(m => {
+      const pool = catalog[m] || [];
+      const limit = selected.length >= 3 ? 2 : pool.length;
+      pool.slice(0, limit).forEach(item => chosenExercises.push({ ...item, group: m }));
+    });
+
+    const plan = {
+      id: `freestyle_${Date.now()}`,
+      title: `Freestyle: ${selected.join(' + ')}`,
+      focus_tag: 'OFF-PROGRAM HYPERTROPHY',
+      exercises: chosenExercises.map(e => e.name)
+    };
+
+    // Launch session cleanly and hydrate calibrated weights
+    this.startHevySession(plan);
+    if (this.activeWorkout && Array.isArray(this.activeWorkout.exercises)) {
+      this.activeWorkout.exercises.forEach((ex, i) => {
+        const spec = chosenExercises[i];
+        if (!spec) return;
+        const w1 = spec.wt;
+        const w2 = spec.wt > 0 ? Math.max(2.5, +(spec.wt + (spec.wt >= 30 ? 5 : 2)).toFixed(1)) : 0;
+        ex.primaryMuscle = spec.group;
+        ex.sets = [
+          { id: `s_${Date.now()}_${i}_1`, type: '1', prev: `${w1} kg × ${spec.reps}`, weight: w1, reps: spec.reps, completed: false, isPr: false },
+          { id: `s_${Date.now()}_${i}_2`, type: '2', prev: `${w2} kg × ${Math.max(6, spec.reps - 2)}`, weight: w2, reps: Math.max(6, spec.reps - 2), completed: false, isPr: false },
+          { id: `s_${Date.now()}_${i}_3`, type: '3', prev: `${w2} kg × ${Math.max(6, spec.reps - 2)}`, weight: w2, reps: Math.max(6, spec.reps - 2), completed: false, isPr: false }
+        ];
+      });
+      localStorage.setItem('fyn_active_hevy_workout', JSON.stringify(this.activeWorkout));
+      this.renderHevySession();
+    }
+    this.showToast(`⚡ Freestyle session ready: ${selected.join(' + ')}`);
+  }
+
+  openExerciseDemoModal(exIdxOrName) {
+    let exObj = null;
+    if (typeof exIdxOrName === 'number' && this.activeWorkout?.exercises?.[exIdxOrName]) {
+      exObj = this.activeWorkout.exercises[exIdxOrName];
+    } else {
+      const nameStr = String(exIdxOrName || 'Flat Barbell Bench Press');
+      const preset = this.getExercisePresets().find(p => nameStr.toLowerCase().includes(p.name.toLowerCase().split(' ')[0]));
+      exObj = preset ? { ...preset, name: nameStr } : {
+        name: nameStr,
+        primaryMuscle: 'Target Muscle',
+        secondaryMuscle: 'Synergists',
+        cues: {
+          setup: 'Anchor feet & core firmly; align joints cleanly with line of pull.',
+          execution: '2-3s eccentric lowering, pause briefly at full stretch, drive explosively with control.',
+          breathing: 'Brace diaphragm before each rep; exhale past the sticking point.',
+          mistakes: 'Using body swing, cutting range of motion short, or losing scapular stability.'
+        }
+      };
+    }
+
+    const ytVideoMap = [
+      { match: ['bench press', 'chest press'], vid: 'rT7DgCr-3pg' },
+      { match: ['incline dumbbell'], vid: '8iPEnn-ltC8' },
+      { match: ['pec deck', 'fly'], vid: 'eGjt4lk6g34' },
+      { match: ['squat', 'hack squat'], vid: 'ultWZbUMPL8' },
+      { match: ['leg press'], vid: 'IZxyjW7MPJQ' },
+      { match: ['romanian deadlift', 'rdl'], vid: 'JCXUYuzwNrM' },
+      { match: ['leg extension'], vid: 'YyvSfVjQeL0' },
+      { match: ['leg curl'], vid: '1Tq3QdYUuHs' },
+      { match: ['lat pulldown', 'pull'], vid: 'CAwf7n6Luuc' },
+      { match: ['cable row', 'dumbbell row', 'row'], vid: 'GZbfZ033f74' },
+      { match: ['shoulder press', 'overhead press'], vid: 'qEwKCR5JCog' },
+      { match: ['lateral raise'], vid: '3VcKaXpzqRo' },
+      { match: ['face pull'], vid: 'rep-qVOkqgk' },
+      { match: ['curl', 'bicep'], vid: 'ykJmrZ5v0Oo' },
+      { match: ['tricep', 'pushdown'], vid: '2-LAMcpzODU' },
+      { match: ['hip thrust'], vid: 'xDmFkJxPzeM' },
+      { match: ['crunch', 'leg raise'], vid: 'Pr1ieGZ5atk' }
+    ];
+
+    const lowerName = String(exObj.name || '').toLowerCase();
+    const matchedVid = ytVideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.vid || 'rT7DgCr-3pg';
+    const ytSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(exObj.name + ' proper form tutorial')}`;
+    const posterUrl = `https://i.ytimg.com/vi/${matchedVid}/hqdefault.jpg`;
+    const cues = exObj.cues || {};
+
+    const card = document.getElementById('fynExerciseDemoCard');
+    const overlay = document.getElementById('fynExerciseDemoOverlay');
+    if (!card || !overlay) return;
+
+    card.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+        <div>
+          <div class="fyn-blue-eyebrow">
+            <span class="fyn-blue-pulse-dot"></span>
+            <span>IN-SET FORM DEMONSTRATION</span>
+          </div>
+          <h3 style="font-size:1.2rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">${this.escapeHtmlSafe(exObj.name)} — Demonstration</h3>
+          <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;">🎯 ${this.escapeHtmlSafe(exObj.primaryMuscle || 'Compound')} • ${this.escapeHtmlSafe(exObj.secondaryMuscle || 'Stabilizers')}</div>
+        </div>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeExerciseDemoModal()" aria-label="Close demonstration">✕ CLOSE</button>
+      </div>
+
+      <div id="fynDemoVideoStage" class="fyn-demo-video-frame">
+        <div class="fyn-demo-poster-wrap" onclick="app._playDemoVideo('${matchedVid}', '${this.escapeHtmlSafe(exObj.name).replace(/'/g, '')}')" role="button" tabindex="0" aria-label="Play Form Demonstration Video">
+          <img src="${posterUrl}" alt="${this.escapeHtmlSafe(exObj.name)} Demonstration Preview" class="fyn-demo-poster-img" loading="eager">
+          <div class="fyn-demo-poster-scrim"></div>
+          <div class="fyn-demo-play-badge">
+            <span class="fyn-demo-play-circle">▶</span>
+            <div>
+              <div style="font-weight:800;font-size:0.9rem;color:#ffffff;">Play Form Video Demo</div>
+              <div style="font-family:var(--font-mono);font-size:0.66rem;color:#bae6fd;letter-spacing:0.06em;">HD FORM WALKTHROUGH • YOUTUBE</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;">
+        <div class="fyn-demo-cue-box">
+          <div class="fyn-demo-cue-title">SETUP</div>
+          <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.setup || 'Brace core and stabilize shoulders.')}</div>
+        </div>
+        <div class="fyn-demo-cue-box">
+          <div class="fyn-demo-cue-title">EXECUTION</div>
+          <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.execution || '3s controlled eccentric, drive smoothly.')}</div>
+        </div>
+        <div class="fyn-demo-cue-box">
+          <div class="fyn-demo-cue-title">BREATHING</div>
+          <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.breathing || 'Inhale & brace on lowering; exhale on drive.')}</div>
+        </div>
+        <div class="fyn-demo-cue-box">
+          <div class="fyn-demo-cue-title">AVOID</div>
+          <div class="fyn-demo-cue-text">${this.escapeHtmlSafe(cues.mistakes || 'Swinging momentum or bouncing reps.')}</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        <a href="${ytSearchUrl}" target="_blank" rel="noopener noreferrer" style="font-size:0.76rem;color:#38bdf8;text-decoration:none;font-weight:700;">Open Full Form Tutorials on YouTube ↗</a>
+        <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 1.05rem;font-size:0.72rem;" onclick="app.closeExerciseDemoModal()">BACK TO MY SET</button>
+      </div>
+    `;
+
+    overlay.style.display = 'flex';
+  }
+
+  _playDemoVideo(vid, title) {
+    const stage = document.getElementById('fynDemoVideoStage');
+    if (!stage || !vid) return;
+    stage.style.borderRadius = '8px';
+    stage.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}?autoplay=1&rel=0&modestbranding=1" title="${this.escapeHtmlSafe(title || 'Form Video')}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:100%;height:100%;border:0;display:block;"></iframe>`;
+  }
+
+  closeExerciseDemoModal() {
+    const overlay = document.getElementById('fynExerciseDemoOverlay');
+    const card = document.getElementById('fynExerciseDemoCard');
+    if (overlay) overlay.style.display = 'none';
+    if (card) card.innerHTML = '';
+  }
+
+  async loadWeeklyLeaderboard() {
+    const rowsEl = document.getElementById('fynLeaderboardRows');
+    const metaEl = document.getElementById('fynLeaderboardMetaPill');
+    if (!rowsEl) return;
+
+    try {
+      const data = await this.apiFetch(`/api/leaderboard?date=${encodeURIComponent(this.selectedDate || '')}`);
+      const top = data?.top_lifters || [];
+      const me = data?.me || { display_name: 'You', days_trained: 0, total_sets: 0, rank: null };
+      const daysLeft = data?.days_left ?? 1;
+
+      if (metaEl) metaEl.textContent = `TOP 5 • ${daysLeft}D LEFT`;
+
+      if (top.length === 0) {
+        rowsEl.innerHTML = `
+          <div class="fyn-lb-you-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="color:#38bdf8;font-family:var(--font-mono);font-size:0.78rem;">YOU</strong>
+              <span style="font-family:var(--font-mono);font-size:0.72rem;color:#38bdf8;">BE #1 THIS WEEK</span>
+            </div>
+            <div style="font-size:0.8rem;opacity:0.86;">No sessions logged yet this week. Complete 1 workout today to claim the #1 Leaderboard spot.</div>
+          </div>
+        `;
+        return;
+      }
+
+      const topHtml = top.map((r, i) => {
+        const isLeader = i === 0;
+        const unitLabel = r.days_trained === 1 ? 'DAY' : 'DAYS';
+        return `
+          <div class="fyn-lb-row ${isLeader ? 'leader' : ''}">
+            <div style="display:flex;align-items:center;gap:0.75rem;min-width:0;">
+              <span class="fyn-lb-rank">${r.rank}</span>
+              <div style="min-width:0;">
+                <div style="font-weight:800;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ${this.escapeHtmlSafe(r.display_name)}${r.is_me ? ' <span style="color:#38bdf8;font-size:0.72rem;">(YOU)</span>' : ''}
+                </div>
+                <div style="font-family:var(--font-mono);font-size:0.64rem;color:#94a3b8;letter-spacing:0.06em;">
+                  ${isLeader ? 'LEADER • ' : ''}${r.total_sets} SETS${r.total_volume_kg > 0 ? ` • ${Math.round(r.total_volume_kg).toLocaleString()} KG` : ''}
+                </div>
+              </div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div style="font-family:var(--font-mono);font-size:0.98rem;font-weight:900;">${r.days_trained}</div>
+              <div style="font-family:var(--font-mono);font-size:0.6rem;color:#94a3b8;letter-spacing:0.08em;">${unitLabel}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const targetRef = data?.target_fifth || top[top.length - 1];
+      const targetRankNum = targetRef?.rank || 1;
+      const daysDiff = Math.max(1, (targetRef?.days_trained || 1) - (me.days_trained || 0));
+      let youSummary = '';
+      if ((me.days_trained || 0) === 0) {
+        youSummary = `You haven't trained this week yet — log a workout to join ${data.active_lifters || 1} active lifter${data.active_lifters === 1 ? '' : 's'}.`;
+      } else if (me.rank && me.rank <= 5) {
+        youSummary = `Ranked #${me.rank} of ${data.active_lifters} active lifters • ${me.days_trained} day(s), ${me.total_sets} working sets logged this week.`;
+      } else {
+        youSummary = `Currently ${me.days_trained} day(s) • +${daysDiff} more training day(s) to break into Top ${targetRankNum}.`;
+      }
+
+      const rightTag = me.rank && me.rank <= 5
+        ? `RANK #${me.rank}`
+        : `+${daysDiff} TO REACH #${targetRankNum}`;
+
+      rowsEl.innerHTML = `
+        ${topHtml}
+        <div class="fyn-lb-you-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <strong style="color:#38bdf8;font-family:var(--font-mono);font-size:0.74rem;letter-spacing:0.08em;">YOU • ${this.escapeHtmlSafe(me.display_name || 'ATHLETE')}</strong>
+            <span style="font-family:var(--font-mono);font-size:0.68rem;font-weight:800;color:#38bdf8;">${rightTag}</span>
+          </div>
+          <div style="font-size:0.78rem;line-height:1.4;opacity:0.9;">${youSummary}</div>
+        </div>
+      `;
+    } catch (err) {
+      rowsEl.innerHTML = `<div style="font-size:0.78rem;color:var(--text-muted);">Leaderboard unavailable right now.</div>`;
     }
   }
 

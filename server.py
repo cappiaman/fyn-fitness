@@ -4118,6 +4118,107 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self.send_json({"sessions": sessions})
 
+        # 4c-2. Weekly Training Leaderboard (Mon-Sun days trained, ties broken by working sets)
+        if path == '/api/leaderboard':
+            ref_str = query.get('date', [date.today().isoformat()])[0]
+            try:
+                ref_dt = date.fromisoformat(ref_str)
+            except Exception:
+                ref_dt = date.today()
+            week_start_dt = ref_dt - timedelta(days=ref_dt.weekday())
+            week_end_dt = week_start_dt + timedelta(days=6)
+            week_start = week_start_dt.isoformat()
+            week_end = week_end_dt.isoformat()
+            days_left = max(1, (week_end_dt - date.today()).days + 1)
+
+            c.execute('SELECT id, username, name FROM users ORDER BY id ASC')
+            all_users = [dict(r) for r in c.fetchall()]
+
+            c.execute('''
+                SELECT user_id, session_date, completed_sets, total_volume_kg
+                FROM workout_sessions
+                WHERE session_date BETWEEN ? AND ?
+            ''', (week_start, week_end))
+            ws_rows = [dict(r) for r in c.fetchall()]
+
+            c.execute('''
+                SELECT user_id, logged_date, duration_min
+                FROM fitness_logs
+                WHERE logged_date BETWEEN ? AND ?
+            ''', (week_start, week_end))
+            fit_rows = [dict(r) for r in c.fetchall()]
+
+            stats_map = {}
+            for u in all_users:
+                stats_map[u['id']] = {
+                    "user_id": u['id'],
+                    "display_name": (u.get('name') or u.get('username') or f"Athlete {u['id']}").strip().split(' ')[0],
+                    "full_name": (u.get('name') or u.get('username') or '').strip(),
+                    "dates": set(),
+                    "total_sets": 0,
+                    "total_workouts": 0,
+                    "total_volume_kg": 0.0,
+                    "is_me": u['id'] == user_id
+                }
+
+            for r in ws_rows:
+                st = stats_map.get(r['user_id'])
+                if not st:
+                    continue
+                if r.get('session_date'):
+                    st['dates'].add(r['session_date'])
+                st['total_sets'] += int(r.get('completed_sets') or 0)
+                st['total_workouts'] += 1
+                st['total_volume_kg'] += float(r.get('total_volume_kg') or 0)
+
+            for r in fit_rows:
+                st = stats_map.get(r['user_id'])
+                if not st:
+                    continue
+                if int(r.get('duration_min') or 0) >= 15 and r.get('logged_date'):
+                    st['dates'].add(r['logged_date'])
+                    st['total_workouts'] += 1
+
+            ranked = []
+            for uid, st in stats_map.items():
+                days_trained = len(st['dates'])
+                if days_trained == 0 and st['total_workouts'] == 0 and not st['is_me']:
+                    continue
+                ranked.append({
+                    "user_id": uid,
+                    "display_name": st['display_name'],
+                    "days_trained": days_trained,
+                    "total_sets": st['total_sets'],
+                    "total_workouts": st['total_workouts'],
+                    "total_volume_kg": round(st['total_volume_kg'], 1),
+                    "is_me": st['is_me']
+                })
+
+            ranked.sort(key=lambda x: (-x['days_trained'], -x['total_sets'], -x['total_workouts'], x['user_id']))
+
+            # Separate active lifters (trained >=1 day) for leaderboard top list
+            active_ranked = [r for r in ranked if r['days_trained'] > 0]
+            for idx, r in enumerate(active_ranked, start=1):
+                r['rank'] = idx
+
+            my_entry = next((r for r in active_ranked if r['is_me']), None)
+            if not my_entry:
+                me_raw = next((r for r in ranked if r['is_me']), {"user_id": user_id, "display_name": "You", "days_trained": 0, "total_sets": 0, "total_workouts": 0, "total_volume_kg": 0, "is_me": True})
+                me_raw['rank'] = None
+                my_entry = me_raw
+
+            target_rank_row = active_ranked[min(4, len(active_ranked) - 1)] if active_ranked else None
+            conn.close()
+            return self.send_json({
+                "week_start": week_start,
+                "week_end": week_end,
+                "days_left": days_left,
+                "active_lifters": len(active_ranked),
+                "top_lifters": active_ranked[:5],
+                "me": my_entry,
+                "target_fifth": target_rank_row
+            })
+
         # 4d. Grocery Inventory List
         if path == '/api/grocery':
             c.execute('SELECT * FROM grocery_items WHERE user_id = ? ORDER BY updated_at DESC, id ASC', (user_id,))

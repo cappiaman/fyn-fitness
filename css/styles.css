@@ -7667,6 +7667,543 @@ body.light-theme .garmin-brand-pill {
   }
 }
 
+/* ============================================================================
+   FYN INTERACTIVE TOUR, FREESTYLE MUSCLE BUILDER, DEMO VIDEO & LEADERBOARD
+   (Illuminated Blue Borders & Liquid Glass Aesthetic — Zero Red Accents)
+   ============================================================================ */
+
+.fyn-blue-tour-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  background: rgba(14, 165, 233, 0.12);
+  backdrop-filter: blur(12px);
+  color: #38bdf8;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+}
+.fyn-blue-tour-trigger:hover {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.2);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.34);
+  transform: translateY(-1px);
+}
+
+.fyn-blue-glass-panel {
+  border-radius: 18px;
+  padding: 1.25rem 1.35rem;
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.78), rgba(10, 18, 36, 0.62));
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow:
+    0 12px 34px rgba(2, 6, 23, 0.28),
+    0 0 24px rgba(56, 189, 248, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #f8fafc;
+}
+
+body:not([data-theme="dark"]) .fyn-blue-glass-panel {
+  background: linear-gradient(155deg, rgba(248, 252, 255, 0.94), rgba(235, 246, 255, 0.88));
+  color: #0f172a;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  box-shadow:
+    0 10px 28px rgba(37, 99, 235, 0.1),
+    0 0 22px rgba(56, 189, 248, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.fyn-freestyle-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.fyn-blue-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+body:not([data-theme="dark"]) .fyn-blue-eyebrow {
+  color: #0284c7;
+}
+
+.fyn-blue-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 10px #38bdf8;
+  display: inline-block;
+}
+
+.fyn-blue-count-pill {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  white-space: nowrap;
+}
+body:not([data-theme="dark"]) .fyn-blue-count-pill {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.12);
+}
+
+.fyn-muscle-grid-3x3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.fyn-muscle-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: left;
+  min-width: 0;
+}
+body:not([data-theme="dark"]) .fyn-muscle-tile {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.fyn-muscle-tile:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+  transform: translateY(-1px);
+}
+.fyn-muscle-check {
+  opacity: 0;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #38bdf8;
+  transition: opacity 0.15s ease;
+}
+.fyn-muscle-tile.active {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.16));
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.42),
+    0 0 22px rgba(56, 189, 248, 0.26);
+}
+body:not([data-theme="dark"]) .fyn-muscle-tile.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(37, 99, 235, 0.12));
+  color: #0c4a6e;
+}
+.fyn-muscle-tile.active .fyn-muscle-check {
+  opacity: 1;
+}
+
+.fyn-blue-cta-btn {
+  padding: 0.82rem 1.45rem;
+  border-radius: 12px;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
+  transition: all 0.2s ease;
+}
+.fyn-blue-cta-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 30px rgba(56, 189, 248, 0.48);
+}
+.fyn-blue-cta-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  background: rgba(148, 163, 184, 0.24);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: var(--text-muted);
+}
+
+/* Weekly Leaderboard */
+.fyn-lb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.fyn-lb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+}
+body:not([data-theme="dark"]) .fyn-lb-row {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+.fyn-lb-row.leader {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(37, 99, 235, 0.12));
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.22);
+}
+
+.fyn-lb-rank {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 900;
+  min-width: 24px;
+  color: var(--text-muted);
+}
+.fyn-lb-row.leader .fyn-lb-rank {
+  color: #38bdf8;
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+}
+
+.fyn-lb-you-box {
+  margin-top: 0.35rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(37, 99, 235, 0.08));
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+/* Inline Demo Button on Exercise Cards */
+.fyn-ex-demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(14, 165, 233, 0.14);
+  color: #38bdf8;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+body:not([data-theme="dark"]) .fyn-ex-demo-pill {
+  color: #0284c7;
+  background: rgba(14, 165, 233, 0.1);
+}
+.fyn-ex-demo-pill:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.24);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+}
+
+/* Exercise Form Demonstration Modal */
+.fyn-demo-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9950;
+  background: rgba(2, 6, 23, 0.88);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 1.5rem 1rem 2.5rem;
+  overflow-y: auto;
+}
+
+.fyn-demo-modal-card {
+  width: 100%;
+  max-width: 620px;
+  border-radius: 20px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(160deg, #0f172a, #090e1c);
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.78), 0 0 40px rgba(56, 189, 248, 0.24);
+  color: #f8fafc !important;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  position: relative;
+  margin: auto;
+}
+.fyn-demo-modal-card h3 {
+  color: #f8fafc !important;
+}
+
+.fyn-demo-video-frame {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: #020617;
+}
+
+.fyn-demo-poster-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.fyn-demo-poster-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.75) saturate(1.08);
+  transition: transform 0.25s ease;
+}
+.fyn-demo-poster-wrap:hover .fyn-demo-poster-img {
+  transform: scale(1.03);
+}
+
+.fyn-demo-poster-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(2, 6, 23, 0.25) 0%, rgba(2, 6, 23, 0.68) 100%);
+}
+
+.fyn-demo-play-badge {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.1rem;
+  border-radius: 14px;
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  background: rgba(15, 23, 42, 0.86);
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.65), 0 0 24px rgba(56, 189, 248, 0.35);
+}
+
+.fyn-demo-play-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+}
+
+.fyn-demo-cue-box {
+  border-radius: 12px;
+  padding: 0.72rem 0.8rem;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.fyn-demo-cue-title {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: #38bdf8;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-bottom: 0.22rem;
+}
+
+.fyn-demo-cue-text {
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: #e2e8f0;
+}
+
+/* Interactive Sample-Day Tour Overlay */
+.fyn-tour-overlay {
+  align-items: stretch;
+  justify-content: flex-start !important;
+  padding-top: 1.25rem;
+  padding-bottom: 2.5rem;
+}
+
+.fyn-tour-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1080px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.fyn-tour-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(300px, 380px);
+  gap: 2rem;
+  align-items: start;
+}
+
+.fyn-tour-chapters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.fyn-tour-chapter {
+  width: 100%;
+  text-align: left;
+  padding: 0.95rem 0.9rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  color: rgba(248, 250, 252, 0.55);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-radius: 10px 10px 0 0;
+}
+.fyn-tour-chapter:hover {
+  color: rgba(248, 250, 252, 0.9);
+}
+.fyn-tour-chapter.active {
+  color: #ffffff;
+  border-bottom: 2px solid #38bdf8;
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.11), rgba(14, 165, 233, 0.02));
+  box-shadow: 0 10px 24px -12px rgba(56, 189, 248, 0.35);
+}
+
+.fyn-tour-chap-num {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #38bdf8;
+  margin-bottom: 0.25rem;
+}
+
+.fyn-tour-chap-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.fyn-tour-chap-desc {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  margin-top: 0.3rem;
+  line-height: 1.45;
+}
+
+.fyn-tour-phone {
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  border-radius: 30px;
+  padding: 0.95rem;
+  background: linear-gradient(170deg, rgba(12, 19, 36, 0.96), rgba(7, 11, 22, 0.98));
+  border: 1.5px solid rgba(56, 189, 248, 0.48);
+  box-shadow:
+    0 28px 65px rgba(2, 6, 23, 0.78),
+    0 0 36px rgba(56, 189, 248, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.fyn-tour-phone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: #94a3b8;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.fyn-tour-phone-card {
+  border-radius: 14px;
+  padding: 0.85rem;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.fyn-tour-phone-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.fyn-tour-phone-tab {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(255, 255, 255, 0.03);
+  color: #94a3b8;
+  border-radius: 10px;
+  padding: 0.42rem 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+.fyn-tour-phone-tab.active {
+  border-color: #38bdf8;
+  color: #38bdf8;
+  background: rgba(14, 165, 233, 0.16);
+}
+
+@media (max-width: 860px) {
+  .fyn-tour-layout {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .fyn-muscle-tile {
+    padding: 0.72rem 0.65rem;
+    font-size: 0.78rem;
+  }
+  .fyn-blue-glass-panel {
+    padding: 1rem 0.9rem;
+  }
+}
+
 
 
 

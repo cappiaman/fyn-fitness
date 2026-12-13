@@ -2039,6 +2039,101 @@ window.FYN_SUPABASE = {
       }
     }
 
+    // 24b. Weekly Training Leaderboard (/api/leaderboard)
+    if (path === '/api/leaderboard' && method === 'GET') {
+      const refStr = (params.date || new Date().toISOString().split('T')[0]);
+      const refDate = new Date(`${refStr}T00:00:00`);
+      const dayIdx = (refDate.getDay() + 6) % 7; // Mon=0..Sun=6
+      const weekStartDt = new Date(refDate);
+      weekStartDt.setDate(refDate.getDate() - dayIdx);
+      const weekEndDt = new Date(weekStartDt);
+      weekEndDt.setDate(weekStartDt.getDate() + 6);
+      const weekStart = weekStartDt.toISOString().split('T')[0];
+      const weekEnd = weekEndDt.toISOString().split('T')[0];
+      const daysLeft = Math.max(1, 7 - dayIdx);
+
+      const { data: wsRows } = await sb.from('workout_sessions')
+        .select('user_id, session_date, completed_sets, total_volume_kg')
+        .gte('session_date', weekStart)
+        .lte('session_date', weekEnd);
+      const { data: fitRows } = await sb.from('fitness_logs')
+        .select('user_id, logged_date, duration_min')
+        .gte('logged_date', weekStart)
+        .lte('logged_date', weekEnd);
+      const { data: usersRows } = await sb.from('users').select('id, username, name');
+
+      const map = new Map();
+      const ensureMember = (uid, nameVal) => {
+        if (!map.has(uid)) {
+          map.set(uid, {
+            user_id: uid,
+            display_name: String(nameVal || `Athlete ${uid}`).trim().split(' ')[0],
+            dates: new Set(),
+            total_sets: 0,
+            total_workouts: 0,
+            total_volume_kg: 0,
+            is_me: uid === activeUserId || (Array.isArray(userScope) && userScope.includes(uid))
+          });
+        }
+        return map.get(uid);
+      };
+
+      (usersRows || []).forEach(u => {
+        ensureMember(u.id, u.name || u.username);
+      });
+
+      (wsRows || []).forEach(r => {
+        const st = ensureMember(r.user_id, `Athlete ${r.user_id}`);
+        if (r.session_date) st.dates.add(r.session_date);
+        st.total_sets += parseInt(r.completed_sets || 0, 10);
+        st.total_workouts += 1;
+        st.total_volume_kg += parseFloat(r.total_volume_kg || 0);
+      });
+
+      (fitRows || []).forEach(r => {
+        if (parseInt(r.duration_min || 0, 10) >= 15 && r.logged_date) {
+          const st = ensureMember(r.user_id, `Athlete ${r.user_id}`);
+          st.dates.add(r.logged_date);
+          st.total_workouts += 1;
+        }
+      });
+
+      const active = Array.from(map.values())
+        .map(s => ({
+          user_id: s.user_id,
+          display_name: s.display_name,
+          days_trained: s.dates.size,
+          total_sets: s.total_sets,
+          total_workouts: s.total_workouts,
+          total_volume_kg: Math.round(s.total_volume_kg * 10) / 10,
+          is_me: s.is_me
+        }))
+        .filter(s => s.days_trained > 0)
+        .sort((a, b) => (b.days_trained - a.days_trained) || (b.total_sets - a.total_sets) || (a.user_id - b.user_id))
+        .map((s, idx) => ({ ...s, rank: idx + 1 }));
+
+      const myEntry = active.find(x => x.is_me) || {
+        user_id: activeUserId,
+        display_name: String(activeUser?.name || activeUser?.username || 'You').trim().split(' ')[0],
+        days_trained: 0,
+        total_sets: 0,
+        total_workouts: 0,
+        total_volume_kg: 0,
+        is_me: true,
+        rank: null
+      };
+
+      return {
+        week_start: weekStart,
+        week_end: weekEnd,
+        days_left: daysLeft,
+        active_lifters: active.length,
+        top_lifters: active.slice(0, 5),
+        me: myEntry,
+        target_fifth: active[Math.min(4, active.length - 1)] || null
+      };
+    }
+
     // 25. FYN MASTER AI COACH AGENT (/api/ai/chat)
     if (path === '/api/ai/chat' && method === 'POST') {
       const question = body.message || '';
