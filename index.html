@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.37-vxs-demo-fix">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.38-night-day-polish">
 </head>
 <body class="unauth-mode">
 
@@ -152,7 +152,7 @@
           <span>Alarms &amp; Alerts</span>
         </button>
         <!-- Admin-Only Dedicated Navigation Tab -->
-        <button class="nav-btn nav-btn-admin" id="navAdminBtn" data-view="admin-clients" onclick="app.openAdminClientsModal()" style="display: none; color: #ffffff; font-weight: 600;">
+        <button class="nav-btn nav-btn-admin" id="navAdminBtn" data-view="admin-clients" onclick="app.openAdminClientsModal()" style="display: none; font-weight: 600;">
           <i data-lucide="shield-check"></i>
           <span>Clients</span>
         </button>
@@ -161,7 +161,7 @@
       <!-- Right Header Actions -->
       <div class="header-actions">
         <!-- Admin-Only Dedicated Header Action Button -->
-        <button class="btn-update-header" id="headerAdminClientsBtn" onclick="app.openAdminClientsModal()" style="display: none; background: #ffffff; color: #000000; border: 1px solid #ffffff; font-weight: 700;" title="Client Directory & Telemetry Archive">
+        <button class="btn-update-header btn-admin-clients-header" id="headerAdminClientsBtn" onclick="app.openAdminClientsModal()" style="display: none;" title="Client Directory & Telemetry Archive">
           <i data-lucide="shield" style="width: 15px; height: 15px;"></i>
           <span>Clients</span>
         </button>
@@ -908,8 +908,8 @@
                     <span class="fyn-blue-pulse-dot"></span>
                     <span>OFF-PROGRAM • FREESTYLE BUILDER</span>
                   </div>
-                  <h3 style="font-size: 1.25rem; font-weight: 800; margin: 0.35rem 0 0.25rem; letter-spacing: -0.02em;">Not a program day? Train anyway.</h3>
-                  <p style="font-size: 0.82rem; color: var(--text-secondary); margin: 0; line-height: 1.48; max-width: 600px;">
+                  <h3 class="fyn-glass-heading">Not a program day? Train anyway.</h3>
+                  <p class="fyn-glass-sub" style="max-width: 600px;">
                     Tap the muscles you're training today; FYN calibrates exercises &amp; working weights from your strength baseline. Counts toward your streak &amp; weekly leaderboard.
                   </p>
                 </div>
@@ -929,7 +929,7 @@
               </div>
 
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
-                <span id="fynFreestylePreviewHint" style="font-size: 0.76rem; color: var(--text-muted); font-family: var(--font-mono);">Tap 1–4 muscle groups to synthesize your workout</span>
+                <span id="fynFreestylePreviewHint" class="fyn-glass-hint">Tap 1–4 muscle groups to synthesize your workout</span>
                 <button type="button" id="fynFreestyleStartBtn" class="fyn-blue-cta-btn" disabled onclick="app.generateAndStartFreestyleWorkout()">
                   SELECT MUSCLE GROUPS
                 </button>
@@ -1077,7 +1077,7 @@
                     <i data-lucide="trophy" style="width: 13px; height: 13px; color: #38bdf8;"></i>
                     <span>WEEKLY TRAINING LEADERBOARD</span>
                   </div>
-                  <p style="font-size: 0.75rem; color: var(--text-muted); margin: 0.25rem 0 0; font-family: var(--font-mono);">
+                  <p class="fyn-glass-hint" style="margin: 0.28rem 0 0;">
                     Counts days trained (Mon–Sun), ties broken on working sets • Resets every Monday
                   </p>
                 </div>
@@ -5199,9 +5199,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.37-vxs-demo-fix"></script>
-  <script src="js/outing-menu-db.js?v=5.9.37-vxs-demo-fix"></script>
-  <script src="js/supabase-client.js?v=5.9.37-vxs-demo-fix"></script>
-  <script src="js/app.js?v=5.9.37-vxs-demo-fix"></script>
+  <script src="js/nutrition-engine.js?v=5.9.38-night-day-polish"></script>
+  <script src="js/outing-menu-db.js?v=5.9.38-night-day-polish"></script>
+  <script src="js/supabase-client.js?v=5.9.38-night-day-polish"></script>
+  <script src="js/app.js?v=5.9.38-night-day-polish"></script>
 </body>
 </html>

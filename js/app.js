@@ -13973,12 +13973,13 @@ class FYNApp {
     if (arc) {
       arc.setAttribute('stroke-dasharray', String(circumference));
       arc.setAttribute('stroke-dashoffset', (circumference * (1 - pct)).toFixed(2));
+      const isLight = document.body.classList.contains('light-theme');
       if (remaining < 0) {
-        arc.style.stroke = '#ef4444';
+        arc.style.stroke = '#f59e0b';
       } else if (pct >= 0.85) {
-        arc.style.stroke = '#d4a359';
+        arc.style.stroke = isLight ? '#0369a1' : '#7dd3fc';
       } else {
-        arc.style.stroke = '#10b981';
+        arc.style.stroke = isLight ? '#0284c7' : '#38bdf8';
       }
     }
     if (remEl) remEl.textContent = Math.abs(remaining).toLocaleString();
