@@ -3616,6 +3616,12 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             token = auth_header.split('Bearer ')[1].strip()
         
         if not token:
+            parsed_url = urlparse(self.path)
+            qs = parse_qs(parsed_url.query)
+            if qs.get('token'):
+                token = str(qs['token'][0] or '').strip()
+
+        if not token:
             cookies = self.headers.get('Cookie', '')
             for part in cookies.split(';'):
                 if 'fyn_session=' in part:
@@ -5796,6 +5802,172 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             result = parse_imported_recipe_url_or_text(source_url=source_url, raw_text=raw_text, api_key=user_api_key, meal_type=meal_type)
             conn.close()
             return self.send_json({"success": True, "result": result})
+
+        # 32. Apple Health Auto-Sync & Export Importer (/api/health/apple-sync)
+        # Supports: (a) FYN normalized days batch, (b) iPhone Apple Shortcuts JSON, (c) Health Auto Export app JSON
+        if path == '/api/health/apple-sync':
+            days_in = body.get('days')
+            records = []
+
+            if isinstance(days_in, list) and days_in:
+                records = days_in
+            elif isinstance(body.get('data'), dict) and (body['data'].get('metrics') or body['data'].get('workouts')):
+                # Normalize Health Auto Export JSON schema
+                day_map = {}
+                def _day_bucket(dt_str):
+                    d_iso = str(dt_str or today_str)[:10]
+                    if d_iso not in day_map:
+                        day_map[d_iso] = {"date": d_iso, "steps": 0, "active_kcal": 0, "resting_hr": 0, "weight_kg": 0, "sleep": {}, "workouts": []}
+                    return day_map[d_iso]
+
+                for m in (body['data'].get('metrics') or []):
+                    m_name = str(m.get('name') or '').lower()
+                    for pt in (m.get('data') or []):
+                        b = _day_bucket(pt.get('date') or pt.get('sleepStart') or today_str)
+                        if 'step' in m_name:
+                            b['steps'] += int(float(pt.get('qty') or 0))
+                        elif 'active_energy' in m_name or 'active' in m_name and 'energy' in m_name:
+                            b['active_kcal'] += int(float(pt.get('qty') or 0))
+                        elif 'resting_heart_rate' in m_name:
+                            b['resting_hr'] = int(float(pt.get('qty') or 0))
+                        elif 'weight' in m_name or 'body_mass' in m_name:
+                            val = float(pt.get('qty') or 0)
+                            if val > 200:
+                                val = round(val * 0.453592, 1)
+                            b['weight_kg'] = round(val, 1)
+                        elif 'sleep' in m_name:
+                            tot_h = float(pt.get('asleep') or pt.get('totalSleep') or pt.get('qty') or 0)
+                            deep_h = float(pt.get('deep') or 0)
+                            rem_h = float(pt.get('rem') or 0)
+                            core_h = float(pt.get('core') or pt.get('light') or 0)
+                            awake_m = int(round(float(pt.get('awake') or 0) * (60 if float(pt.get('awake') or 0) < 10 else 1)))
+                            if tot_h <= 0 and (deep_h + rem_h + core_h) > 0:
+                                tot_h = round(deep_h + rem_h + core_h, 2)
+                            if tot_h > 24:
+                                tot_h = round(tot_h / 60.0, 2)
+                            b['sleep'] = {
+                                "total_hours": round(tot_h, 2),
+                                "deep_hours": round(deep_h, 2),
+                                "rem_hours": round(rem_h, 2),
+                                "light_hours": round(core_h, 2),
+                                "awake_min": awake_m
+                            }
+                for wk in (body['data'].get('workouts') or []):
+                    b = _day_bucket(wk.get('start') or wk.get('date') or today_str)
+                    b['workouts'].append({
+                        "activity_type": wk.get('name') or 'Apple Health Workout',
+                        "duration_min": max(1, int(round(float(wk.get('duration') or 1800) / (60 if float(wk.get('duration') or 0) > 240 else 1)))),
+                        "calories_burned": int(float((wk.get('activeEnergyBurned') or {}).get('qty') if isinstance(wk.get('activeEnergyBurned'), dict) else (wk.get('activeEnergyBurned') or wk.get('calories_burned') or 0))),
+                        "avg_hr": int(float((wk.get('heartRateData') or [{}])[0].get('Avg', 0) if isinstance(wk.get('heartRateData'), list) and wk.get('heartRateData') else (wk.get('avg_hr') or 0)))
+                    })
+                records = list(day_map.values())
+            else:
+                # Direct iPhone Shortcut single-day JSON
+                records = [{
+                    "date": str(body.get('date') or body.get('logged_date') or today_str)[:10],
+                    "steps": int(float(body.get('steps') or 0)),
+                    "active_kcal": int(float(body.get('active_kcal') or body.get('calories_burned') or 0)),
+                    "resting_hr": int(float(body.get('resting_hr') or 0)),
+                    "weight_kg": float(body.get('weight_kg') or 0),
+                    "sleep": {
+                        "total_hours": float(body.get('total_sleep_hours') or body.get('total_hours') or 0),
+                        "deep_hours": float(body.get('deep_hours') or 0),
+                        "rem_hours": float(body.get('rem_hours') or 0),
+                        "light_hours": float(body.get('light_hours') or 0),
+                        "awake_min": int(float(body.get('awake_min') or 0)),
+                        "sleep_score": int(float(body.get('sleep_score') or 0))
+                    },
+                    "workouts": body.get('workouts') or []
+                }]
+
+            synced_counts = {"sleep": 0, "fitness": 0, "weight": 0, "dates": []}
+            for rec in records:
+                d_str = str(rec.get('date') or today_str)[:10]
+                synced_counts["dates"].append(d_str)
+                slp = rec.get('sleep') or {}
+                tot_h = float(slp.get('total_hours') or 0)
+                deep_h = float(slp.get('deep_hours') or 0)
+                rem_h = float(slp.get('rem_hours') or 0)
+                light_h = float(slp.get('light_hours') or 0)
+                awake_m = int(float(slp.get('awake_min') or 0))
+                rhr = int(float(rec.get('resting_hr') or slp.get('resting_hr') or 0))
+
+                if tot_h > 0:
+                    score = int(slp.get('sleep_score') or min(98, max(55, round((min(tot_h, 8.0) / 8.0) * 65 + min(20, (deep_h + rem_h) * 6) + 12))))
+                    note = f"Apple Health Sync: {tot_h:.2f}h total (Deep {deep_h:.2f}h, REM {rem_h:.2f}h, Core/Light {light_h:.2f}h, Awake {awake_m}m)"
+                    c.execute("SELECT id FROM sleep_logs WHERE user_id = ? AND logged_date = ? AND notes LIKE 'Apple Health%' LIMIT 1", (user_id, d_str))
+                    ex_slp = c.fetchone()
+                    if ex_slp:
+                        c.execute('''
+                            UPDATE sleep_logs SET total_hours=?, sleep_score=?, deep_hours=?, rem_hours=?, light_hours=?, awake_min=?, resting_hr=?, notes=?
+                            WHERE id=? AND user_id=?
+                        ''', (round(tot_h, 2), score, round(deep_h, 2), round(rem_h, 2), round(light_h, 2), awake_m, rhr, note, ex_slp['id'], user_id))
+                    else:
+                        c.execute('''
+                            INSERT INTO sleep_logs (user_id, total_hours, sleep_score, deep_hours, rem_hours, light_hours, awake_min, resting_hr, notes, image_url, logged_date, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+                        ''', (user_id, round(tot_h, 2), score, round(deep_h, 2), round(rem_h, 2), round(light_h, 2), awake_m, rhr, note, d_str, now_str))
+                    synced_counts["sleep"] += 1
+
+                steps = int(float(rec.get('steps') or 0))
+                act_kcal = int(float(rec.get('active_kcal') or 0))
+                w_list = rec.get('workouts') or []
+                if steps > 0 or act_kcal > 0:
+                    note = f"Apple Health Daily Sync: {steps:,} steps • {act_kcal} active kcal"
+                    c.execute("SELECT id FROM fitness_logs WHERE user_id = ? AND logged_date = ? AND activity_type = 'Apple Health Daily Activity' LIMIT 1", (user_id, d_str))
+                    ex_fit = c.fetchone()
+                    est_dur = max(15, round(steps / 110)) if steps > 0 else 30
+                    if ex_fit:
+                        c.execute('''
+                            UPDATE fitness_logs SET duration_min=?, calories_burned=?, avg_hr=?, steps=?, notes=? WHERE id=? AND user_id=?
+                        ''', (est_dur, act_kcal, rhr, steps, note, ex_fit['id'], user_id))
+                    else:
+                        c.execute('''
+                            INSERT INTO fitness_logs (user_id, activity_type, duration_min, calories_burned, avg_hr, distance_km, steps, notes, image_url, logged_date, created_at)
+                            VALUES (?, 'Apple Health Daily Activity', ?, ?, ?, 0, ?, ?, '', ?, ?)
+                        ''', (user_id, est_dur, act_kcal, rhr, steps, note, d_str, now_str))
+                    synced_counts["fitness"] += 1
+
+                for wk in w_list:
+                    wk_name = str(wk.get('activity_type') or 'Apple Health Workout').strip()
+                    wk_dur = max(1, int(float(wk.get('duration_min') or 30)))
+                    wk_cal = max(0, int(float(wk.get('calories_burned') or 0)))
+                    wk_hr = max(0, int(float(wk.get('avg_hr') or 0)))
+                    wk_dist = float(wk.get('distance_km') or 0)
+                    wk_note = f"Apple Health Workout Sync ({wk_name})"
+                    c.execute("SELECT id FROM fitness_logs WHERE user_id = ? AND logged_date = ? AND activity_type = ? AND notes LIKE 'Apple Health Workout%' LIMIT 1", (user_id, d_str, wk_name))
+                    ex_wk = c.fetchone()
+                    if ex_wk:
+                        c.execute('UPDATE fitness_logs SET duration_min=?, calories_burned=?, avg_hr=?, distance_km=? WHERE id=?', (wk_dur, wk_cal, wk_hr, wk_dist, ex_wk['id']))
+                    else:
+                        c.execute('''
+                            INSERT INTO fitness_logs (user_id, activity_type, duration_min, calories_burned, avg_hr, distance_km, steps, notes, image_url, logged_date, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', ?, ?)
+                        ''', (user_id, wk_name, wk_dur, wk_cal, wk_hr, wk_dist, wk_note, d_str, now_str))
+                    synced_counts["fitness"] += 1
+
+                wt_kg = float(rec.get('weight_kg') or 0)
+                if wt_kg > 20:
+                    c.execute("SELECT id FROM weight_logs WHERE user_id = ? AND logged_date = ? AND notes LIKE 'Apple Health%' LIMIT 1", (user_id, d_str))
+                    ex_wt = c.fetchone()
+                    if ex_wt:
+                        c.execute('UPDATE weight_logs SET weight_kg=? WHERE id=?', (round(wt_kg, 1), ex_wt['id']))
+                    else:
+                        c.execute('''
+                            INSERT INTO weight_logs (user_id, weight_kg, notes, image_url, logged_date, created_at)
+                            VALUES (?, ?, 'Apple Health Scale Sync', '', ?, ?)
+                        ''', (user_id, round(wt_kg, 1), d_str, now_str))
+                    synced_counts["weight"] += 1
+
+                calculate_daily_audit(user_id, d_str, conn)
+
+            conn.commit()
+            conn.close()
+            return self.send_json({
+                "success": True,
+                "message": f"Apple Health synced: {synced_counts['sleep']} sleep, {synced_counts['fitness']} activity, {synced_counts['weight']} weight record(s).",
+                "synced": synced_counts
+            })
 
         conn.close()
         self.send_error(404, "Endpoint not found")

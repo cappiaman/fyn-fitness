@@ -1726,6 +1726,111 @@ window.FYN_SUPABASE = {
       }
     }
 
+    // 14a-2. Apple Health Auto-Sync & Export Importer (/api/health/apple-sync)
+    if (path === '/api/health/apple-sync' && method === 'POST') {
+      const todayIso = new Date().toISOString().split('T')[0];
+      const records = Array.isArray(body.days) && body.days.length
+        ? body.days
+        : [{
+            date: String(body.date || body.logged_date || todayIso).slice(0, 10),
+            steps: parseInt(body.steps || 0, 10),
+            active_kcal: parseInt(body.active_kcal || body.calories_burned || 0, 10),
+            resting_hr: parseInt(body.resting_hr || 0, 10),
+            weight_kg: parseFloat(body.weight_kg || 0),
+            sleep: {
+              total_hours: parseFloat(body.total_sleep_hours || body.total_hours || 0),
+              deep_hours: parseFloat(body.deep_hours || 0),
+              rem_hours: parseFloat(body.rem_hours || 0),
+              light_hours: parseFloat(body.light_hours || 0),
+              awake_min: parseInt(body.awake_min || 0, 10),
+              sleep_score: parseInt(body.sleep_score || 0, 10)
+            },
+            workouts: Array.isArray(body.workouts) ? body.workouts : []
+          }];
+
+      const counts = { sleep: 0, fitness: 0, weight: 0, dates: [] };
+      for (const rec of records) {
+        const dStr = String(rec.date || todayIso).slice(0, 10);
+        counts.dates.push(dStr);
+        const slp = rec.sleep || {};
+        const totH = Number(slp.total_hours || 0);
+        const deepH = Number(slp.deep_hours || 0);
+        const remH = Number(slp.rem_hours || 0);
+        const lightH = Number(slp.light_hours || 0);
+        const rhr = Math.round(Number(rec.resting_hr || slp.resting_hr || 0));
+
+        if (totH > 0) {
+          const score = Math.round(Number(slp.sleep_score || Math.min(98, Math.max(55, (Math.min(totH, 8) / 8) * 65 + Math.min(20, (deepH + remH) * 6) + 12))));
+          const note = `Apple Health Sync: ${totH.toFixed(2)}h total (Deep ${deepH.toFixed(2)}h, REM ${remH.toFixed(2)}h, Core/Light ${lightH.toFixed(2)}h)`;
+          const { data: exSlp } = await sb.from('sleep_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).ilike('notes', 'Apple Health%').limit(1);
+          const payload = { user_id: activeUserId, total_hours: +totH.toFixed(2), sleep_score: score, deep_hours: +deepH.toFixed(2), rem_hours: +remH.toFixed(2), light_hours: +lightH.toFixed(2), resting_hr: rhr, notes: note, image_url: '', logged_date: dStr };
+          if (exSlp && exSlp[0]) {
+            await sb.from('sleep_logs').update(payload).eq('id', exSlp[0].id);
+          } else {
+            await sb.from('sleep_logs').insert([payload]);
+          }
+          counts.sleep += 1;
+        }
+
+        const steps = parseInt(rec.steps || 0, 10);
+        const actCal = parseInt(rec.active_kcal || 0, 10);
+        if (steps > 0 || actCal > 0) {
+          const note = `Apple Health Daily Sync: ${steps.toLocaleString()} steps • ${actCal} active kcal`;
+          const estDur = steps > 0 ? Math.max(15, Math.round(steps / 110)) : 30;
+          const { data: exFit } = await sb.from('fitness_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).eq('activity_type', 'Apple Health Daily Activity').limit(1);
+          const payload = { user_id: activeUserId, activity_type: 'Apple Health Daily Activity', duration_min: estDur, calories_burned: actCal, avg_hr: rhr, distance_km: 0, steps, notes: note, logged_date: dStr };
+          if (exFit && exFit[0]) {
+            await sb.from('fitness_logs').update(payload).eq('id', exFit[0].id);
+          } else {
+            await sb.from('fitness_logs').insert([payload]);
+          }
+          counts.fitness += 1;
+        }
+
+        for (const wk of (rec.workouts || [])) {
+          const wkName = String(wk.activity_type || 'Apple Health Workout').trim();
+          const wkPayload = {
+            user_id: activeUserId,
+            activity_type: wkName,
+            duration_min: Math.max(1, parseInt(wk.duration_min || 30, 10)),
+            calories_burned: Math.max(0, parseInt(wk.calories_burned || 0, 10)),
+            avg_hr: Math.max(0, parseInt(wk.avg_hr || 0, 10)),
+            distance_km: parseFloat(wk.distance_km || 0),
+            steps: 0,
+            notes: `Apple Health Workout Sync (${wkName})`,
+            logged_date: dStr
+          };
+          const { data: exWk } = await sb.from('fitness_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).eq('activity_type', wkName).ilike('notes', 'Apple Health Workout%').limit(1);
+          if (exWk && exWk[0]) {
+            await sb.from('fitness_logs').update(wkPayload).eq('id', exWk[0].id);
+          } else {
+            await sb.from('fitness_logs').insert([wkPayload]);
+          }
+          counts.fitness += 1;
+        }
+
+        const wtKg = parseFloat(rec.weight_kg || 0);
+        if (wtKg > 20) {
+          const { data: exWt } = await sb.from('weight_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).ilike('notes', 'Apple Health%').limit(1);
+          const payload = { user_id: activeUserId, weight_kg: +wtKg.toFixed(1), notes: 'Apple Health Scale Sync', logged_date: dStr };
+          if (exWt && exWt[0]) {
+            await sb.from('weight_logs').update(payload).eq('id', exWt[0].id);
+          } else {
+            await sb.from('weight_logs').insert([payload]);
+          }
+          counts.weight += 1;
+        }
+
+        await recalculateSupabaseAiAudit(sb, activeUserId, dStr);
+      }
+
+      return {
+        success: true,
+        message: `Apple Health synced to cloud: ${counts.sleep} sleep, ${counts.fitness} activity, ${counts.weight} weight record(s).`,
+        synced: counts
+      };
+    }
+
     // 14b. Sleep Log Edit / Delete (/api/sleep/:id)
     if (path.startsWith('/api/sleep/')) {
       const id = parseInt(path.replace('/api/sleep/', ''), 10);

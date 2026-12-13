@@ -18301,6 +18301,335 @@ class FYNApp {
     if (card) card.innerHTML = '';
   }
 
+  // ===================================================================
+  // APPLE HEALTH CONNECTOR: EXPORT.ZIP / EXPORT.XML / JSON IMPORTER &
+  // IPHONE SHORTCUT AUTO-SYNC WIZARD
+  // ===================================================================
+  openAppleHealthModal(tab = 'import') {
+    this._appleHealthTab = tab || 'import';
+    this._appleParsedDays = null;
+    const overlay = document.getElementById('fynAppleHealthOverlay');
+    if (!overlay) return;
+    overlay.style.display = 'flex';
+    this._renderAppleHealthModal();
+  }
+
+  closeAppleHealthModal() {
+    const overlay = document.getElementById('fynAppleHealthOverlay');
+    if (overlay) overlay.style.display = 'none';
+  }
+
+  _switchAppleHealthTab(tab) {
+    this._appleHealthTab = tab;
+    this._renderAppleHealthModal();
+  }
+
+  _renderAppleHealthModal() {
+    const card = document.getElementById('fynAppleHealthCard');
+    if (!card) return;
+    const tab = this._appleHealthTab || 'import';
+    const userToken = this.token || localStorage.getItem('fyn_session_token') || '';
+    const originUrl = window.location.origin.includes('localhost')
+      ? `${window.location.origin}/api/health/apple-sync?token=${encodeURIComponent(userToken)}`
+      : `https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/rpc/fyn_apple_health_sync`;
+
+    const shortcutBody = JSON.stringify({
+      p_token: userToken || 'YOUR_FYN_SESSION_TOKEN',
+      p_payload: {
+        date: this.selectedDate || new Date().toISOString().split('T')[0],
+        steps: 8500,
+        active_kcal: 420,
+        resting_hr: 54,
+        total_sleep_hours: 7.4,
+        deep_hours: 1.5,
+        rem_hours: 1.8,
+        light_hours: 4.1,
+        weight_kg: Number(this.currentUser?.weight_kg) || 72.5
+      }
+    }, null, 2);
+
+    const parsed = this._appleParsedDays;
+
+    card.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+        <div>
+          <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>APPLE HEALTH + GARMIN BRIDGE</span></div>
+          <h3 style="font-size:1.2rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">Connect Apple Health</h3>
+          <div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Syncs Sleep Stages, Steps, Active Calories, Resting HR, Weight &amp; Workouts directly without screenshots.</div>
+        </div>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">✕ CLOSE</button>
+      </div>
+
+      <div class="fyn-demo-mode-tabs">
+        <button type="button" class="fyn-demo-mode-tab ${tab === 'import' ? 'active' : ''}" onclick="app._switchAppleHealthTab('import')">📦 Import File (export.zip / xml / json)</button>
+        <button type="button" class="fyn-demo-mode-tab ${tab === 'shortcut' ? 'active' : ''}" onclick="app._switchAppleHealthTab('shortcut')">⚡ Auto-Sync iPhone Shortcut</button>
+      </div>
+
+      ${tab === 'import' ? `
+        <div style="display:flex;flex-direction:column;gap:0.75rem;">
+          <div style="font-size:0.78rem;color:#cbd5e1;line-height:1.5;background:rgba(15,23,42,0.75);padding:0.7rem 0.85rem;border-radius:10px;border:1px solid rgba(56,189,248,0.28);">
+            <strong>1-Tap iPhone Export:</strong> Open Apple <strong>Health App → Profile icon (top-right) → Export All Health Data</strong>, then drop <code>export.zip</code>, <code>export.xml</code>, or a <strong>Health Auto Export</strong> <code>.json</code> file below. FYN parses Sleep Stages, Steps, Active Burn, RHR, Weight &amp; Workouts across the last 7 days automatically!
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <label style="font-family:var(--font-mono);font-size:0.7rem;color:#94a3b8;">DAYS TO SYNC:</label>
+            <select id="appleHealthLookbackDays" style="padding:0.36rem 0.65rem;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0f172a;color:#f8fafc;font-size:0.78rem;">
+              <option value="1">Selected Date / Latest 1 Day</option>
+              <option value="7" selected>Last 7 Days (Recommended)</option>
+              <option value="30">Last 30 Days</option>
+            </select>
+          </div>
+
+          <label for="appleHealthFileInput" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.4rem;padding:1.4rem 1rem;border-radius:14px;border:1.5px dashed rgba(56,189,248,0.55);background:rgba(14,165,233,0.08);cursor:pointer;text-align:center;">
+            <input type="file" id="appleHealthFileInput" accept=".zip,.xml,.json,application/zip,text/xml,application/json" style="display:none;" onchange="app.handleAppleHealthFileSelected(event)">
+            <span style="font-size:1.5rem;"></span>
+            <strong style="font-size:0.88rem;color:#f8fafc;">Choose Apple Health File (.zip, .xml, or .json)</strong>
+            <span style="font-size:0.74rem;color:#94a3b8;" id="appleHealthParseStatus">Parsed locally inside your browser — fast &amp; private</span>
+          </label>
+
+          ${parsed ? `
+            <div style="border-radius:12px;padding:0.8rem;border:1px solid rgba(34,197,94,0.45);background:rgba(16,185,129,0.09);display:flex;flex-direction:column;gap:0.45rem;">
+              <div style="font-family:var(--font-mono);font-size:0.72rem;font-weight:800;color:#4ade80;">✓ PARSED ${parsed.length} DAY(S) READY TO SYNC</div>
+              <div style="max-height:140px;overflow-y:auto;display:flex;flex-direction:column;gap:0.3rem;font-size:0.76rem;color:#e2e8f0;">
+                ${parsed.map(d => `
+                  <div style="display:flex;justify-content:space-between;gap:0.5rem;padding:0.25rem 0;border-bottom:1px solid rgba(148,163,184,0.14);">
+                    <strong>${this.escapeHtmlSafe(d.date)}</strong>
+                    <span>${d.steps ? `${d.steps.toLocaleString()} steps` : ''}${d.active_kcal ? ` · ${d.active_kcal} kcal` : ''}${d.sleep?.total_hours ? ` · ${d.sleep.total_hours}h sleep` : ''}${d.workouts?.length ? ` · ${d.workouts.length} workout(s)` : ''}</span>
+                  </div>
+                `).join('')}
+              </div>
+              <button type="button" class="fyn-blue-cta-btn" style="margin-top:0.35rem;" onclick="app.commitParsedAppleHealthSync()">SYNC ${parsed.length} DAY(S) TO FYN NOW</button>
+            </div>
+          ` : ''}
+        </div>
+      ` : `
+        <div style="display:flex;flex-direction:column;gap:0.75rem;">
+          <div style="font-size:0.78rem;color:#cbd5e1;line-height:1.5;background:rgba(15,23,42,0.75);padding:0.7rem 0.85rem;border-radius:10px;border:1px solid rgba(56,189,248,0.28);">
+            <strong>Automatic Morning &amp; Post-Workout Sync:</strong><br>
+            1. In <strong>Garmin Connect → Settings → Connected Apps</strong>, enable <strong>Apple Health</strong>.<br>
+            2. In iPhone <strong>Shortcuts → Automation → + → Time of Day (8:00 AM daily)</strong>, add <em>Find Health Samples</em> (Steps, Active Energy, Resting Heart Rate, Sleep) → <strong>Get Contents of URL (POST JSON)</strong> using your personal endpoint &amp; template below.
+          </div>
+
+          <div>
+            <label class="fyn-ob-label">YOUR FYN SYNC WEBHOOK URL</label>
+            <div style="display:flex;gap:0.4rem;">
+              <input type="text" readonly id="appleHealthWebhookUrl" class="fyn-ob-input" style="font-family:var(--font-mono);font-size:0.72rem;padding:0.48rem 0.65rem;" value="${this.escapeHtmlSafe(originUrl)}">
+              <button type="button" class="fyn-ob-ghost-pill" onclick="navigator.clipboard?.writeText(document.getElementById('appleHealthWebhookUrl').value); app.showToast('Copied Webhook URL!');">Copy</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="fyn-ob-label">SHORTCUT JSON PAYLOAD TEMPLATE</label>
+            <textarea readonly id="appleHealthJsonTemplate" rows="6" style="width:100%;font-family:var(--font-mono);font-size:0.7rem;padding:0.55rem;border-radius:10px;background:#020617;color:#7dd3fc;border:1px solid rgba(56,189,248,0.35);">${this.escapeHtmlSafe(shortcutBody)}</textarea>
+          </div>
+
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:space-between;align-items:center;">
+            <button type="button" class="fyn-ob-ghost-pill" onclick="navigator.clipboard?.writeText(document.getElementById('appleHealthJsonTemplate').value); app.showToast('Copied Shortcut JSON template!');">Copy JSON Template</button>
+            <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 1rem;font-size:0.72rem;" onclick="app.closeAppleHealthModal()">DONE</button>
+          </div>
+        </div>
+      `}
+    `;
+  }
+
+  async handleAppleHealthFileSelected(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const statusEl = document.getElementById('appleHealthParseStatus');
+    const lookback = parseInt(document.getElementById('appleHealthLookbackDays')?.value || '7', 10);
+    if (statusEl) statusEl.textContent = `Parsing ${file.name}...`;
+
+    try {
+      let parsedDays = [];
+      const lowName = file.name.toLowerCase();
+
+      if (lowName.endsWith('.json')) {
+        const txt = await file.text();
+        const json = JSON.parse(txt);
+        if (json?.data && (json.data.metrics || json.data.workouts)) {
+          // Health Auto Export JSON format -> post directly on commit or normalize client-side
+          const map = {};
+          const ensure = d => {
+            const iso = String(d || this.selectedDate || new Date().toISOString().split('T')[0]).slice(0, 10);
+            if (!map[iso]) map[iso] = { date: iso, steps: 0, active_kcal: 0, resting_hr: 0, weight_kg: 0, sleep: {}, workouts: [] };
+            return map[iso];
+          };
+          (json.data.metrics || []).forEach(m => {
+            const mn = String(m.name || '').toLowerCase();
+            (m.data || []).forEach(pt => {
+              const b = ensure(pt.date || pt.sleepStart);
+              if (mn.includes('step')) b.steps += Math.round(Number(pt.qty || 0));
+              else if (mn.includes('active') && mn.includes('energy')) b.active_kcal += Math.round(Number(pt.qty || 0));
+              else if (mn.includes('resting_heart_rate')) b.resting_hr = Math.round(Number(pt.qty || 0));
+              else if (mn.includes('weight') || mn.includes('body_mass')) {
+                let w = Number(pt.qty || 0);
+                if (w > 200) w = +(w * 0.453592).toFixed(1);
+                b.weight_kg = +w.toFixed(1);
+              } else if (mn.includes('sleep')) {
+                let tot = Number(pt.asleep || pt.totalSleep || pt.qty || 0);
+                const deep = Number(pt.deep || 0);
+                const rem = Number(pt.rem || 0);
+                const light = Number(pt.core || pt.light || 0);
+                if (tot <= 0 && (deep + rem + light) > 0) tot = deep + rem + light;
+                if (tot > 24) tot = +(tot / 60).toFixed(2);
+                b.sleep = { total_hours: +tot.toFixed(2), deep_hours: +deep.toFixed(2), rem_hours: +rem.toFixed(2), light_hours: +light.toFixed(2), awake_min: Math.round(Number(pt.awake || 0) * (Number(pt.awake || 0) < 10 ? 60 : 1)) };
+              }
+            });
+          });
+          (json.data.workouts || []).forEach(wk => {
+            const b = ensure(wk.start || wk.date);
+            const rawDur = Number(wk.duration || 1800);
+            b.workouts.push({
+              activity_type: wk.name || 'Apple Health Workout',
+              duration_min: Math.max(1, Math.round(rawDur > 240 ? rawDur / 60 : rawDur)),
+              calories_burned: Math.round(Number(wk.activeEnergyBurned?.qty ?? wk.activeEnergyBurned ?? wk.calories_burned ?? 0)),
+              avg_hr: Math.round(Number(wk.heartRateData?.[0]?.Avg ?? wk.avg_hr ?? 0))
+            });
+          });
+          parsedDays = Object.values(map);
+        } else if (Array.isArray(json.days)) {
+          parsedDays = json.days;
+        } else if (json.date || json.steps || json.total_sleep_hours) {
+          parsedDays = [{
+            date: String(json.date || this.selectedDate || new Date().toISOString().split('T')[0]).slice(0, 10),
+            steps: Math.round(Number(json.steps || 0)),
+            active_kcal: Math.round(Number(json.active_kcal || 0)),
+            resting_hr: Math.round(Number(json.resting_hr || 0)),
+            weight_kg: Number(json.weight_kg || 0),
+            sleep: {
+              total_hours: Number(json.total_sleep_hours || json.total_hours || 0),
+              deep_hours: Number(json.deep_hours || 0),
+              rem_hours: Number(json.rem_hours || 0),
+              light_hours: Number(json.light_hours || 0),
+              awake_min: Math.round(Number(json.awake_min || 0))
+            },
+            workouts: Array.isArray(json.workouts) ? json.workouts : []
+          }];
+        }
+      } else {
+        let xmlText = '';
+        if (lowName.endsWith('.zip')) {
+          if (typeof window.JSZip === 'undefined') throw new Error('ZIP library not loaded yet.');
+          const zip = await window.JSZip.loadAsync(file);
+          const entry = zip.file('apple_health_export/export.xml') || zip.file(/export\.xml$/i)?.[0];
+          if (!entry) throw new Error('Could not find export.xml inside Apple Health ZIP.');
+          xmlText = await entry.async('string');
+        } else {
+          xmlText = await file.text();
+        }
+        parsedDays = this._parseAppleHealthXmlString(xmlText, lookback);
+      }
+
+      parsedDays = parsedDays
+        .filter(d => (d.steps > 0 || d.active_kcal > 0 || (d.sleep?.total_hours || 0) > 0 || d.weight_kg > 20 || (d.workouts?.length || 0) > 0))
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, lookback);
+
+      if (parsedDays.length === 0) {
+        if (statusEl) statusEl.textContent = 'No recent Sleep, Step, Burn, Weight, or Workout samples found in selected range.';
+        return;
+      }
+      this._appleParsedDays = parsedDays;
+      this._renderAppleHealthModal();
+      this.showToast(`Parsed ${parsedDays.length} day(s) from Apple Health!`);
+    } catch (err) {
+      console.warn('Apple Health parse error:', err);
+      if (statusEl) statusEl.textContent = `Could not parse file: ${err.message}`;
+    }
+  }
+
+  _parseAppleHealthXmlString(xmlText, lookbackDays = 7) {
+    const cutoffMs = Date.now() - Math.max(1, lookbackDays) * 86400000;
+    const cutoffStr = new Date(cutoffMs).toISOString().slice(0, 10);
+    const map = {};
+    const ensure = dStr => {
+      if (!map[dStr]) map[dStr] = { date: dStr, steps: 0, active_kcal: 0, resting_hr: 0, weight_kg: 0, sleep: { total_hours: 0, deep_hours: 0, rem_hours: 0, light_hours: 0, awake_min: 0 }, workouts: [] };
+      return map[dStr];
+    };
+
+    const getAttr = (tag, attr) => {
+      const m = tag.match(new RegExp(`${attr}="([^"]*)"`));
+      return m ? m[1] : '';
+    };
+
+    // Stream-scan <Record .../> and <Workout .../> tags cleanly without heavy DOM parsing on huge XML exports
+    const recRegex = /<Record\b[^>]*>/g;
+    let match;
+    while ((match = recRegex.exec(xmlText)) !== null) {
+      const tag = match[0];
+      const startRaw = getAttr(tag, 'startDate');
+      const dStr = startRaw.slice(0, 10);
+      if (!dStr || dStr < cutoffStr) continue;
+      const type = getAttr(tag, 'type');
+
+      if (type === 'HKQuantityTypeIdentifierStepCount') {
+        ensure(dStr).steps += Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+      } else if (type === 'HKQuantityTypeIdentifierActiveEnergyBurned') {
+        ensure(dStr).active_kcal += Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+      } else if (type === 'HKQuantityTypeIdentifierRestingHeartRate') {
+        ensure(dStr).resting_hr = Math.round(parseFloat(getAttr(tag, 'value') || '0'));
+      } else if (type === 'HKQuantityTypeIdentifierBodyMass') {
+        let wt = parseFloat(getAttr(tag, 'value') || '0');
+        const unit = getAttr(tag, 'unit').toLowerCase();
+        if (unit.includes('lb')) wt *= 0.453592;
+        if (wt > 20) ensure(dStr).weight_kg = +wt.toFixed(1);
+      } else if (type === 'HKCategoryTypeIdentifierSleepAnalysis') {
+        const val = getAttr(tag, 'value');
+        const endRaw = getAttr(tag, 'endDate');
+        const t1 = Date.parse(startRaw);
+        const t2 = Date.parse(endRaw);
+        if (!Number.isNaN(t1) && !Number.isNaN(t2) && t2 > t1) {
+          const hrs = (t2 - t1) / 3600000;
+          const wakeDay = endRaw.slice(0, 10);
+          const b = ensure(wakeDay);
+          if (val.includes('AsleepDeep')) { b.sleep.deep_hours += hrs; b.sleep.total_hours += hrs; }
+          else if (val.includes('AsleepREM')) { b.sleep.rem_hours += hrs; b.sleep.total_hours += hrs; }
+          else if (val.includes('AsleepCore') || val.includes('AsleepUnspecified') || val.includes('Asleep')) { b.sleep.light_hours += hrs; b.sleep.total_hours += hrs; }
+          else if (val.includes('Awake')) { b.sleep.awake_min += Math.round(hrs * 60); }
+        }
+      }
+    }
+
+    const wkRegex = /<Workout\b[^>]*>/g;
+    while ((match = wkRegex.exec(xmlText)) !== null) {
+      const tag = match[0];
+      const startRaw = getAttr(tag, 'startDate');
+      const dStr = startRaw.slice(0, 10);
+      if (!dStr || dStr < cutoffStr) continue;
+      const rawType = getAttr(tag, 'workoutActivityType').replace('HKWorkoutActivityType', '') || 'Workout';
+      const dur = Math.max(1, Math.round(parseFloat(getAttr(tag, 'duration') || '30')));
+      const energy = Math.round(parseFloat(getAttr(tag, 'totalEnergyBurned') || '0'));
+      const dist = +(parseFloat(getAttr(tag, 'totalDistance') || '0')).toFixed(2);
+      ensure(dStr).workouts.push({ activity_type: rawType, duration_min: dur, calories_burned: energy, distance_km: dist });
+    }
+
+    return Object.values(map).map(d => {
+      d.sleep.total_hours = +d.sleep.total_hours.toFixed(2);
+      d.sleep.deep_hours = +d.sleep.deep_hours.toFixed(2);
+      d.sleep.rem_hours = +d.sleep.rem_hours.toFixed(2);
+      d.sleep.light_hours = +d.sleep.light_hours.toFixed(2);
+      return d;
+    });
+  }
+
+  async commitParsedAppleHealthSync() {
+    if (!this._appleParsedDays || !this._appleParsedDays.length) return;
+    try {
+      const res = await this.apiFetch('/api/health/apple-sync', {
+        method: 'POST',
+        body: { days: this._appleParsedDays }
+      });
+      this.closeAppleHealthModal();
+      this.showToast(res?.message || 'Apple Health synced cleanly!');
+      this.loadDashboard();
+      if (typeof this.loadSleepList === 'function') this.loadSleepList();
+      if (typeof this.loadFitnessList === 'function') this.loadFitnessList();
+      if (typeof this.loadWeightList === 'function') this.loadWeightList();
+    } catch (err) {
+      alert('Failed syncing Apple Health data: ' + (err?.message || 'Error'));
+    }
+  }
+
   async loadWeeklyLeaderboard() {
     const rowsEl = document.getElementById('fynLeaderboardRows');
     const metaEl = document.getElementById('fynLeaderboardMetaPill');

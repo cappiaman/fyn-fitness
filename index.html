@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.44-real-3d-videos">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.45-apple-health">
 </head>
 <body class="unauth-mode">
 
@@ -2151,10 +2151,28 @@
               <h1>Workouts &amp; Activity</h1>
               <p>Log workouts manually or import screenshots from your fitness watch or health app.</p>
             </div>
-            <button class="btn-secondary" onclick="app.navigate('dashboard')">
-              <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
-              <span>Back to Dashboard</span>
-            </button>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('import')" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
+                <span> Connect Apple Health</span>
+              </button>
+              <button class="btn-secondary" onclick="app.navigate('dashboard')">
+                <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
+                <span>Back to Dashboard</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Apple Health & Garmin Watch Auto-Sync Banner Card -->
+          <div class="fyn-blue-glass-panel" id="appleHealthFitnessCard" style="margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+            <div>
+              <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>APPLE HEALTH &amp; GARMIN BRIDGE</span></div>
+              <h3 class="fyn-glass-heading" style="font-size: 1.05rem;">Auto-Sync Sleep, Steps, Heart Rate &amp; Workouts</h3>
+              <p class="fyn-glass-sub" style="font-size: 0.78rem;">Drop your Apple Health <code>export.zip</code> / <code>.xml</code> / <code>.json</code> or connect a 2-minute iPhone Shortcut automation.</p>
+            </div>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" class="fyn-blue-cta-btn" style="padding: 0.62rem 1rem;" onclick="app.openAppleHealthModal('import')"> Import Health File</button>
+              <button type="button" class="btn-secondary" style="font-size: 0.78rem; padding: 0.58rem 0.9rem;" onclick="app.openAppleHealthModal('shortcut')">⚡ Auto-Sync Shortcut</button>
+            </div>
           </div>
 
           <div class="feature-page-grid">
@@ -2272,10 +2290,15 @@
               <h1>Sleep &amp; Recovery</h1>
               <p>Upload sleep stage screenshots or log your sleep hours and stages manually.</p>
             </div>
-            <button class="btn-secondary" onclick="app.navigate('dashboard')">
-              <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
-              <span>Back to Dashboard</span>
-            </button>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('import')" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
+                <span> Sync Apple Health</span>
+              </button>
+              <button class="btn-secondary" onclick="app.navigate('dashboard')">
+                <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
+                <span>Back to Dashboard</span>
+              </button>
+            </div>
           </div>
 
           <div class="feature-page-grid">
@@ -5238,14 +5261,23 @@
     <div id="fynCustomShakeCard" class="fyn-demo-modal-card" style="max-width: 480px;"></div>
   </div>
 
+  <!-- ===================================================================
+       APPLE HEALTH AUTO-SYNC & EXPORT IMPORTER MODAL
+       =================================================================== -->
+  <div id="fynAppleHealthOverlay" class="fyn-demo-modal-overlay" role="dialog" aria-modal="true" aria-label="Connect Apple Health" style="display: none;" onclick="if (event.target === this) app.closeAppleHealthModal()">
+    <div id="fynAppleHealthCard" class="fyn-demo-modal-card" style="max-width: 600px;"></div>
+  </div>
+
+  <!-- JSZip for Client-Side Apple Health export.zip Parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Client-Side OCR Engine for Garmin/Apple Health Telemetry -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.44-real-3d-videos"></script>
-  <script src="js/outing-menu-db.js?v=5.9.44-real-3d-videos"></script>
-  <script src="js/supabase-client.js?v=5.9.44-real-3d-videos"></script>
-  <script src="js/app.js?v=5.9.44-real-3d-videos"></script>
+  <script src="js/nutrition-engine.js?v=5.9.45-apple-health"></script>
+  <script src="js/outing-menu-db.js?v=5.9.45-apple-health"></script>
+  <script src="js/supabase-client.js?v=5.9.45-apple-health"></script>
+  <script src="js/app.js?v=5.9.45-apple-health"></script>
 </body>
 </html>
