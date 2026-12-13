@@ -229,6 +229,10 @@ class FYNApp {
         if (res && res.user) {
           this.setCurrentUser(res.user);
           this.renderAuthenticatedState();
+          if (this.shouldLaunchOnboardingOnAuth(res.user)) {
+            this.openOnboardingWizard(true);
+            return;
+          }
           if (this.currentView && this.currentView !== 'dashboard') {
             this.navigate(this.currentView, null, false);
           }
@@ -6424,9 +6428,12 @@ class FYNApp {
       if (res && res.token) {
         this.token = res.token;
         localStorage.setItem('fyn_session_token', res.token);
+        const newUid = res.user?.id || 'pending';
+        localStorage.setItem(`fyn_onboarding_pending_${newUid}`, '1');
+        localStorage.setItem('fyn_onboarding_just_registered', '1');
         this.closeAuthModal();
         await this.checkAuth();
-        this.showToast(`Account created for ${name}! Saved to Supabase.`);
+        this.showToast(`Welcome ${name}! Let's build your personalized FYN blueprint.`);
       }
     } catch (err) {
       alert('Registration failed: ' + err.message);
@@ -16734,6 +16741,624 @@ class FYNApp {
       this.loadDashboard();
       this.showToast(`Logged "${title}" locally!`);
       this.openPostMealBrainModal(payload);
+    }
+  }
+
+  // ===================================================================
+  // FIRST-TIME SIGNUP: 13-STEP BLUE LIQUID GLASS ONBOARDING WIZARD
+  // ===================================================================
+  shouldLaunchOnboardingOnAuth(user) {
+    if (!user || !user.id) return false;
+    const justReg = localStorage.getItem('fyn_onboarding_just_registered') === '1';
+    if (justReg) {
+      localStorage.removeItem('fyn_onboarding_just_registered');
+      localStorage.setItem(`fyn_onboarding_pending_${user.id}`, '1');
+      return true;
+    }
+    if (localStorage.getItem(`fyn_onboarding_done_${user.id}`) === '1') return false;
+    if (localStorage.getItem(`fyn_onboarding_pending_${user.id}`) === '1') return true;
+    if (user.role !== 'admin' && !(Number(user.height_cm) > 0 && Number(user.weight_kg) > 0)) {
+      return true;
+    }
+    return false;
+  }
+
+  _initOnboardingState() {
+    const u = this.currentUser || {};
+    const curW = Number(u.weight_kg) > 0 ? Number(u.weight_kg) : 70;
+    const curH = Number(u.height_cm) > 0 ? Number(u.height_cm) : 175;
+    this.onboardingState = {
+      step: 1,
+      name: u.name || u.username || '',
+      phone: u.phone || '+91 ',
+      targetWeightKg: Math.max(45, +(curW - 5).toFixed(1)),
+      heightCm: curH,
+      weightKg: curW,
+      sex: 'Male',
+      age: 25,
+      experience: 'Some experience (less than 1 year)',
+      daysPerWeek: 3,
+      environment: 'Gym',
+      dailySteps: 8000,
+      goal: 'Weight loss',
+      injuries: [],
+      strength: {
+        bench: { mode: 'slider', kg10rm: 0, wt: 40, reps: 10 },
+        squat: { mode: 'slider', kg10rm: 0, wt: 60, reps: 10 },
+        row: { mode: 'slider', kg10rm: 0, wt: 45, reps: 10 }
+      }
+    };
+  }
+
+  openOnboardingWizard(resetState = false) {
+    if (resetState || !this.onboardingState) {
+      this._initOnboardingState();
+    }
+    const overlay = document.getElementById('fynOnboardingOverlay');
+    if (!overlay) return;
+    overlay.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    this.renderOnboardingStep();
+  }
+
+  closeOnboardingWizard(skipComplete = false) {
+    const overlay = document.getElementById('fynOnboardingOverlay');
+    if (overlay) overlay.style.display = 'none';
+    document.body.style.overflow = '';
+    if (skipComplete && this.currentUser?.id) {
+      localStorage.removeItem(`fyn_onboarding_pending_${this.currentUser.id}`);
+      localStorage.setItem(`fyn_onboarding_done_${this.currentUser.id}`, '1');
+      this.loadDashboard();
+    }
+  }
+
+  obGoToStep(stepNum) {
+    if (!this.onboardingState) this._initOnboardingState();
+    this.onboardingState.step = Math.max(1, Math.min(13, Number(stepNum) || 1));
+    this.renderOnboardingStep();
+    const overlay = document.getElementById('fynOnboardingOverlay');
+    if (overlay) overlay.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  obUpdateField(key, val, rerender = false) {
+    if (!this.onboardingState) this._initOnboardingState();
+    this.onboardingState[key] = val;
+    if (rerender) this.renderOnboardingStep();
+  }
+
+  obToggleInjury(joint) {
+    if (!this.onboardingState) this._initOnboardingState();
+    const list = this.onboardingState.injuries || [];
+    const idx = list.indexOf(joint);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(joint);
+    this.renderOnboardingStep();
+  }
+
+  _getStrengthEstimateKg(liftKey) {
+    const w = Math.max(45, Number(this.onboardingState?.weightKg) || 70);
+    const multMap = {
+      bench: this.onboardingState?.sex === 'Female' ? 0.45 : 0.72,
+      squat: this.onboardingState?.sex === 'Female' ? 0.85 : 1.28,
+      row: this.onboardingState?.sex === 'Female' ? 0.52 : 0.8
+    };
+    const expScale = {
+      'Complete beginner': 0.75,
+      'Some experience (less than 1 year)': 1.0,
+      'Experienced (1-3 years)': 1.25,
+      'Very experienced (3+ years)': 1.45
+    }[this.onboardingState?.experience] || 1.0;
+    return Math.max(15, Math.round((w * (multMap[liftKey] || 0.75) * expScale) / 2.5) * 2.5);
+  }
+
+  obUseEstimatedStrength(liftKey) {
+    if (!this.onboardingState) return;
+    const est = this._getStrengthEstimateKg(liftKey);
+    this.onboardingState.strength[liftKey].kg10rm = est;
+    this.onboardingState.strength[liftKey].wt = est;
+    this.onboardingState.strength[liftKey].reps = 10;
+    this.renderOnboardingStep();
+  }
+
+  obSetStrengthMode(liftKey, mode) {
+    if (!this.onboardingState) return;
+    this.onboardingState.strength[liftKey].mode = mode;
+    this.renderOnboardingStep();
+  }
+
+  obUpdateStrengthSlider(liftKey, val) {
+    if (!this.onboardingState) return;
+    const num = Math.max(0, Math.min(220, parseFloat(val) || 0));
+    this.onboardingState.strength[liftKey].kg10rm = num;
+    const readout = document.getElementById(`obStrengthVal_${liftKey}`);
+    if (readout) readout.textContent = num;
+    const slider = document.getElementById(`obStrengthSlider_${liftKey}`);
+    if (slider) slider.style.setProperty('--slider-pct', `${Math.round((num / 200) * 100)}%`);
+  }
+
+  obUpdateStrengthWtReps(liftKey, field, val) {
+    if (!this.onboardingState) return;
+    const st = this.onboardingState.strength[liftKey];
+    st[field] = Math.max(0, parseFloat(val) || 0);
+    // Estimate 10RM via Epley formula: 1RM = wt * (1 + reps/30); 10RM = 1RM / 1.333
+    const oneRm = st.wt * (1 + (st.reps || 1) / 30);
+    st.kg10rm = Math.max(0, Math.round((oneRm / 1.3333) / 2.5) * 2.5);
+    const readout = document.getElementById(`obStrengthVal_${liftKey}`);
+    if (readout) readout.textContent = st.kg10rm;
+  }
+
+  _computeRecommendedGoal() {
+    const s = this.onboardingState || {};
+    const hM = Math.max(1.2, (Number(s.heightCm) || 175) / 100);
+    const w = Math.max(35, Number(s.weightKg) || 70);
+    const tw = Number(s.targetWeightKg) || w;
+    const bmi = w / (hM * hM);
+    if (tw > w + 1 || bmi < 20.5) return 'Lean Gain';
+    if (bmi >= 24.5 || tw < w - 1.5) return 'Weight loss';
+    return 'Body Recomposition';
+  }
+
+  _computeOnboardingBlueprint() {
+    const s = this.onboardingState || {};
+    const hCm = Math.max(120, Number(s.heightCm) || 175);
+    const wKg = Math.max(35, Number(s.weightKg) || 70);
+    const goalW = Math.max(35, Number(s.targetWeightKg) || wKg);
+    const age = Math.max(14, Math.min(90, Number(s.age) || 25));
+    const isFemale = String(s.sex || '').toLowerCase() === 'female';
+    const bmr = (10 * wKg) + (6.25 * hCm) - (5 * age) + (isFemale ? -161 : 5);
+    const days = Number(s.daysPerWeek) || 3;
+    const steps = Number(s.dailySteps) || 8000;
+    const actMult = 1.2 + Math.min(0.45, days * 0.055 + (steps / 10000) * 0.14);
+    const tdee = Math.round(bmr * actMult);
+
+    let targetCal = tdee;
+    if (s.goal === 'Weight loss') targetCal = Math.max(1350, Math.round(tdee - 480));
+    else if (s.goal === 'Lean Gain') targetCal = Math.round(tdee + 260);
+    else targetCal = Math.round(tdee - 180);
+
+    const eng = window.FYN_NUTRITION_ENGINE;
+    const medTargets = eng?.computeClinicalNutritionTargets
+      ? eng.computeClinicalNutritionTargets({
+          calories: targetCal,
+          weightKg: wKg,
+          goalWeightKg: goalW,
+          heightCm: hCm,
+          burnKcal: Math.round((steps * 0.04) + (days * 45)),
+          medicalHistory: (s.injuries || []).join(', ')
+        })
+      : { calories: targetCal, protein: Math.round(wKg * 1.8), carbs: Math.round(targetCal * 0.4 / 4), fat: Math.round(targetCal * 0.27 / 9), fiber: 30, waterMl: 3000 };
+
+    return { tdee, bmr: Math.round(bmr), ...medTargets, days, steps };
+  }
+
+  renderOnboardingStep() {
+    const stage = document.getElementById('fynOnboardingStage');
+    if (!stage || !this.onboardingState) return;
+    const s = this.onboardingState;
+    const step = s.step || 1;
+
+    const topBarHtml = step === 1 ? `
+      <div class="fyn-ob-topbar">
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.logout()">SIGN OUT</button>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeOnboardingWizard(true)">TAKE THE TOUR →</button>
+      </div>
+    ` : `
+      <div class="fyn-ob-topbar">
+        <div class="fyn-ob-step-left">
+          <button type="button" class="fyn-ob-back-btn" onclick="app.obGoToStep(${step - 1})" aria-label="Previous step">←</button>
+          <span class="fyn-ob-step-tag">STEP ${String(step).padStart(2, '0')} / 13</span>
+        </div>
+        <div class="fyn-ob-dots">
+          ${Array.from({ length: 13 }, (_, idx) => {
+            const n = idx + 1;
+            const cls = n < step ? 'done' : (n === step ? 'active' : '');
+            return `<span class="fyn-ob-dot ${cls}"></span>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    let bodyHtml = '';
+
+    if (step === 1) {
+      bodyHtml = `
+        <div style="text-align: center; padding: 3.5rem 0.5rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem;">
+          <div class="fyn-ob-eyebrow">
+            <span>FYN PERSONAL OS</span>
+            <span class="fyn-ob-eyebrow-dot"></span>
+          </div>
+          <h1 class="fyn-ob-title" style="font-size: clamp(1.85rem, 5vw, 2.55rem);">Build your perfect workout &amp; nutrition plan.</h1>
+          <p class="fyn-ob-sub" style="font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.14em; text-transform: uppercase;">
+            2 MINUTES • 12 QUESTIONS • ADAPTIVE BLUEPRINT
+          </p>
+          <div style="width: 100%; max-width: 420px; margin-top: 1rem;">
+            <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(2)">BEGIN</button>
+          </div>
+        </div>
+      `;
+    } else if (step === 2) {
+      bodyHtml = `
+        <h2 class="fyn-ob-title">First, what's your name and phone number? Your coach uses these to reach you.</h2>
+        <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 0.35rem;">
+          <div>
+            <label class="fyn-ob-label" for="obInputName">YOUR NAME</label>
+            <input type="text" id="obInputName" class="fyn-ob-input" value="${this.escapeHtmlSafe(s.name)}" placeholder="e.g. Aman Yadav" oninput="app.obUpdateField('name', this.value)">
+          </div>
+          <div>
+            <label class="fyn-ob-label" for="obInputPhone">PHONE NUMBER</label>
+            <input type="tel" id="obInputPhone" class="fyn-ob-input" value="${this.escapeHtmlSafe(s.phone)}" placeholder="+91 98765 43210" oninput="app.obUpdateField('phone', this.value)">
+          </div>
+          <button type="button" class="fyn-ob-cta" onclick="if(!(app.onboardingState.name||'').trim()){app.showToast('Please enter your name first.');return;} app.obGoToStep(3)">CONTINUE</button>
+        </div>
+      `;
+    } else if (step === 3) {
+      const quickDiffs = [
+        { label: 'Aggressive Cut (-8 kg)', w: Math.max(45, +(s.weightKg - 8).toFixed(1)) },
+        { label: 'Lean Fat Loss (-5 kg)', w: Math.max(45, +(s.weightKg - 5).toFixed(1)) },
+        { label: 'Body Recomp (Maintain)', w: +Number(s.weightKg || 70).toFixed(1) },
+        { label: 'Lean Muscle (+4 kg)', w: +(Number(s.weightKg || 70) + 4).toFixed(1) }
+      ];
+      bodyHtml = `
+        <h2 class="fyn-ob-title">What is your target body weight?</h2>
+        <p class="fyn-ob-sub">We calibrate your daily protein and deficit pace around where you want to land.</p>
+        <div>
+          <label class="fyn-ob-label" for="obInputTargetW">TARGET WEIGHT (KG)</label>
+          <input type="number" step="0.5" min="35" max="220" id="obInputTargetW" class="fyn-ob-input hero-num" value="${s.targetWeightKg}" oninput="app.obUpdateField('targetWeightKg', parseFloat(this.value)||65)">
+        </div>
+        <div class="fyn-ob-grid-2">
+          ${quickDiffs.map(qd => `
+            <button type="button" class="fyn-ob-chip-btn ${Number(s.targetWeightKg) === qd.w ? 'selected' : ''}" onclick="app.obUpdateField('targetWeightKg', ${qd.w}, true)">
+              ${qd.label}
+            </button>
+          `).join('')}
+        </div>
+        <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(4)">CONTINUE</button>
+      `;
+    } else if (step === 4) {
+      const hM = Math.max(1.2, (Number(s.heightCm) || 175) / 100);
+      const bmi = ((Number(s.weightKg) || 70) / (hM * hM)).toFixed(1);
+      bodyHtml = `
+        <h2 class="fyn-ob-title">What's your height and weight?</h2>
+        <div class="fyn-ob-grid-2">
+          <div>
+            <label class="fyn-ob-label" for="obInputHeight">HEIGHT (CM)</label>
+            <input type="number" step="0.5" min="110" max="240" id="obInputHeight" class="fyn-ob-input hero-num" value="${s.heightCm}" oninput="app.obUpdateField('heightCm', parseFloat(this.value)||175); document.getElementById('obBmiReadout').textContent = 'Estimated BMI: ' + (((app.onboardingState.weightKg||70)/Math.pow((app.onboardingState.heightCm||175)/100,2)).toFixed(1));">
+          </div>
+          <div>
+            <label class="fyn-ob-label" for="obInputWeight">WEIGHT (KG)</label>
+            <input type="number" step="0.5" min="35" max="250" id="obInputWeight" class="fyn-ob-input hero-num" value="${s.weightKg}" oninput="app.obUpdateField('weightKg', parseFloat(this.value)||70); document.getElementById('obBmiReadout').textContent = 'Estimated BMI: ' + (((app.onboardingState.weightKg||70)/Math.pow((app.onboardingState.heightCm||175)/100,2)).toFixed(1));">
+          </div>
+        </div>
+        <div id="obBmiReadout" class="fyn-ob-est-bar">Estimated BMI: ${bmi} • Calibrates BMR &amp; strength ratios</div>
+        <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(5)">CONTINUE</button>
+      `;
+    } else if (step === 5) {
+      bodyHtml = `
+        <h2 class="fyn-ob-title">What's your biological sex and age?</h2>
+        <div>
+          <span class="fyn-ob-label">SEX</span>
+          <div class="fyn-ob-grid-2">
+            ${['Male', 'Female'].map(sx => `
+              <button type="button" class="fyn-ob-chip-btn ${s.sex === sx ? 'selected' : ''}" onclick="app.obUpdateField('sex', '${sx}', true)">${sx}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div>
+          <label class="fyn-ob-label" for="obInputAge">AGE</label>
+          <input type="number" min="14" max="90" id="obInputAge" class="fyn-ob-input hero-num" value="${s.age}" oninput="app.obUpdateField('age', parseInt(this.value, 10)||25)">
+        </div>
+        <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(6)">CONTINUE</button>
+      `;
+    } else if (step === 6) {
+      const levels = [
+        'Complete beginner',
+        'Some experience (less than 1 year)',
+        'Experienced (1-3 years)',
+        'Very experienced (3+ years)'
+      ];
+      bodyHtml = `
+        <h2 class="fyn-ob-title">What's your training experience level?</h2>
+        <div style="display: flex; flex-direction: column; gap: 0.7rem;">
+          ${levels.map(lvl => `
+            <button type="button" class="fyn-ob-option ${s.experience === lvl ? 'selected' : ''}" onclick="app.obUpdateField('experience', '${lvl}'); app.obGoToStep(7)">
+              <span class="fyn-ob-option-title">${lvl}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (step === 7) {
+      const pct = Math.round(((s.daysPerWeek - 2) / 4) * 100);
+      bodyHtml = `
+        <h2 class="fyn-ob-title">How many days per week can you work out?</h2>
+        <div class="fyn-ob-glass fyn-ob-hero-stat">
+          <span id="obDaysVal">${s.daysPerWeek}</span> <span style="font-size:1.3rem;color:#93c5fd;">days</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.45rem;">
+          <input type="range" min="2" max="6" step="1" value="${s.daysPerWeek}" class="fyn-ob-slider" style="--slider-pct:${pct}%;" oninput="app.obUpdateField('daysPerWeek', parseInt(this.value,10)); document.getElementById('obDaysVal').textContent=this.value; this.style.setProperty('--slider-pct', Math.round(((this.value-2)/4)*100)+'%');">
+          <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:0.72rem;color:#64748b;">
+            <span>2 days</span><span>6 days</span>
+          </div>
+        </div>
+        <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(8)">CONTINUE</button>
+      `;
+    } else if (step === 8) {
+      const envs = [
+        { key: 'Gym', desc: 'Full gym with barbells, dumbbells, machines, cables', tags: ['BENCH PRESS', 'SQUATS', 'DEADLIFTS', 'LAT PULLDOWNS'] },
+        { key: 'Home', desc: 'Home setup with dumbbells, bands, bodyweight exercises', tags: ['DUMBBELL PRESS', 'DUMBBELL ROWS', 'BULGARIAN SPLIT SQUATS', 'PUSH-UPS'] },
+        { key: 'Hybrid (Gym + Home)', desc: 'Mix of gym and home training throughout the week', tags: ['MIX OF GYM AND HOME EXERCISES'] }
+      ];
+      bodyHtml = `
+        <h2 class="fyn-ob-title">How will you be working out?</h2>
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          ${envs.map(ev => `
+            <button type="button" class="fyn-ob-option ${s.environment === ev.key ? 'selected' : ''}" onclick="app.obUpdateField('environment', '${ev.key}'); app.obGoToStep(9)">
+              <span class="fyn-ob-option-title">${ev.key}</span>
+              <span class="fyn-ob-option-desc">${ev.desc}</span>
+              <div class="fyn-ob-tag-row">${ev.tags.map(t => `<span class="fyn-ob-tag">${t}</span>`).join('')}</div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (step === 9) {
+      const pct = Math.round(((s.dailySteps - 2000) / 18000) * 100);
+      bodyHtml = `
+        <h2 class="fyn-ob-title">How many steps do you usually take in a day?</h2>
+        <div class="fyn-ob-glass fyn-ob-hero-stat">
+          <span id="obStepsVal">${Number(s.dailySteps).toLocaleString()}</span> <span style="font-size:1.3rem;color:#93c5fd;">steps</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.45rem;">
+          <input type="range" min="2000" max="20000" step="500" value="${s.dailySteps}" class="fyn-ob-slider" style="--slider-pct:${pct}%;" oninput="app.obUpdateField('dailySteps', parseInt(this.value,10)); document.getElementById('obStepsVal').textContent=Number(this.value).toLocaleString(); this.style.setProperty('--slider-pct', Math.round(((this.value-2000)/18000)*100)+'%');">
+          <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:0.72rem;color:#64748b;">
+            <span>2,000</span><span>20,000</span>
+          </div>
+        </div>
+        <button type="button" class="fyn-ob-cta" onclick="app.onboardingState.goal = app._computeRecommendedGoal(); app.obGoToStep(10)">CONTINUE</button>
+      `;
+    } else if (step === 10) {
+      const recGoal = this._computeRecommendedGoal();
+      const goals = [
+        { key: 'Lean Gain', desc: 'Gain weight, mostly in the form of muscle' },
+        { key: 'Weight loss', desc: 'Lose weight, mostly in the form of fat' },
+        { key: 'Body Recomposition', desc: 'Build lean muscle while steadily dropping body fat' }
+      ];
+      bodyHtml = `
+        <h2 class="fyn-ob-title">What's your body recomposition goal?</h2>
+        <div class="fyn-ob-rec-banner">
+          <span class="fyn-ob-rec-badge">RECOMMENDED</span>
+          <span><strong>${recGoal}</strong> based on your height, weight &amp; target</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 0.7rem;">
+          ${goals.map(g => `
+            <button type="button" class="fyn-ob-option ${s.goal === g.key ? 'selected' : ''}" onclick="app.obUpdateField('goal', '${g.key}'); app.obGoToStep(11)">
+              <span class="fyn-ob-option-title">${g.key}</span>
+              <span class="fyn-ob-option-desc">${g.desc}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (step === 11) {
+      const joints = ['Shoulder', 'Knee', 'Lower Back', 'Elbow', 'Wrist', 'Hip', 'Ankle', 'Neck', 'Upper Back'];
+      const selCount = (s.injuries || []).length;
+      bodyHtml = `
+        <h2 class="fyn-ob-title">Do you have any injuries or joint issues?</h2>
+        <span class="fyn-ob-label">SELECT ANY JOINTS WITH ISSUES · OPTIONAL</span>
+        <div class="fyn-ob-grid-3">
+          ${joints.map(j => `
+            <button type="button" class="fyn-ob-chip-btn ${s.injuries.includes(j) ? 'selected' : ''}" onclick="app.obToggleInjury('${j}')">${j}</button>
+          `).join('')}
+        </div>
+        <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(12)">
+          ${selCount === 0 ? 'NO INJURIES, CONTINUE' : `CONTINUE (${selCount} JOINT NOTE${selCount > 1 ? 'S' : ''})`}
+        </button>
+      `;
+    } else if (step === 12) {
+      const lifts = [
+        { key: 'bench', name: 'Bench Press', tags: ['CHEST', 'TRICEPS', 'FRONT DELTS'] },
+        { key: 'squat', name: 'Squats', tags: ['QUADRICEPS', 'GLUTES', 'HAMSTRINGS'] },
+        { key: 'row', name: 'Barbell Row / Deadlift', tags: ['BACK', 'LATS', 'CORE'] }
+      ];
+      bodyHtml = `
+        <h2 class="fyn-ob-title">Set your current strength baseline.</h2>
+        <p class="fyn-ob-sub">Move the sliders to your comfortable 10-rep weight (or leave at 0 if you don't do the exercise).</p>
+        <div class="fyn-ob-glass" style="padding: 0.85rem 1rem; font-size: 0.78rem; color: #cbd5e1; line-height: 1.5;">
+          <span class="fyn-ob-label" style="margin-bottom:0.25rem;">HOW TO LOG</span>
+          <div>• Barbell lifts: include the bar weight (20kg)</div>
+          <div>• Dumbbell lifts: enter weight per dumbbell only</div>
+          <div style="color:#ffffff;font-weight:700;margin-top:0.25rem;">Skip or leave 0 to auto-calibrate from your first workouts</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.75rem;">
+          ${lifts.map(lf => {
+            const st = s.strength[lf.key];
+            const est = this._getStrengthEstimateKg(lf.key);
+            const pct = Math.round(((st.kg10rm || 0) / 200) * 100);
+            return `
+              <div class="fyn-ob-glass fyn-ob-strength-card">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
+                  <div>
+                    <div class="fyn-ob-option-title">${lf.name}</div>
+                    <div class="fyn-ob-tag-row">${lf.tags.map(t => `<span class="fyn-ob-tag">${t}</span>`).join('')}</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div id="obStrengthVal_${lf.key}" style="font-family:var(--font-mono);font-size:1.35rem;font-weight:800;color:#38bdf8;">${st.kg10rm}</div>
+                    <div style="font-family:var(--font-mono);font-size:0.65rem;color:#94a3b8;">KG • 10RM</div>
+                  </div>
+                </div>
+                <div class="fyn-ob-mode-tabs">
+                  <button type="button" class="fyn-ob-mode-btn ${st.mode === 'slider' ? 'active' : ''}" onclick="app.obSetStrengthMode('${lf.key}', 'slider')">SLIDER</button>
+                  <button type="button" class="fyn-ob-mode-btn ${st.mode === 'wt_reps' ? 'active' : ''}" onclick="app.obSetStrengthMode('${lf.key}', 'wt_reps')">WEIGHT + REPS</button>
+                </div>
+                ${st.mode === 'slider' ? `
+                  <input type="range" id="obStrengthSlider_${lf.key}" min="0" max="200" step="2.5" value="${st.kg10rm}" class="fyn-ob-slider" style="--slider-pct:${pct}%;" oninput="app.obUpdateStrengthSlider('${lf.key}', this.value)">
+                ` : `
+                  <div class="fyn-ob-grid-2">
+                    <div>
+                      <span class="fyn-ob-label" style="margin-bottom:0.2rem;">WEIGHT (KG)</span>
+                      <input type="number" min="0" step="2.5" class="fyn-ob-input" style="padding:0.5rem 0.7rem;" value="${st.wt}" oninput="app.obUpdateStrengthWtReps('${lf.key}', 'wt', this.value)">
+                    </div>
+                    <div>
+                      <span class="fyn-ob-label" style="margin-bottom:0.2rem;">REPS</span>
+                      <input type="number" min="1" max="30" class="fyn-ob-input" style="padding:0.5rem 0.7rem;" value="${st.reps}" oninput="app.obUpdateStrengthWtReps('${lf.key}', 'reps', this.value)">
+                    </div>
+                  </div>
+                `}
+                <div class="fyn-ob-est-bar">
+                  <span>Estimated ~${est}kg for your bodyweight</span>
+                  <button type="button" class="fyn-ob-use-btn" onclick="app.obUseEstimatedStrength('${lf.key}')">USE</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <button type="button" class="fyn-ob-cta" onclick="app.obGoToStep(13)">CALCULATE MY BLUEPRINT</button>
+      `;
+    } else if (step === 13) {
+      const bp = this._computeOnboardingBlueprint();
+      bodyHtml = `
+        <div class="fyn-ob-glass" style="padding: 1rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:0.68rem;letter-spacing:0.12em;margin-bottom:0.35rem;">
+            <span style="color:#34d399;font-weight:700;">LEAN MUSCLE ↑</span>
+            <span style="color:#7dd3fc;font-weight:700;">${this.escapeHtmlSafe(s.goal.toUpperCase())}</span>
+          </div>
+          <svg viewBox="0 0 360 120" width="100%" style="display:block;overflow:visible;">
+            <defs>
+              <linearGradient id="fynMuscleGrad" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.25"/>
+                <stop offset="100%" stop-color="#34d399" stop-opacity="0.05"/>
+              </linearGradient>
+              <linearGradient id="fynFatGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#818cf8" stop-opacity="0.04"/>
+              </linearGradient>
+              <filter id="fynGlow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="3" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <line x1="15" y1="12" x2="345" y2="12" stroke="rgba(148,163,184,0.12)"/>
+            <line x1="15" y1="60" x2="345" y2="60" stroke="rgba(148,163,184,0.12)"/>
+            <line x1="15" y1="106" x2="345" y2="106" stroke="rgba(148,163,184,0.12)"/>
+            <path d="M 15 102 C 110 98, 170 40, 345 14 L 345 106 L 15 106 Z" fill="url(#fynMuscleGrad)"/>
+            <path d="M 15 20 C 120 26, 175 84, 345 102 L 345 106 L 15 106 Z" fill="url(#fynFatGrad)"/>
+            <path d="M 15 102 C 110 98, 170 40, 345 14" fill="none" stroke="#34d399" stroke-width="3" filter="url(#fynGlow)"/>
+            <path d="M 15 20 C 120 26, 175 84, 345 102" fill="none" stroke="#38bdf8" stroke-width="3" filter="url(#fynGlow)"/>
+            <circle cx="345" cy="14" r="4.5" fill="#34d399"/>
+            <circle cx="345" cy="102" r="4.5" fill="#38bdf8"/>
+            <circle cx="176" cy="58" r="3.5" fill="#ffffff"/>
+          </svg>
+          <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:0.68rem;color:#93c5fd;margin-top:0.25rem;">
+            <span>OVER MONTHS</span>
+            <span>BODY FAT ↓</span>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="fyn-ob-title" style="margin-bottom:0.2rem;">Two directions.</h2>
+          <h2 class="fyn-ob-title" style="color:#7dd3fc;">One physique.</h2>
+          <p class="fyn-ob-sub" style="margin-top:0.45rem;">
+            <strong style="color:#ffffff;">${bp.calories} kcal/day • ${bp.protein}g Protein • ${Number(bp.steps).toLocaleString()} steps</strong> calibrated for ${this.escapeHtmlSafe(s.name || 'you')} (${s.daysPerWeek}d/wk ${this.escapeHtmlSafe(s.environment)}).
+          </p>
+        </div>
+
+        <div class="fyn-ob-glass" style="padding: 1.05rem 1.15rem; display:flex; flex-direction:column; gap:0.85rem;">
+          <span class="fyn-ob-label" style="margin:0;">HOW IT WORKS</span>
+          <div class="fyn-ob-how-list">
+            <div class="fyn-ob-how-row">
+              <span class="fyn-ob-how-num">01</span>
+              <span>An adaptive algorithm tracks your daily weight trend against every logged meal, filters out water noise, and recalibrates your real TDEE (${bp.tdee} kcal baseline).</span>
+            </div>
+            <div class="fyn-ob-how-row">
+              <span class="fyn-ob-how-num">02</span>
+              <span>Your macro budget holds ${bp.protein}g protein and ${bp.fiber}g fiber daily so fat drops cleanly while protecting lean muscle tissue.</span>
+            </div>
+            <div class="fyn-ob-how-row">
+              <span class="fyn-ob-how-num">03</span>
+              <span>Every logged workout updates your strength baseline (${s.injuries.length ? 'adapting around ' + s.injuries.join(', ') : 'full movement freedom'}) for progressive overload.</span>
+            </div>
+          </div>
+          <div class="fyn-ob-guarantee">
+            All of it runs automatically in FYN OS. Your job stays simple: open the app, follow today's blueprint.
+          </div>
+        </div>
+
+        <button type="button" id="obFinishLaunchBtn" class="fyn-ob-cta" onclick="app.completeOnboardingWizard()">
+          LAUNCH MY PERSONALIZED PLAN →
+        </button>
+      `;
+    }
+
+    stage.innerHTML = topBarHtml + bodyHtml;
+  }
+
+  async completeOnboardingWizard() {
+    const s = this.onboardingState;
+    if (!s) return;
+    const btn = document.getElementById('obFinishLaunchBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'SAVING YOUR PERSONALIZED BLUEPRINT...'; }
+
+    const bp = this._computeOnboardingBlueprint();
+    const notesSummary = [
+      `Goal: ${s.goal}`,
+      `Experience: ${s.experience}`,
+      `Training: ${s.daysPerWeek} days/wk (${s.environment})`,
+      `10RM Baseline: Bench ${s.strength.bench.kg10rm}kg, Squat ${s.strength.squat.kg10rm}kg, Row ${s.strength.row.kg10rm}kg`,
+      s.injuries.length ? `Joint Precautions: ${s.injuries.join(', ')}` : 'Joint Precautions: None'
+    ].join(' | ');
+
+    try {
+      await this.apiFetch('/api/profile', {
+        method: 'POST',
+        body: {
+          name: (s.name || this.currentUser?.name || '').trim(),
+          phone: (s.phone || this.currentUser?.phone || '').trim(),
+          height_cm: Number(s.heightCm) || 175,
+          weight_kg: Number(s.weightKg) || 70,
+          medical_history: notesSummary
+        }
+      });
+
+      await this.apiFetch('/api/targets', {
+        method: 'POST',
+        body: {
+          calorie_target: bp.calories,
+          protein_target: bp.protein,
+          carbs_target: bp.carbs,
+          fat_target: bp.fat,
+          step_target: bp.steps,
+          burn_target_kcal: Math.max(400, Math.round((bp.steps * 0.04) + (bp.days * 45))),
+          sleep_target_hours: 8.0,
+          weight_target_kg: Number(s.targetWeightKg) || Number(s.weightKg) || 70,
+          water_target_ml: bp.waterMl || 3500,
+          target_name: `${s.goal} Blueprint (${bp.calories} kcal)`,
+          apply_mode: 'default'
+        }
+      });
+
+      const splitTitle = s.environment === 'Home'
+        ? `${s.daysPerWeek}-Day Home Strength & Hypertrophy`
+        : `${s.daysPerWeek}-Day ${s.environment} ${s.goal} Split`;
+      await this.apiFetch('/api/workout-plans', {
+        method: 'POST',
+        body: {
+          title: splitTitle,
+          focus_tag: s.goal.toUpperCase(),
+          rep_structure: '3 Sets: 12, 10, 8 Reps • RIR 1-2',
+          duration_min: 55,
+          met_value: 6.2
+        }
+      }).catch(() => {});
+
+      const uid = this.currentUser?.id;
+      if (uid) {
+        localStorage.removeItem(`fyn_onboarding_pending_${uid}`);
+        localStorage.setItem(`fyn_onboarding_done_${uid}`, '1');
+      }
+
+      this.closeOnboardingWizard(false);
+      await this.checkAuth();
+      this.showToast(`🚀 Your ${bp.calories} kcal / ${bp.protein}g Protein blueprint is live!`);
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'LAUNCH MY PERSONALIZED PLAN →'; }
+      alert('Failed saving onboarding blueprint: ' + (err?.message || 'Error'));
     }
   }
 

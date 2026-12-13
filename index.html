@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.33-universal-brain">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.34-blue-liquid-onboarding">
 </head>
 <body class="unauth-mode">
 
@@ -3925,10 +3925,13 @@
             <div class="form-hint">Enables Google Gemini 1.5/2.0 multimodal food recognition alongside on-device Apple Vision OCR.</div>
           </div>
 
-          <div style="display: flex; gap: 0.75rem; margin-top: 1rem;">
+          <div style="display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap;">
             <button type="submit" class="btn-primary" style="flex: 1;">
               <i data-lucide="save" style="width: 16px; height: 16px;"></i>
               <span>Save Profile & Update AI Context</span>
+            </button>
+            <button type="button" class="btn-secondary" onclick="app.closeProfileModal(); app.openOnboardingWizard(true);" style="border-color: rgba(56,189,248,0.5); color: #0284c7; font-weight: 700;">
+              ✨ Launch Setup Blueprint
             </button>
             <button type="button" class="btn-secondary" onclick="app.logout()" style="color: #ff5555; border-color: #442222;">
               <i data-lucide="log-out" style="width: 15px; height: 15px;"></i>
@@ -5106,15 +5109,24 @@
     </div>
   </div>
 
+  <!-- ===================================================================
+       FYN FIRST-TIME SIGNUP 13-STEP BLUE LIQUID GLASS ONBOARDING WIZARD
+       =================================================================== -->
+  <div id="fynOnboardingOverlay" class="fyn-ob-overlay" role="dialog" aria-modal="true" aria-label="FYN Personal Blueprint Setup" style="display: none;">
+    <div class="fyn-ob-ambient-glow fyn-ob-glow-1"></div>
+    <div class="fyn-ob-ambient-glow fyn-ob-glow-2"></div>
+    <div id="fynOnboardingStage" class="fyn-ob-stage"></div>
+  </div>
+
   <!-- Supabase Cloud JS SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Client-Side OCR Engine for Garmin/Apple Health Telemetry -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.33-universal-brain"></script>
-  <script src="js/outing-menu-db.js?v=5.9.33-universal-brain"></script>
-  <script src="js/supabase-client.js?v=5.9.33-universal-brain"></script>
-  <script src="js/app.js?v=5.9.33-universal-brain"></script>
+  <script src="js/nutrition-engine.js?v=5.9.34-blue-liquid-onboarding"></script>
+  <script src="js/outing-menu-db.js?v=5.9.34-blue-liquid-onboarding"></script>
+  <script src="js/supabase-client.js?v=5.9.34-blue-liquid-onboarding"></script>
+  <script src="js/app.js?v=5.9.34-blue-liquid-onboarding"></script>
 </body>
 </html>

@@ -6634,6 +6634,552 @@ body.light-theme .garmin-brand-pill {
   background: rgba(212, 163, 89, 0.16);
 }
 
+/* ===================================================================
+   FYN LIQUID GLASS & ILLUMINATED BLUE ONBOARDING (13-STEP ARCHITECT)
+   =================================================================== */
+.fyn-ob-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(37, 99, 235, 0.28) 0%, transparent 52%),
+    radial-gradient(circle at 82% 86%, rgba(14, 165, 233, 0.22) 0%, transparent 48%),
+    radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.1) 0%, transparent 65%),
+    linear-gradient(165deg, #030712 0%, #070e23 55%, #02050d 100%);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5rem 1.15rem 3rem;
+  font-family: var(--font-sans);
+}
+
+.fyn-ob-ambient-glow {
+  position: fixed;
+  border-radius: 999px;
+  filter: blur(85px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fyn-ob-glow-1 {
+  width: 340px;
+  height: 340px;
+  top: -80px;
+  left: -60px;
+  background: rgba(37, 99, 235, 0.28);
+}
+
+.fyn-ob-glow-2 {
+  width: 360px;
+  height: 360px;
+  bottom: -90px;
+  right: -70px;
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.fyn-ob-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 580px;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  animation: fynObFadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fynObFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fyn-ob-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.fyn-ob-step-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.fyn-ob-back-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(56, 189, 248, 0.08));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #e0f2fe;
+  font-size: 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(224, 242, 254, 0.24);
+  transition: all 0.18s ease;
+}
+
+.fyn-ob-back-btn:hover {
+  border-color: #38bdf8;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.4);
+  transform: translateY(-1px);
+}
+
+.fyn-ob-step-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #7dd3fc;
+  text-transform: uppercase;
+}
+
+.fyn-ob-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fyn-ob-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+  transition: all 0.2s ease;
+}
+
+.fyn-ob-dot.done {
+  background: rgba(56, 189, 248, 0.65);
+}
+
+.fyn-ob-dot.active {
+  width: 16px;
+  background: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+}
+
+.fyn-ob-ghost-pill {
+  padding: 0.42rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.fyn-ob-ghost-pill:hover {
+  color: #ffffff;
+  border-color: #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.32);
+}
+
+.fyn-ob-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+
+.fyn-ob-eyebrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: #38bdf8;
+  box-shadow: 0 0 12px #38bdf8;
+}
+
+.fyn-ob-title {
+  font-size: clamp(1.55rem, 4.2vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  margin: 0;
+}
+
+.fyn-ob-sub {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #94a3b8;
+  margin: 0;
+}
+
+.fyn-ob-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #93c5fd;
+  text-transform: uppercase;
+  margin-bottom: 0.45rem;
+}
+
+.fyn-ob-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(37, 99, 235, 0.09) 55%, rgba(14, 165, 233, 0.06) 100%);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  border-radius: 14px;
+  box-shadow:
+    0 0 24px rgba(37, 99, 235, 0.16),
+    0 16px 40px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(224, 242, 254, 0.25);
+  transition: all 0.2s ease;
+}
+
+.fyn-ob-input {
+  width: 100%;
+  padding: 0.95rem 1.05rem;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(30, 58, 138, 0.14) 100%) !important;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(56, 189, 248, 0.4) !important;
+  color: #ffffff !important;
+  font-size: 1rem;
+  font-weight: 600;
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.14), inset 0 1px 0 rgba(224, 242, 254, 0.22);
+}
+
+.fyn-ob-input:focus {
+  outline: none;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 26px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(224, 242, 254, 0.4);
+}
+
+.fyn-ob-input.hero-num {
+  text-align: center;
+  font-size: 1.55rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  padding: 1.05rem;
+}
+
+.fyn-ob-option {
+  width: 100%;
+  text-align: left;
+  padding: 1rem 1.15rem;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.075) 0%, rgba(30, 58, 138, 0.12) 100%);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #f1f5f9;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  box-shadow: 0 0 16px rgba(37, 99, 235, 0.12), inset 0 1px 0 rgba(224, 242, 254, 0.2);
+  transition: all 0.18s ease;
+}
+
+.fyn-ob-option:hover {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: linear-gradient(145deg, rgba(56, 189, 248, 0.14) 0%, rgba(37, 99, 235, 0.18) 100%);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.3), inset 0 1px 0 rgba(224, 242, 254, 0.35);
+  transform: translateY(-1px);
+}
+
+.fyn-ob-option.selected {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.34) 0%, rgba(14, 165, 233, 0.22) 100%);
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.48), inset 0 1px 0 rgba(224, 242, 254, 0.45);
+}
+
+.fyn-ob-option-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.fyn-ob-option-desc {
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
+
+.fyn-ob-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.fyn-ob-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.24rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #bae6fd;
+}
+
+.fyn-ob-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+
+.fyn-ob-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.65rem;
+}
+
+.fyn-ob-chip-btn {
+  padding: 0.85rem 0.6rem;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(30, 58, 138, 0.12));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #e2e8f0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.2);
+  transition: all 0.16s ease;
+}
+
+.fyn-ob-chip-btn:hover {
+  border-color: #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.28);
+}
+
+.fyn-ob-chip-btn.selected {
+  border-color: #38bdf8;
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.42), rgba(56, 189, 248, 0.28));
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.48), inset 0 1px 0 rgba(224, 242, 254, 0.45);
+}
+
+.fyn-ob-hero-stat {
+  padding: 1.15rem;
+  border-radius: 14px;
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  color: #ffffff;
+}
+
+.fyn-ob-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.85) var(--slider-pct, 30%), rgba(148, 163, 184, 0.24) var(--slider-pct, 30%));
+  outline: none;
+  cursor: pointer;
+}
+
+.fyn-ob-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.9);
+  cursor: pointer;
+}
+
+.fyn-ob-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.9);
+  cursor: pointer;
+}
+
+.fyn-ob-rec-banner {
+  padding: 0.72rem 1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.24), rgba(14, 165, 233, 0.14));
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.22);
+  font-size: 0.82rem;
+  color: #e0f2fe;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.fyn-ob-rec-badge {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+
+.fyn-ob-cta {
+  width: 100%;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+  border: 1px solid rgba(186, 230, 253, 0.55);
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 55%, #38bdf8 100%);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    0 8px 28px rgba(37, 99, 235, 0.52),
+    0 0 20px rgba(56, 189, 248, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: all 0.2s ease;
+}
+
+.fyn-ob-cta:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 12px 34px rgba(37, 99, 235, 0.68),
+    0 0 28px rgba(56, 189, 248, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.fyn-ob-cta:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.fyn-ob-strength-card {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.fyn-ob-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.fyn-ob-mode-btn {
+  padding: 0.48rem 0.5rem;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.fyn-ob-mode-btn.active {
+  background: rgba(37, 99, 235, 0.42);
+  color: #ffffff;
+  box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+.fyn-ob-est-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(14, 165, 233, 0.08);
+  font-size: 0.76rem;
+  color: #bae6fd;
+}
+
+.fyn-ob-use-btn {
+  padding: 0.24rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  background: rgba(37, 99, 235, 0.35);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fyn-ob-how-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.fyn-ob-how-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: #cbd5e1;
+}
+
+.fyn-ob-how-num {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #38bdf8;
+  min-width: 24px;
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+}
+
+.fyn-ob-guarantee {
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.09);
+  border-radius: 0 10px 10px 0;
+  font-size: 0.82rem;
+  color: #7dd3fc;
+  line-height: 1.45;
+}
+
+@media (max-width: 520px) {
+  .fyn-ob-grid-3 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .fyn-ob-overlay {
+    padding: 1rem 0.9rem 2.5rem;
+  }
+}
+
 .recipe-add-ing-bar {
   display: flex;
   gap: 0.45rem;
