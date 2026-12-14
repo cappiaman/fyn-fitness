@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.59-render-sync">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.60-bevel-whoop">
 </head>
 <body class="unauth-mode">
 
@@ -843,6 +843,8 @@
               </form>
             </div>
           </div>
+
+          <div id="dashWhereWrongCard"></div>
         </section>
 
         <!-- ===================================================================
@@ -1431,6 +1433,8 @@
               </button>
             </div>
           </div>
+
+          <div id="foodWhereWrongCard"></div>
 
           <!-- Section C (Promoted to Top): Recipe AI Lab (Packaging Labels & Voice Cooking Studio) -->
           <div class="recipe-lab-box" id="recipeLabSection">
@@ -2152,12 +2156,22 @@
         <section id="view-fitness" class="app-view">
           <div class="view-header">
             <div class="view-title-block">
-              <h1>Workouts &amp; Activity</h1>
-              <p>Log workouts manually or import screenshots from your fitness watch or health app.</p>
+              <h1>Workouts &amp; Strain</h1>
+              <p>WHOOP-style recovery, cardiovascular strain, target load &amp; daily coaching.</p>
             </div>
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-              <button type="button" class="btn-secondary" onclick="app.syncGarminFromPage()" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
-                <span>⌚ Sync Garmin</span>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <div class="date-navigator">
+                <button type="button" class="date-nav-btn" onclick="app.changeDate(-1)"><i data-lucide="chevron-left" style="width:16px;height:16px;"></i></button>
+                <span class="date-display" id="fitnessDateDisplay">Today</span>
+                <button type="button" class="date-nav-btn" onclick="app.changeDate(1)"><i data-lucide="chevron-right" style="width:16px;height:16px;"></i></button>
+              </div>
+              <button type="button" class="btn-secondary" onclick="app.syncGarminFromPage()" style="border-color: rgba(56,189,248,0.45); color: #0284c7; font-weight: 700;">
+                <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+                <span>Sync Garmin</span>
+              </button>
+              <button type="button" class="btn-secondary" onclick="app.openQuickUpdateModal('fitness')">
+                <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
+                <span>Upload / Log Workout</span>
               </button>
               <button class="btn-secondary" onclick="app.navigate('dashboard')">
                 <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
@@ -2166,47 +2180,15 @@
             </div>
           </div>
 
-          <div class="feature-page-grid">
-            <div class="upload-zone-card">
-              <h2 style="font-size: 1.15rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
-                <i data-lucide="watch" style="width: 20px; height: 20px;"></i>
-                <span>Workout Screenshot Import</span>
-              </h2>
-              <p style="font-size: 0.82rem; margin-bottom: 1.25rem;">Share a workout summary screenshot to auto-fill heart rate, active calories, duration, and pace.</p>
+          <!-- WHOOP + Bevel Readiness, Strain & Coach Studio -->
+          <div id="fitnessWhoopStudio"></div>
 
-              <div class="dropzone-container" id="fitnessDropzone" onclick="document.getElementById('fitnessFileInput').click()">
-                <input type="file" id="fitnessFileInput" class="file-input-hidden" accept="image/*" onchange="app.handleImageSelected(event, 'fitness')">
-                <i data-lucide="smartphone" class="dropzone-icon"></i>
-                <div class="dropzone-text">
-                  <h3>Upload Workout Screenshot</h3>
-                  <p>Garmin Connect, Strava, or watch summary</p>
-                </div>
-              </div>
-
-              <div id="fitnessPreviewBox" class="preview-container">
-                <img id="fitnessPreviewImg" class="preview-img" alt="Fitness Preview">
-                <button class="preview-overlay" onclick="app.clearPreview('fitness')">
-                  <i data-lucide="x" style="width: 16px; height: 16px; color: #fff;"></i>
-                </button>
-              </div>
-
-              <div id="fitnessAiBanner" class="ai-status-banner" style="display: none;">
-                <div class="pulse-dot"></div>
-                <span>Reading workout metrics from screenshot...</span>
-              </div>
-
-              <button class="btn-primary" id="fitnessAnalyzeBtn" onclick="app.analyzeImage('fitness')" style="margin-top: 1rem; display: none;">
-                <i data-lucide="sparkles" style="width: 17px; height: 17px;"></i>
-                <span>Extract Workout Data</span>
-              </button>
-            </div>
-
-            <div class="form-card">
-              <h2 style="font-size: 1.15rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
-                <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
-                <span>Workout Details</span>
-              </h2>
-
+          <details class="panel-box" style="margin-top: 1.15rem;">
+            <summary style="cursor: pointer; font-weight: 700; font-size: 0.9rem; display: flex; align-items: center; gap: 0.5rem;">
+              <i data-lucide="plus" style="width: 16px; height: 16px;"></i>
+              <span>Log Workout Manually</span>
+            </summary>
+            <div style="margin-top: 1rem;">
               <form id="fitnessForm" onsubmit="app.submitFitness(event)">
                 <div class="form-group">
                   <label class="form-label">Activity Type</label>
@@ -2255,13 +2237,13 @@
 
                 <button type="submit" class="btn-primary" style="margin-top: 0.5rem;">
                   <i data-lucide="check" style="width: 17px; height: 17px;"></i>
-                  <span>Save Workout & Update Dashboard</span>
+                  <span>Save Workout &amp; Update Dashboard</span>
                 </button>
               </form>
             </div>
-          </div>
+          </details>
 
-          <div class="panel-box" style="margin-top: 1.75rem;">
+          <div class="panel-box" style="margin-top: 1.25rem;">
             <div class="panel-header">
               <div class="panel-title">
                 <i data-lucide="clock" style="width: 18px; height: 18px;"></i>
@@ -2287,8 +2269,9 @@
                 <span class="date-display" id="sleepDateDisplay">Today</span>
                 <button type="button" class="date-nav-btn" onclick="app.changeDate(1)"><i data-lucide="chevron-right" style="width:16px;height:16px;"></i></button>
               </div>
-              <button type="button" class="btn-secondary" onclick="app.syncGarminFromPage()" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
-                <span>⌚ Sync Garmin</span>
+              <button type="button" class="btn-secondary" onclick="app.syncGarminFromPage()" style="border-color: rgba(56,189,248,0.45); color: #0284c7; font-weight: 700;">
+                <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+                <span>Sync Garmin</span>
               </button>
               <button type="button" class="btn-secondary" onclick="app.openQuickUpdateModal('sleep')">
                 <i data-lucide="plus-circle" style="width: 15px; height: 15px;"></i>
@@ -2321,8 +2304,8 @@
         <section id="view-apple-health" class="app-view">
           <div class="view-header">
             <div class="view-title-block">
-              <h1>⌚ Garmin Sync &amp; Biometrics</h1>
-              <p>Live Garmin Connect metrics synced directly with FYN Brain &amp; AI Audit.</p>
+              <h1>Garmin Sync &amp; Readiness</h1>
+              <p>Bevel-inspired wearable readiness, sleep recovery &amp; full-day biometrics.</p>
             </div>
             <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
               <div class="date-navigator">
@@ -2330,24 +2313,36 @@
                 <span class="date-display" id="ahDateDisplay">Today</span>
                 <button type="button" class="date-nav-btn" onclick="app.changeDate(1)"><i data-lucide="chevron-right" style="width:16px;height:16px;"></i></button>
               </div>
-              <button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">⌚ Garmin Account</button>
+              <button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">
+                <i data-lucide="watch" style="width:14px;height:14px;"></i>
+                <span>Garmin Account</span>
+              </button>
             </div>
           </div>
 
-          <div class="fyn-glass-panel fyn-glass-panel-lit" id="garminDirectCard" style="margin-bottom:1.15rem;display:flex;align-items:center;justify-content:space-between;gap:0.85rem;flex-wrap:wrap;">
+          <div class="bevel-card" id="garminDirectCard" style="margin-bottom:1.15rem;display:flex;align-items:center;justify-content:space-between;gap:0.85rem;flex-wrap:wrap;">
             <div>
-              <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>GARMIN CONNECT • FYN BRAIN &amp; AI AUDIT</span></div>
-              <div id="garminBridgeStatusText" style="font-size:0.98rem;font-weight:800;margin-top:0.2rem;">Checking Garmin Connect...</div>
-              <div id="garminBridgeSubText" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">Sleep, Steps, Burn, Heart Rate, SpO2, Respiratory Rate &amp; Body Mass.</div>
+              <div class="bevel-card-eyebrow" style="justify-content:flex-start;"><span>GARMIN CONNECT &amp; CLOUD BRIDGE</span></div>
+              <div id="garminBridgeStatusText" style="font-size:1rem;font-weight:800;margin-top:0.25rem;">Checking Garmin Connect...</div>
+              <div id="garminBridgeSubText" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">Sleep, Steps, Burn, Heart Rate, SpO2, Body Battery &amp; Stress.</div>
             </div>
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
               <div id="garminBridgeActions" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;"></div>
-              <button type="button" class="btn-secondary" onclick="app.askBrainAboutAppleHealth()">🤖 Ask FYN Brain</button>
-              <button type="button" class="btn-secondary" onclick="app.navigate('report')">📊 AI Audit</button>
+              <button type="button" class="btn-secondary" onclick="app.askBrainAboutAppleHealth()">
+                <i data-lucide="sparkles" style="width:14px;height:14px;"></i>
+                <span>Ask FYN Brain</span>
+              </button>
+              <button type="button" class="btn-secondary" onclick="app.navigate('report')">
+                <i data-lucide="bar-chart-2" style="width:14px;height:14px;"></i>
+                <span>AI Audit</span>
+              </button>
             </div>
           </div>
 
-          <div class="panel-box" style="margin-bottom:1.15rem;">
+          <div id="ahReadinessHero"></div>
+          <div id="ahWhereWrongCard"></div>
+
+          <div class="bevel-card" style="margin-bottom:1.15rem;">
             <div class="panel-header">
               <div class="panel-title">
                 <i data-lucide="heart-pulse" style="width:18px;height:18px;"></i>
@@ -2355,7 +2350,7 @@
               </div>
               <span class="dt-pill" id="ahSyncStatusHeading" style="font-size:0.72rem;">Loading...</span>
             </div>
-            <div id="ahBiometricsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:0.75rem;"></div>
+            <div id="ahBiometricsGrid" class="bevel-tiles-grid"></div>
           </div>
 
           <div class="panel-box" style="margin-bottom:1.15rem;">
@@ -5199,9 +5194,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.59-render-sync"></script>
-  <script src="js/outing-menu-db.js?v=5.9.59-render-sync"></script>
-  <script src="js/supabase-client.js?v=5.9.59-render-sync"></script>
-  <script src="js/app.js?v=5.9.59-render-sync"></script>
+  <script src="js/nutrition-engine.js?v=5.9.60-bevel-whoop"></script>
+  <script src="js/outing-menu-db.js?v=5.9.60-bevel-whoop"></script>
+  <script src="js/supabase-client.js?v=5.9.60-bevel-whoop"></script>
+  <script src="js/app.js?v=5.9.60-bevel-whoop"></script>
 </body>
 </html>

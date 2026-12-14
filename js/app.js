@@ -703,6 +703,9 @@ class FYNApp {
       // 7. Timeline rendering
       this.renderTimeline(timeline);
 
+      // 8. Where I Went Wrong Diagnostic Card
+      this._renderWhereWrongCard('dashWhereWrongCard', this._computeWhereWentWrong(data, 'all'), 'Where I Went Wrong Today');
+
       // Update Brand Triad Pillar Subtitles (Brand Kit)
       const pTravel = document.getElementById('pillarTravelVal');
       if (pTravel) {
@@ -4700,13 +4703,292 @@ class FYNApp {
       `;
     }).join('');
     this.updateFoodTrackTopFromList(merged);
+    if (this.latestDashData) {
+      this._renderWhereWrongCard('foodWhereWrongCard', this._computeWhereWentWrong(this.latestDashData, 'food'), 'Nutrition & Digestion Gaps Today');
+    }
     this.refreshIcons();
+  }
+
+  _bevelDialSvg(pct, label, color) {
+    const p = Math.max(0, Math.min(100, Number(pct || 0)));
+    const r = 30;
+    const c = 2 * Math.PI * r;
+    const offset = (c * (1 - p / 100)).toFixed(2);
+    return `
+      <svg class="bevel-dial-svg" viewBox="0 0 74 74">
+        <circle cx="37" cy="37" r="${r}" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="6.5"></circle>
+        <circle cx="37" cy="37" r="${r}" fill="none" stroke="${color}" stroke-width="6.5" stroke-linecap="round"
+          stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset}" transform="rotate(-90 37 37)"></circle>
+        <text x="37" y="41" text-anchor="middle" font-size="14" font-weight="800" fill="currentColor">${label}</text>
+      </svg>
+    `;
+  }
+
+  _computeWhoopReadiness(dash = {}, sessions = []) {
+    const ext = dash?.apple_biometrics || {};
+    const slp = dash?.sleep || {};
+    const fit = dash?.fitness || {};
+    const targets = dash?.targets || {};
+
+    const sleepScore = Number(slp?.sleep_score || 0);
+    const totSleep = Number(slp?.total_hours || 0);
+    const restHr = Number(ext.resting_hr || slp?.resting_hr || 0);
+    const rhr7 = Number(ext.rhr_7d_avg || 0);
+    const bbHigh = Number(ext.bb_high || 0);
+    const bbCurr = Number(ext.bb_current || 0);
+    const stressAvg = Number(ext.stress_avg || 0);
+    const spo2Low = Number(ext.spo2_lowest || 0);
+    const spo2Below90 = Number(ext.spo2_below_90_min || 0);
+
+    // Recovery % (WHOOP-style green >=67, yellow 34-66, red <=33)
+    let rec = 65;
+    if (sleepScore > 0 || bbHigh > 0 || restHr > 0) {
+      let base = sleepScore > 0 ? sleepScore * 0.52 : (totSleep > 0 ? Math.min(100, (totSleep / 8) * 80) * 0.52 : 35);
+      base += bbHigh > 0 ? Math.min(30, bbHigh * 0.30) : 15;
+      base += stressAvg > 0 ? (stressAvg <= 25 ? 16 : stressAvg <= 35 ? 10 : 4) : 10;
+      if (rhr7 > 0 && restHr > rhr7 + 2) base -= Math.min(12, (restHr - rhr7) * 3);
+      if (spo2Low > 0 && spo2Low < 88) base -= 8;
+      if (spo2Below90 >= 60) base -= 6;
+      rec = Math.max(15, Math.min(99, Math.round(base)));
+    }
+    const recTier = rec >= 67 ? { label: 'Green · Prime', color: '#10b981', pill: 'bevel-pill-green' }
+      : rec >= 34 ? { label: 'Amber · Moderate', color: '#f59e0b', pill: 'bevel-pill-amber' }
+      : { label: 'Red · Recover', color: '#ef4444', pill: 'bevel-pill-red' };
+
+    // WHOOP Logarithmic Strain (0.0 - 21.0)
+    const burn = Number(fit?.total_active_burn || 0);
+    const steps = Number(fit?.total_steps || 0);
+    const elevMin = Number(ext.hr_elevated_min || 0);
+    const activeMin = Number(ext.active_min || ext.exercise_min || 0);
+    const gymMin = (Array.isArray(sessions) ? sessions : []).reduce((a, s) => a + Number(s.duration_min || 0), 0);
+    const loadUnits = (burn / 120) + (steps / 2500) + (elevMin / 14) + (activeMin / 22) + (gymMin / 18);
+    const strain = Number(Math.min(21.0, Math.max(0, 6.2 * Math.log(1 + loadUnits))).toFixed(1));
+    const strainPct = Math.min(100, Math.round((strain / 21) * 100));
+
+    const targetLow = rec >= 67 ? 12.0 : rec >= 34 ? 7.5 : 3.5;
+    const targetHigh = rec >= 67 ? 16.0 : rec >= 34 ? 11.5 : 6.5;
+
+    const stepTarget = Number(targets.steps || 10000);
+    const stepGap = Math.max(0, stepTarget - steps);
+    let coachBrief = '';
+    if (strain < targetLow) {
+      coachBrief = `Recovery is ${rec}% (${recTier.label}). Current Strain is ${strain}/21 — below today's ${targetLow}–${targetHigh} optimal window. ${stepGap > 500 ? `Add ${Math.round(stepGap / 110)} mins of brisk walking (${stepGap.toLocaleString()} steps) or Zone-2 cardio` : 'Add 25–35 mins of controlled lifting or Zone-2 work'} to close your target strain.`;
+    } else if (strain <= targetHigh) {
+      coachBrief = `Sweet spot: Strain ${strain}/21 sits cleanly inside your ${targetLow}–${targetHigh} recovery capacity (${rec}%). Keep hydration high and prioritize evening wind-down.`;
+    } else {
+      coachBrief = `High Strain (${strain}/21) exceeded today's ${targetLow}–${targetHigh} budget. Stop heavy output, refuel with lean protein + electrolytes, and aim for 8h sleep.`;
+    }
+
+    return {
+      rec, recTier, strain, strainPct, targetLow, targetHigh,
+      sleepScore, totSleep, bbCurr, bbHigh, burn, steps, stepTarget, coachBrief
+    };
+  }
+
+  _computeWhereWentWrong(dash = {}, scope = 'all') {
+    const ext = dash?.apple_biometrics || {};
+    const slp = dash?.sleep || {};
+    const fit = dash?.fitness || {};
+    const food = dash?.food || {};
+    const t = dash?.targets || {};
+    const proto = dash?.protocol || {};
+    const items = [];
+
+    const spo2Low = Number(ext.spo2_lowest || 0);
+    const spo2Below90 = Number(ext.spo2_below_90_min || 0);
+    const totSleep = Number(slp?.total_hours || 0);
+    const stillness = Number(ext.sleep_stillness_pct || 0);
+    const restHr = Number(ext.resting_hr || slp?.resting_hr || 0);
+    const rhr7 = Number(ext.rhr_7d_avg || 0);
+    const stressAvg = Number(ext.stress_avg || 0);
+    const stressHigh = Number(ext.stress_high_min || 0);
+    const sedMin = Number(ext.sedentary_min || 0);
+    const activeMin = Number(ext.active_min || ext.exercise_min || 0);
+    const steps = Number(fit?.total_steps || 0);
+    const stepTgt = Number(t.steps || 10000);
+    const cals = Number(food?.total_calories || 0);
+    const calTgt = Number(t.calories || 1800);
+    const prot = Number(food?.total_protein || 0);
+    const protTgt = Number(t.protein || 150);
+    const fiber = Number(food?.total_fiber || 0);
+    const fibTgt = Number(t.fiber || 28);
+    const waterMl = typeof this.getWaterIntakeMl === 'function' ? this.getWaterIntakeMl(this.selectedDate) : 0;
+
+    if (scope === 'all' || scope === 'sleep') {
+      if (spo2Low > 0 && (spo2Low < 88 || spo2Below90 >= 30)) {
+        items.push({ area: 'Overnight Pulse Ox', issue: `SpO2 dropped to ${spo2Low}% (${spo2Below90 || 0} mins below 90%)`, fix: 'Sleep on your side, clear nasal passages, and finish dinner 3h before bed.', tone: 'red' });
+      }
+      if (totSleep > 0 && totSleep < 7.0) {
+        items.push({ area: 'Sleep Duration', issue: `Only ${this.formatSleepDuration(totSleep)} logged (under 7h recovery threshold)`, fix: 'Move bedtime 30–45 mins earlier tonight to protect Deep & REM cycles.', tone: 'amber' });
+      }
+      if (stillness > 0 && stillness < 70) {
+        items.push({ area: 'Sleep Movement', issue: `Restless sleep (${stillness}% stillness, ${ext.sleep_restless_moments || 0} bursts)`, fix: 'Cool bedroom, avoid late screens, and take ZMA/Ashwagandha before bed.', tone: 'amber' });
+      }
+    }
+
+    if (scope === 'all' || scope === 'fitness') {
+      if (rhr7 > 0 && restHr >= rhr7 + 2) {
+        items.push({ area: 'Resting Heart Rate', issue: `RHR is ${restHr} bpm (+${restHr - rhr7} bpm above ${rhr7} bpm 7-day baseline)`, fix: 'Add electrolytes to 3.5L water and keep workout intensity controlled today.', tone: 'amber' });
+      }
+      if (sedMin >= 360) {
+        items.push({ area: 'Sedentary Time', issue: `${(sedMin / 60).toFixed(1)}h sitting vs ${activeMin}m active today`, fix: 'Walk 5 mins every 60–90 mins to blunt glucose spikes and raise NEAT burn.', tone: 'amber' });
+      }
+      if (steps < stepTgt * 0.75) {
+        const rem = Math.max(0, stepTgt - steps);
+        items.push({ area: 'Step Deficit', issue: `${steps.toLocaleString()} / ${stepTgt.toLocaleString()} steps (${rem.toLocaleString()} remaining)`, fix: `A ${Math.round(rem / 110)}-min brisk walk closes today's fat-loss movement gap.`, tone: 'amber' });
+      }
+      if (stressAvg >= 30 || stressHigh >= 45) {
+        items.push({ area: 'Autonomic Stress', issue: `Stress avg ${stressAvg}/100 with ${stressHigh}m in high-stress state`, fix: 'Take a 10-min slow nasal exhale reset or relaxed outdoor walk.', tone: 'amber' });
+      }
+    }
+
+    if (scope === 'all' || scope === 'food') {
+      if (cals === 0) {
+        items.push({ area: 'Food Logging', issue: `0 / ${calTgt.toLocaleString()} kcal logged yet today`, fix: 'Log your meals in Food & Meals or tap + Update Data to track protein & fiber.', tone: 'amber' });
+      } else {
+        if (prot < protTgt * 0.75) {
+          items.push({ area: 'Protein Gap', issue: `${Math.round(prot)}g / ${protTgt}g protein (${Math.round(protTgt - prot)}g remaining)`, fix: 'Prioritize lean chicken breast, egg whites, Skyr, or whey in your next meal.', tone: 'amber' });
+        }
+        if (fiber < fibTgt * 0.65) {
+          items.push({ area: 'Digestive Fiber', issue: `${Math.round(fiber)}g / ${fibTgt}g fiber logged`, fix: 'Add cooked vegetables, besan/oats, or soaked chia + isabgol tonight.', tone: 'amber' });
+        }
+      }
+      if (waterMl < 1800) {
+        items.push({ area: 'Hydration', issue: `${waterMl} ml / ${t.water_ml || 3500} ml water logged`, fix: 'Drink 500 ml water before your next meal to support RHR and digestion.', tone: 'amber' });
+      }
+    }
+
+    if (scope === 'all' && Number(proto.total || 0) > 0 && Number(proto.completed || 0) < Number(proto.total || 0)) {
+      const remH = Number(proto.total) - Number(proto.completed);
+      items.push({ area: 'Daily Habits', issue: `${remH} of ${proto.total} protocol habits still pending`, fix: 'Check off pending supplements and routines in Habits/Protocol.', tone: 'amber' });
+    }
+
+    return items;
+  }
+
+  _renderWhereWrongCard(elId, items = [], heading = 'Where I Went Wrong') {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    if (!items.length) {
+      el.innerHTML = `
+        <div class="fyn-wrong-card" style="border-color: rgba(16, 185, 129, 0.28);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+            <span style="font-size:0.86rem;font-weight:800;color:#10b981;">All Clear — No Major Gaps Flagged</span>
+            <span class="bevel-pill bevel-pill-green">Optimal</span>
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:0.35rem;">Sleep, heart rate, movement, and nutrition metrics are tracking cleanly for ${this.escapeHtmlSafe(this.selectedDate)}.</div>
+        </div>
+      `;
+      return;
+    }
+    el.innerHTML = `
+      <div class="fyn-wrong-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.65rem;flex-wrap:wrap;">
+          <span style="font-size:0.88rem;font-weight:800;display:flex;align-items:center;gap:0.4rem;">
+            <i data-lucide="alert-triangle" style="width:15px;height:15px;color:#f59e0b;"></i>
+            <span>${this.escapeHtmlSafe(heading)} (${items.length})</span>
+          </span>
+          <span class="bevel-pill bevel-pill-amber">Actionable Fixes</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.5rem;">
+          ${items.map(it => `
+            <div class="fyn-wrong-item">
+              <div style="flex:1;">
+                <div><strong>${this.escapeHtmlSafe(it.area)}:</strong> ${this.escapeHtmlSafe(it.issue)}</div>
+                <div style="color:var(--text-muted);font-size:0.75rem;margin-top:0.15rem;">Fix: ${this.escapeHtmlSafe(it.fix)}</div>
+              </div>
+              <span class="bevel-pill ${it.tone === 'red' ? 'bevel-pill-red' : 'bevel-pill-amber'}">${it.tone === 'red' ? 'Alert' : 'Fix'}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    if (typeof this.refreshIcons === 'function') this.refreshIcons();
+  }
+
+  renderFitnessWhoopStudio(dash, sessions = []) {
+    const el = document.getElementById('fitnessWhoopStudio');
+    if (!el) return;
+    const w = this._computeWhoopReadiness(dash, sessions);
+    const ext = dash?.apple_biometrics || {};
+    const wrongItems = this._computeWhereWentWrong(dash, 'fitness');
+
+    el.innerHTML = `
+      <div class="bevel-hero-grid">
+        <div class="bevel-card">
+          <div class="bevel-card-eyebrow">
+            <span>RECOVERY</span>
+            <span class="bevel-pill ${w.recTier.pill}">${this.escapeHtmlSafe(w.recTier.label)}</span>
+          </div>
+          <div class="bevel-dial-row">
+            ${this._bevelDialSvg(w.rec, `${w.rec}%`, w.recTier.color)}
+            <div>
+              <div style="font-size:1.15rem;font-weight:800;">${w.rec}% Ready</div>
+              <div style="font-size:0.74rem;color:var(--text-muted);margin-top:0.15rem;">RHR ${ext.resting_hr || '--'} bpm · Sleep ${w.sleepScore || '--'}/100</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bevel-card">
+          <div class="bevel-card-eyebrow">
+            <span>DAY STRAIN</span>
+            <span class="bevel-pill bevel-pill-blue">Target ${w.targetLow}–${w.targetHigh}</span>
+          </div>
+          <div class="bevel-dial-row">
+            ${this._bevelDialSvg(w.strainPct, `${w.strain}`, '#0284c7')}
+            <div>
+              <div style="font-size:1.15rem;font-weight:800;">${w.strain} / 21.0</div>
+              <div style="font-size:0.74rem;color:var(--text-muted);margin-top:0.15rem;">${w.burn} kcal · ${w.steps.toLocaleString()} steps</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bevel-card">
+          <div class="bevel-card-eyebrow">
+            <span>BODY BATTERY &amp; LOAD</span>
+            <span class="bevel-pill ${w.bbCurr >= 40 ? 'bevel-pill-green' : 'bevel-pill-amber'}">${w.bbCurr || '--'}/100</span>
+          </div>
+          <div class="bevel-dial-row">
+            ${this._bevelDialSvg(w.bbCurr || w.bbHigh || 0, `${w.bbCurr || '--'}`, '#10b981')}
+            <div>
+              <div style="font-size:1.15rem;font-weight:800;">Peak ${w.bbHigh || '--'} / 100</div>
+              <div style="font-size:0.74rem;color:var(--text-muted);margin-top:0.15rem;">${ext.active_min || 0}m active · ${ext.sedentary_min ? `${(ext.sedentary_min / 60).toFixed(1)}h sitting` : 'Sync watch'}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="whoop-brain-banner">
+        <div style="flex:1;min-width:240px;">
+          <div class="bevel-card-eyebrow" style="justify-content:flex-start;color:#10b981;">WHOOP BRAIN · DAILY STRAIN COACH</div>
+          <div style="font-size:0.86rem;color:var(--text-primary);font-weight:600;margin-top:0.3rem;line-height:1.5;">${this.escapeHtmlSafe(w.coachBrief)}</div>
+        </div>
+        <button type="button" class="btn-primary" style="width:auto;padding:0.55rem 1rem;" onclick="app.navigate('ai-coach'); app.sendSuggestedPrompt('Act as my WHOOP Strain & Recovery Coach: my recovery is ${w.rec}%, strain is ${w.strain}/21 (target ${w.targetLow}-${w.targetHigh}), RHR ${ext.resting_hr || '--'} bpm, steps ${w.steps}, sedentary ${ext.sedentary_min ? (ext.sedentary_min/60).toFixed(1) : '--'}h. Give my exact training & cardio prescription for today.');">
+          <span>Ask WHOOP Brain</span>
+        </button>
+      </div>
+
+      <div id="fitnessWhereWrongInner"></div>
+    `;
+    this._renderWhereWrongCard('fitnessWhereWrongInner', wrongItems, 'Where I Went Wrong in Activity & Recovery');
   }
 
   async loadFitnessList() {
     try {
       const qD = this.selectedDate || new Date().toISOString().split('T')[0];
-      const data = await this.apiFetch(`/api/fitness?date=${qD}`);
+      const fitDisp = document.getElementById('fitnessDateDisplay');
+      if (fitDisp) fitDisp.textContent = qD === this.getTodayDateString() ? `Today (${qD})` : this.formatDisplayDate(qD);
+
+      const [data, dashRes, wsRes] = await Promise.all([
+        this.apiFetch(`/api/fitness?date=${qD}`),
+        (this.latestDashData && String(this.latestDashData.date || '') === qD)
+          ? Promise.resolve(this.latestDashData)
+          : this.apiFetch(`/api/dashboard?date=${qD}`).catch(() => this.latestDashData || {}),
+        this.apiFetch('/api/workout-sessions').catch(() => ({ sessions: [] }))
+      ]);
+      const daySessions = (wsRes?.sessions || []).filter(ws => String(ws.session_date || '').slice(0, 10) === qD);
+      this.renderFitnessWhoopStudio(dashRes || {}, daySessions);
+
       const list = document.getElementById('fitnessLogList');
       if (!list) return;
       this._telemetryCache = this._telemetryCache || { fitness: {}, sleep: {}, weight: {} };
@@ -5040,7 +5322,14 @@ class FYNApp {
           </div>
         </div>
       </div>
+      <div id="sleepWhereWrongInner" style="margin-top:1.15rem;"></div>
     `;
+    const sleepDash = {
+      ...(this.latestDashData || {}),
+      sleep: s,
+      apple_biometrics: { ...(this.latestDashData?.apple_biometrics || {}), ...ext }
+    };
+    this._renderWhereWrongCard('sleepWhereWrongInner', this._computeWhereWentWrong(sleepDash, 'sleep'), 'Where Sleep Went Wrong');
   }
 
   async loadSleepList() {
@@ -19460,7 +19749,12 @@ class FYNApp {
     gridEl.innerHTML = `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem;">Loading Garmin telemetry...</div>`;
 
     try {
-      const res = await this.apiFetch(`/api/apple-health?date=${encodeURIComponent(qDate)}`);
+      const [res, dashRes] = await Promise.all([
+        this.apiFetch(`/api/apple-health?date=${encodeURIComponent(qDate)}`),
+        (this.latestDashData && String(this.latestDashData.date || '') === qDate)
+          ? Promise.resolve(this.latestDashData)
+          : this.apiFetch(`/api/dashboard?date=${encodeURIComponent(qDate)}`).catch(() => ({}))
+      ]);
       const sum = res.summary || {};
       const ext = sum.extended || {};
       const slp = sum.sleep || null;
@@ -19475,26 +19769,86 @@ class FYNApp {
         statusHead.textContent = totalRaw > 0 ? `Synced · ${qDate}` : `No data for ${qDate}`;
       }
 
+      const heroEl = document.getElementById('ahReadinessHero');
+      const mergedDash = {
+        ...(dashRes || {}),
+        sleep: slp || dashRes?.sleep || {},
+        fitness: { ...(dashRes?.fitness || {}), total_active_burn: sum.totalOut || dashRes?.fitness?.total_active_burn || 0, total_steps: sum.totalSteps || dashRes?.fitness?.total_steps || 0 },
+        apple_biometrics: { ...(dashRes?.apple_biometrics || {}), ...ext }
+      };
+      const w = this._computeWhoopReadiness(mergedDash, []);
+      if (heroEl) {
+        heroEl.innerHTML = `
+          <div class="bevel-hero-grid">
+            <div class="bevel-card">
+              <div class="bevel-card-eyebrow">
+                <span>READINESS SCORE</span>
+                <span class="bevel-pill ${w.recTier.pill}">${this.escapeHtmlSafe(w.recTier.label)}</span>
+              </div>
+              <div class="bevel-dial-row">
+                ${this._bevelDialSvg(w.rec, `${w.rec}%`, w.recTier.color)}
+                <div>
+                  <div style="font-size:1.12rem;font-weight:800;">${w.rec}% Readiness</div>
+                  <div style="font-size:0.73rem;color:var(--text-muted);margin-top:0.15rem;">RHR ${ext.resting_hr || slp?.resting_hr || '--'} bpm · 7d ${ext.rhr_7d_avg || '--'}</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bevel-card">
+              <div class="bevel-card-eyebrow">
+                <span>SLEEP RECOVERY</span>
+                <span class="bevel-pill ${slp?.sleep_score >= 75 ? 'bevel-pill-green' : 'bevel-pill-amber'}">${slp ? `${slp.sleep_score || 0}/100` : 'No data'}</span>
+              </div>
+              <div class="bevel-dial-row">
+                ${this._bevelDialSvg(slp?.sleep_score || 0, `${slp?.sleep_score || '--'}`, '#4f46e5')}
+                <div>
+                  <div style="font-size:1.12rem;font-weight:800;">${slp ? this.formatSleepDuration(slp.total_hours) : '—'}</div>
+                  <div style="font-size:0.73rem;color:var(--text-muted);margin-top:0.15rem;">Stillness ${ext.sleep_stillness_pct || '--'}% · SpO2 Low ${ext.spo2_lowest || '--'}%</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bevel-card">
+              <div class="bevel-card-eyebrow">
+                <span>ENERGY &amp; STRAIN</span>
+                <span class="bevel-pill bevel-pill-blue">Strain ${w.strain}</span>
+              </div>
+              <div class="bevel-dial-row">
+                ${this._bevelDialSvg(ext.bb_current || ext.bb_high || w.strainPct, `${ext.bb_current || w.strain}`, '#0284c7')}
+                <div>
+                  <div style="font-size:1.12rem;font-weight:800;">BB ${ext.bb_current || '--'}/100</div>
+                  <div style="font-size:0.73rem;color:var(--text-muted);margin-top:0.15rem;">${(sum.totalSteps || 0).toLocaleString()} steps · ${sum.totalOut || 0} kcal</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      this._renderWhereWrongCard('ahWhereWrongCard', this._computeWhereWentWrong(mergedDash, 'all'), 'Where I Went Wrong Today');
+
       const tiles = [
-        { k: 'STEPS & ACTIVE TIME', v: (sum.totalSteps || 0).toLocaleString(), sub: `${ext.active_min || ext.exercise_min || 0}m active · ${ext.sedentary_min ? `${(ext.sedentary_min / 60).toFixed(1)}h sedentary` : 'Daily steps'}` },
-        { k: 'ACTIVE & TOTAL BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.garmin_total_kcal ? `Total: ${ext.garmin_total_kcal} kcal (Basal ${ext.basal_kcal || '--'})` : (ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active burn') },
-        { k: 'SLEEP & WINDOW', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `${ext.sleep_start || '--'}–${ext.sleep_end || '--'} · D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced' },
-        { k: 'SLEEP MOVEMENT', v: ext.sleep_stillness_pct ? `${ext.sleep_stillness_pct}% Still` : '—', sub: ext.sleep_stillness_pct ? `Move ${ext.sleep_movement_avg || '--'} · ${ext.sleep_restless_moments || 0} restless bursts` : 'Overnight movement' },
-        { k: 'RESTING & SLEEP HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.sleep_hr_min ? `Sleep ${ext.hr_sleep_avg || '--'} (${ext.sleep_hr_min}–${ext.sleep_hr_max}) · 7d ${ext.rhr_7d_avg || '--'}` : 'Garmin RHR' },
-        { k: 'ALL-DAY AVG HR', v: ext.hr_avg ? `${ext.hr_avg} bpm` : (sum.avgHr ? `${sum.avgHr} bpm` : '—'), sub: `Awake ${ext.hr_day_avg || '--'} · Max ${ext.hr_max || '--'} · ${ext.hr_elevated_min || 0}m >=100` },
-        { k: 'SLEEP & DAY PULSE OX', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: ext.spo2_lowest ? `Sleep ${ext.spo2_sleep_avg || ext.spo2_pct}% · Low ${ext.spo2_lowest}% · ${ext.spo2_below_90_min || 0}m <90%` : 'Blood oxygen' },
-        { k: 'SLEEP & DAY BODY BATTERY', v: ext.bb_current || ext.bb_high ? `${ext.bb_current || '--'} / 100` : '—', sub: ext.sleep_bb_start || ext.bb_high ? `Sleep ${ext.sleep_bb_start || '--'}→${ext.sleep_bb_end || '--'} (+${ext.bb_sleep || ext.bb_charged || 0}) · Pk ${ext.bb_high || '--'}` : 'Energy reserve' },
-        { k: 'SLEEP & DAY STRESS', v: ext.stress_avg ? `${ext.stress_avg} / 100` : '—', sub: ext.stress_avg ? `Sleep ${ext.sleep_stress_avg || '--'} (Pk ${ext.sleep_stress_max || '--'}) · Day High ${ext.stress_high_min || 0}m` : 'Autonomic load' },
-        { k: 'SLEEP RESPIRATION', v: ext.resp_sleep_avg || ext.respiratory_rate ? `${ext.resp_sleep_avg || ext.respiratory_rate}/min` : '—', sub: ext.resp_sleep_min || ext.resp_min ? `Sleep ${ext.resp_sleep_min || ext.resp_min}–${ext.resp_sleep_max || ext.resp_max}/min` : 'Breathing rate' },
-        { k: 'VO2 MAX & AGE', v: ext.vo2_max ? `${ext.vo2_max}` : '—', sub: ext.fitness_age ? `Fitness Age ${ext.fitness_age}${ext.training_load ? ` · Load ${ext.training_load}` : ''}` : 'Cardio fitness' },
-        { k: 'DISTANCE & WEIGHT', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: wt ? `Weight: ${wt.weight_kg} kg${wt.body_fat_pct ? ` (${wt.body_fat_pct}% BF)` : ''}` : 'Garmin distance' }
+        { k: 'STEPS & ACTIVE TIME', v: (sum.totalSteps || 0).toLocaleString(), sub: `${ext.active_min || ext.exercise_min || 0}m active · ${ext.sedentary_min ? `${(ext.sedentary_min / 60).toFixed(1)}h sedentary` : 'Daily steps'}`, pill: (sum.totalSteps || 0) >= 8000 ? ['Optimal', 'bevel-pill-green'] : ['Move', 'bevel-pill-amber'] },
+        { k: 'ACTIVE & TOTAL BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.garmin_total_kcal ? `Total: ${ext.garmin_total_kcal} kcal (Basal ${ext.basal_kcal || '--'})` : (ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active burn'), pill: ['Garmin', 'bevel-pill-blue'] },
+        { k: 'SLEEP & WINDOW', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `${ext.sleep_start || '--'}–${ext.sleep_end || '--'} · D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced', pill: slp && slp.total_hours >= 7 ? ['Goal Met', 'bevel-pill-green'] : ['Short', 'bevel-pill-amber'] },
+        { k: 'SLEEP MOVEMENT', v: ext.sleep_stillness_pct ? `${ext.sleep_stillness_pct}% Still` : '—', sub: ext.sleep_stillness_pct ? `Move ${ext.sleep_movement_avg || '--'} · ${ext.sleep_restless_moments || 0} bursts` : 'Overnight movement', pill: ext.sleep_stillness_pct >= 72 ? ['Calm', 'bevel-pill-green'] : ['Restless', 'bevel-pill-amber'] },
+        { k: 'RESTING & SLEEP HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.sleep_hr_min ? `Sleep ${ext.hr_sleep_avg || '--'} (${ext.sleep_hr_min}–${ext.sleep_hr_max}) · 7d ${ext.rhr_7d_avg || '--'}` : 'Garmin RHR', pill: (ext.rhr_7d_avg && ext.resting_hr >= ext.rhr_7d_avg + 3) ? ['Elevated', 'bevel-pill-amber'] : ['Normal', 'bevel-pill-green'] },
+        { k: 'ALL-DAY AVG HR', v: ext.hr_avg ? `${ext.hr_avg} bpm` : (sum.avgHr ? `${sum.avgHr} bpm` : '—'), sub: `Awake ${ext.hr_day_avg || '--'} · Max ${ext.hr_max || '--'} · ${ext.hr_elevated_min || 0}m >=100`, pill: ['24h HR', 'bevel-pill-blue'] },
+        { k: 'SLEEP & DAY PULSE OX', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: ext.spo2_lowest ? `Sleep ${ext.spo2_sleep_avg || ext.spo2_pct}% · Low ${ext.spo2_lowest}% · ${ext.spo2_below_90_min || 0}m <90%` : 'Blood oxygen', pill: (ext.spo2_lowest && ext.spo2_lowest < 88) ? ['Dip Alert', 'bevel-pill-red'] : ['Normal', 'bevel-pill-green'] },
+        { k: 'BODY BATTERY', v: ext.bb_current || ext.bb_high ? `${ext.bb_current || '--'} / 100` : '—', sub: ext.sleep_bb_start || ext.bb_high ? `Sleep ${ext.sleep_bb_start || '--'}→${ext.sleep_bb_end || '--'} (+${ext.bb_sleep || ext.bb_charged || 0}) · Pk ${ext.bb_high || '--'}` : 'Energy reserve', pill: (ext.bb_current >= 40) ? ['Charged', 'bevel-pill-green'] : ['Low', 'bevel-pill-amber'] },
+        { k: 'SLEEP & DAY STRESS', v: ext.stress_avg ? `${ext.stress_avg} / 100` : '—', sub: ext.stress_avg ? `Sleep ${ext.sleep_stress_avg || '--'} (Pk ${ext.sleep_stress_max || '--'}) · Day High ${ext.stress_high_min || 0}m` : 'Autonomic load', pill: (ext.stress_avg <= 30) ? ['Balanced', 'bevel-pill-green'] : ['Strained', 'bevel-pill-amber'] },
+        { k: 'SLEEP RESPIRATION', v: ext.resp_sleep_avg || ext.respiratory_rate ? `${ext.resp_sleep_avg || ext.respiratory_rate}/min` : '—', sub: ext.resp_sleep_min || ext.resp_min ? `Sleep ${ext.resp_sleep_min || ext.resp_min}–${ext.resp_sleep_max || ext.resp_max}/min` : 'Breathing rate', pill: ['Steady', 'bevel-pill-blue'] },
+        { k: 'VO2 MAX & AGE', v: ext.vo2_max ? `${ext.vo2_max}` : '—', sub: ext.fitness_age ? `Fitness Age ${ext.fitness_age}${ext.training_load ? ` · Load ${ext.training_load}` : ''}` : 'Cardio fitness', pill: ['Cardio', 'bevel-pill-green'] },
+        { k: 'DISTANCE & WEIGHT', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: wt ? `Weight: ${wt.weight_kg} kg${wt.body_fat_pct ? ` (${wt.body_fat_pct}% BF)` : ''}` : 'Garmin distance', pill: ['Tracked', 'bevel-pill-blue'] }
       ];
 
       gridEl.innerHTML = tiles.map(t => `
-        <div style="padding:0.85rem;border-radius:12px;border:1px solid rgba(56,189,248,0.22);background:var(--bg-elevated);">
-          <div style="font-family:var(--font-mono);font-size:0.65rem;letter-spacing:0.08em;color:#38bdf8;font-weight:700;">${t.k}</div>
-          <div style="font-size:1.18rem;font-weight:800;margin-top:0.2rem;">${t.v}</div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.15rem;">${this.escapeHtmlSafe(t.sub)}</div>
+        <div class="bevel-mini-card">
+          <div class="bevel-card-eyebrow">
+            <span>${t.k}</span>
+            <span class="bevel-pill ${t.pill[1]}">${t.pill[0]}</span>
+          </div>
+          <div style="font-size:1.25rem;font-weight:800;margin-top:0.35rem;">${t.v}</div>
+          <div style="font-size:0.73rem;color:var(--text-muted);margin-top:0.2rem;">${this.escapeHtmlSafe(t.sub)}</div>
         </div>
       `).join('');
 
@@ -19652,7 +20006,7 @@ class FYNApp {
     if (!this._hasGarminBridgeTarget()) {
       statusText.textContent = '1-Tap Cloud Garmin Sync Not Linked Yet';
       if (subText) subText.textContent = 'Add your free $0/mo Render sync URL once (or run on your Mac) to sync directly from iPhone.';
-      actionsEl.innerHTML = `<button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(false)">☁️ Set Cloud Sync URL</button>`;
+      actionsEl.innerHTML = `<button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(false)">Set Cloud Sync URL</button>`;
       return;
     }
 
@@ -19674,20 +20028,20 @@ class FYNApp {
             <option value="7">Last 7 Days</option>
             <option value="14">Last 14 Days</option>
           </select>
-          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" id="garminPullNowBtn" onclick="app.syncGarminDirect()">⚡ Sync Garmin</button>
+          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" id="garminPullNowBtn" onclick="app.syncGarminDirect()">Sync Garmin</button>
           <button type="button" class="btn-secondary" style="font-size:0.75rem;" onclick="app.disconnectGarminDirect()">Disconnect</button>
         `;
       } else {
         statusText.textContent = st.pending_mfa ? 'Enter Garmin 2FA Code' : 'Garmin Not Linked';
         if (subText) subText.textContent = 'Link Garmin once to pull Sleep channels, HR, SpO2, Body Battery & Stress.';
         actionsEl.innerHTML = `
-          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(${!!st.pending_mfa})">${st.pending_mfa ? 'Enter 2FA Code' : '⌚ Connect Garmin'}</button>
+          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(${!!st.pending_mfa})">${st.pending_mfa ? 'Enter 2FA Code' : 'Connect Garmin'}</button>
         `;
       }
     } catch (err) {
       statusText.textContent = 'Garmin bridge waking up or offline';
       if (subText) subText.textContent = err?.message || 'Ensure server.py or Render Cloud Sync URL is reachable.';
-      actionsEl.innerHTML = `<button type="button" class="btn-secondary" onclick="app.loadGarminBridgeStatus()">🔄 Retry</button><button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">⚙️ Cloud Settings</button>`;
+      actionsEl.innerHTML = `<button type="button" class="btn-secondary" onclick="app.loadGarminBridgeStatus()">Retry</button><button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">Cloud Settings</button>`;
     }
   }
 

@@ -8526,6 +8526,128 @@ body.light-theme .fyn-science-banner.is-warn {
   }
 }
 
+/* ===================================================================
+   BEVEL AIRY iOS CARDS & WHOOP READINESS / STRAIN UI
+   =================================================================== */
+.bevel-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.15rem;
+}
+
+.bevel-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 20px;
+  padding: 1.15rem 1.2rem;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.bevel-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+}
+
+.bevel-card-eyebrow {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.bevel-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.bevel-pill-green { background: rgba(16, 185, 129, 0.13); color: #059669; }
+.bevel-pill-amber { background: rgba(245, 158, 11, 0.14); color: #d97706; }
+.bevel-pill-red { background: rgba(239, 68, 68, 0.13); color: #dc2626; }
+.bevel-pill-blue { background: rgba(14, 165, 233, 0.13); color: #0284c7; }
+
+body.dark-mode .bevel-pill-green { color: #34d399; }
+body.dark-mode .bevel-pill-amber { color: #fbbf24; }
+body.dark-mode .bevel-pill-red { color: #f87171; }
+body.dark-mode .bevel-pill-blue { color: #38bdf8; }
+
+.bevel-dial-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.7rem;
+}
+
+.bevel-dial-svg {
+  width: 74px;
+  height: 74px;
+  flex-shrink: 0;
+}
+
+.bevel-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.85rem;
+}
+
+.bevel-mini-card {
+  background: var(--bg-elevated);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 16px;
+  padding: 0.95rem 1rem;
+}
+
+.fyn-wrong-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  border-radius: 18px;
+  padding: 1rem 1.15rem;
+  margin-bottom: 1.15rem;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.03);
+}
+
+.fyn-wrong-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.whoop-brain-banner {
+  background: var(--bg-card);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: 20px;
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 860px) {
+  .bevel-hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 
