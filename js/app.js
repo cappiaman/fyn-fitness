@@ -4869,6 +4869,8 @@ class FYNApp {
   _renderWhereWrongCard(elId, items = [], heading = 'Where I Went Wrong') {
     const el = document.getElementById(elId);
     if (!el) return;
+    this._whereWrongCache = this._whereWrongCache || {};
+    this._whereWrongCache[elId] = items;
     if (!items.length) {
       el.innerHTML = `
         <div class="fyn-wrong-card" style="border-color: rgba(16, 185, 129, 0.28);">
@@ -4891,19 +4893,97 @@ class FYNApp {
           <span class="bevel-pill bevel-pill-amber">Actionable Fixes</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:0.5rem;">
-          ${items.map(it => `
+          ${items.map((it, idx) => `
             <div class="fyn-wrong-item">
               <div style="flex:1;">
                 <div><strong>${this.escapeHtmlSafe(it.area)}:</strong> ${this.escapeHtmlSafe(it.issue)}</div>
                 <div style="color:var(--text-muted);font-size:0.75rem;margin-top:0.15rem;">Fix: ${this.escapeHtmlSafe(it.fix)}</div>
               </div>
-              <span class="bevel-pill ${it.tone === 'red' ? 'bevel-pill-red' : 'bevel-pill-amber'}">${it.tone === 'red' ? 'Alert' : 'Fix'}</span>
+              <button type="button" class="bevel-pill fyn-wrong-fix-btn ${it.tone === 'red' ? 'bevel-pill-red' : 'bevel-pill-amber'}" onclick="app.applyWhereWrongFix('${this.escapeHtmlSafe(elId)}', ${idx})">${it.tone === 'red' ? 'Alert' : 'Fix'}</button>
             </div>
           `).join('')}
         </div>
       </div>
     `;
     if (typeof this.refreshIcons === 'function') this.refreshIcons();
+  }
+
+  applyWhereWrongFix(elId, idx) {
+    const items = (this._whereWrongCache && this._whereWrongCache[elId]) || [];
+    const it = items[idx];
+    if (!it) return;
+
+    const area = String(it.area || '');
+    const openFitnessPreset = (activity, mins, kcal, steps, toastMsg) => {
+      if (this.currentView !== 'fitness') this.navigate('fitness');
+      setTimeout(() => {
+        const details = document.querySelector('#view-fitness details.panel-box');
+        if (details) {
+          details.open = true;
+          details.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        const actEl = document.getElementById('fitnessActivity');
+        const durEl = document.getElementById('fitnessDuration');
+        const calEl = document.getElementById('fitnessCalories');
+        const stpEl = document.getElementById('fitnessSteps');
+        if (actEl) actEl.value = activity;
+        if (durEl) durEl.value = mins;
+        if (calEl) calEl.value = kcal;
+        if (stpEl) stpEl.value = steps;
+        this.showToast(toastMsg);
+      }, 120);
+    };
+
+    if (area === 'Hydration') {
+      if (typeof this.logWaterIntake === 'function') this.logWaterIntake(500);
+      this.showToast('Added +500 ml water! Keep hydrating before your next meal.');
+      return;
+    }
+
+    if (area === 'Resting Heart Rate') {
+      if (typeof this.logWaterIntake === 'function') this.logWaterIntake(500);
+      this.showToast('Logged +500 ml water. Opening FYN Brain for RHR & electrolyte guidance...');
+      this.navigate('ai-coach');
+      this.sendSuggestedPrompt(`My ${it.area} alert triggered: ${it.issue}. Give me today's exact electrolyte, hydration, and controlled workout intensity plan.`);
+      return;
+    }
+
+    if (area === 'Step Deficit') {
+      const m = String(it.issue || '').match(/([\d,]+)\s+remaining/);
+      const remSteps = m ? Number(m[1].replace(/,/g, '')) : 3000;
+      const mins = Math.max(10, Math.round(remSteps / 110));
+      const kcal = Math.max(40, Math.round(remSteps * 0.04));
+      openFitnessPreset('Brisk Walk', mins, kcal, remSteps, `Loaded ${mins}-min Brisk Walk preset below — tap Save Workout when done.`);
+      return;
+    }
+
+    if (area === 'Sedentary Time') {
+      openFitnessPreset('5-Min NEAT Movement Break', 5, 22, 550, 'Loaded 5-min movement break below — walk 5 mins now & tap Save Workout.');
+      return;
+    }
+
+    if (area === 'Autonomic Stress') {
+      this.showToast('Opening FYN Brain Stress Reset...');
+      this.navigate('ai-coach');
+      this.sendSuggestedPrompt(`My Garmin shows ${it.issue}. Give me a 10-minute autonomic nervous system reset protocol (breathing cadence + light outdoor movement) right now.`);
+      return;
+    }
+
+    if (area === 'Food Logging' || area === 'Protein Gap' || area === 'Digestive Fiber') {
+      this.navigate('food');
+      this.showToast(`Fix: ${it.fix}`);
+      return;
+    }
+
+    if (area === 'Daily Habits') {
+      this.navigate('protocol');
+      this.showToast('Opened Daily Habits & Protocol — check off pending items.');
+      return;
+    }
+
+    this.showToast(`Opening FYN Brain to fix ${area}...`);
+    this.navigate('ai-coach');
+    this.sendSuggestedPrompt(`Help me fix "${area}": ${it.issue}. Recommended direction: ${it.fix}. Give me a concise, step-by-step action plan for today.`);
   }
 
   renderFitnessWhoopStudio(dash, sessions = []) {

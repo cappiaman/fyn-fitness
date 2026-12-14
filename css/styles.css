@@ -8629,6 +8629,22 @@ body.dark-mode .bevel-pill-blue { color: #38bdf8; }
   line-height: 1.45;
 }
 
+.fyn-wrong-fix-btn {
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.fyn-wrong-fix-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.fyn-wrong-fix-btn:active {
+  transform: translateY(0);
+}
+
 .whoop-brain-banner {
   background: var(--bg-card);
   border: 1px solid rgba(16, 185, 129, 0.25);
