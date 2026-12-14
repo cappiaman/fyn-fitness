@@ -8231,11 +8231,16 @@ class FYNApp {
         const motionLow = String(ex.motionType || 'press').toLowerCase();
         const posterMap = { press: 'press-3d.jpg', pull: 'pull-3d.jpg', squat: 'squat-3d.jpg', hinge: 'hinge-3d.jpg', curl: 'curl-3d.jpg' };
         const studioPoster = `images/biomechanics/${posterMap[motionLow] || 'press-3d.jpg'}`;
+        const exNameLow = String(ex.name || '').toLowerCase();
+        const inlineMp4 = ex.videoUrl || (['dumbbell biceps curl', 'seated dumbbell curl', 'incline dumbbell curl', 'dumbbell curl', 'bicep curl', 'biceps curl'].some(kw => exNameLow.includes(kw)) ? 'https://d2l9nsnmtah87f.cloudfront.net/exercise-assets/02941201-Dumbbell-Biceps-Curl_Upper-Arms.mp4' : '');
+        const stageMediaHtml = inlineMp4
+          ? `<video src="${this.escapeHtmlSafe(inlineMp4)}" autoplay loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block;"></video>`
+          : `<img src="${studioPoster}" alt="${this.escapeHtmlSafe(ex.name)} 3D Split Form Comparison" style="width:100%;height:100%;object-fit:cover;display:block;">`;
         const animationHtml = ex.showDemo ? `
           <div class="exercise-visual-demo">
             <div class="exercise-animation-stage" style="display:flex;flex-direction:column;background:#090d14;cursor:pointer;" onclick="app.openExerciseDemoModal(${exIdx})" title="Watch 3D Ecorche Animation Video &amp; Form Breakdown">
-              <img src="${studioPoster}" alt="${this.escapeHtmlSafe(ex.name)} 3D Split Form Comparison" style="width:100%;height:100%;object-fit:cover;display:block;">
-              <div style="position:absolute;bottom:8px;left:50%;transform:translateX(-50%);padding:4px 10px;border-radius:999px;background:rgba(11,15,25,0.92);border:1px solid rgba(56,189,248,0.65);color:#7dd3fc;font-family:var(--font-mono);font-size:10px;font-weight:800;white-space:nowrap;">▶ WATCH 3D ANIMATION VIDEO</div>
+              ${stageMediaHtml}
+              <div style="position:absolute;bottom:8px;left:50%;transform:translateX(-50%);padding:4px 10px;border-radius:999px;background:rgba(11,15,25,0.92);border:1px solid rgba(56,189,248,0.65);color:#7dd3fc;font-family:var(--font-mono);font-size:10px;font-weight:800;white-space:nowrap;">▶ WATCH FORM VIDEO</div>
             </div>
             <div class="fyn-biomech-step-list">
               <div class="fyn-biomech-step-pill is-key"><span class="fyn-biomech-step-tag">01 SETUP</span> ${this.escapeHtmlSafe(ex.cues ? ex.cues.setup : 'Anchor feet, retract scapulae & lock spine angle.')}</div>
@@ -19260,12 +19265,17 @@ class FYNApp {
       { match: ['tricep', 'extension'], vid: '3ezCEzL1WmM' }
     ];
 
+    const mp4VideoMap = [
+      { match: ['dumbbell biceps curl', 'seated dumbbell curl', 'incline dumbbell curl', 'dumbbell curl', 'bicep curl', 'biceps curl'], mp4: 'https://d2l9nsnmtah87f.cloudfront.net/exercise-assets/02941201-Dumbbell-Biceps-Curl_Upper-Arms.mp4' }
+    ];
+
     const lowerName = String(exObj.name || '').toLowerCase();
+    const matchedMp4 = exObj.videoUrl || mp4VideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.mp4 || '';
     const matchedVid = ytVideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.vid || 'LueBdFG8TKI';
     const ytWatchUrl = `https://www.youtube.com/watch?v=${matchedVid}`;
     const ytSearchUrl = `https://www.youtube.com/@fitnessonlineapp/search?query=${encodeURIComponent(exObj.name)}`;
     const cues = exObj.cues || {};
-    this._currentDemoSpec = { exObj, matchedVid, ytWatchUrl };
+    this._currentDemoSpec = { exObj, matchedVid, matchedMp4, ytWatchUrl };
 
     const card = document.getElementById('fynExerciseDemoCard');
     const overlay = document.getElementById('fynExerciseDemoOverlay');
@@ -19340,6 +19350,11 @@ class FYNApp {
           <div style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(11,15,25,0.9);border:1px solid rgba(56,189,248,0.65);color:#f8fafc;font-family:var(--font-mono);font-size:10px;font-weight:800;white-space:nowrap;">✕ WRONG VS ✓ RIGHT • 3D ANATOMY</div>
         </div>
       `;
+      return;
+    }
+
+    if (spec.matchedMp4) {
+      stage.innerHTML = `<video src="${this.escapeHtmlSafe(spec.matchedMp4)}" autoplay loop muted playsinline controls style="width:100%;height:100%;object-fit:contain;background:#090d14;display:block;"></video>`;
       return;
     }
 
