@@ -247,6 +247,20 @@ function reconcileWeightLogs(rows) {
     .sort((a, b) => String(b.logged_date || '').localeCompare(String(a.logged_date || '')));
 }
 
+async function upsertLatestAppleSyncRow(sb, table, matchingRows, payload) {
+  const rows = Array.isArray(matchingRows) ? matchingRows : [];
+  const stamped = { ...payload, created_at: new Date().toISOString() };
+  if (rows.length > 0 && rows[0]?.id) {
+    await sb.from(table).update(stamped).eq('id', rows[0].id);
+    const staleIds = rows.slice(1).map(r => r.id).filter(Boolean);
+    if (staleIds.length > 0) {
+      await sb.from(table).delete().in('id', staleIds);
+    }
+  } else {
+    await sb.from(table).insert([stamped]);
+  }
+}
+
 async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
   try {
     const qDate = dateStr || new Date().toISOString().split('T')[0];
@@ -2002,13 +2016,9 @@ window.FYN_SUPABASE = {
         if (totH > 0) {
           const score = Math.round(Number(slp.sleep_score || Math.min(98, Math.max(55, (Math.min(totH, 8) / 8) * 65 + Math.min(20, (deepH + remH) * 6) + 12))));
           const note = buildAppleExtNote(`Apple Health Sync: ${totH.toFixed(2)}h total (Deep ${deepH.toFixed(2)}h, REM ${remH.toFixed(2)}h, Core/Light ${lightH.toFixed(2)}h)`, extBio);
-          const { data: exSlp } = await sb.from('sleep_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).ilike('notes', 'Apple Health%').limit(1);
+          const { data: exSlp } = await sb.from('sleep_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).ilike('notes', 'Apple Health%').order('created_at', { ascending: false }).order('id', { ascending: false });
           const payload = { user_id: activeUserId, total_hours: +totH.toFixed(2), sleep_score: score, deep_hours: +deepH.toFixed(2), rem_hours: +remH.toFixed(2), light_hours: +lightH.toFixed(2), resting_hr: rhr, notes: note, image_url: '', logged_date: dStr };
-          if (exSlp && exSlp[0]) {
-            await sb.from('sleep_logs').update(payload).eq('id', exSlp[0].id);
-          } else {
-            await sb.from('sleep_logs').insert([payload]);
-          }
+          await upsertLatestAppleSyncRow(sb, 'sleep_logs', exSlp, payload);
           counts.sleep += 1;
         }
 
@@ -2018,13 +2028,9 @@ window.FYN_SUPABASE = {
         if (steps > 0 || actCal > 0 || hasExt) {
           const note = buildAppleExtNote(`Apple Health Daily Sync: ${steps.toLocaleString()} steps • ${actCal} active kcal`, extBio);
           const estDur = Number(rec.exercise_min || 0) > 0 ? Math.round(Number(rec.exercise_min)) : (steps > 0 ? Math.max(15, Math.round(steps / 110)) : 30);
-          const { data: exFit } = await sb.from('fitness_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).eq('activity_type', 'Apple Health Daily Activity').limit(1);
+          const { data: exFit } = await sb.from('fitness_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).eq('activity_type', 'Apple Health Daily Activity').order('created_at', { ascending: false }).order('id', { ascending: false });
           const payload = { user_id: activeUserId, activity_type: 'Apple Health Daily Activity', duration_min: estDur, calories_burned: actCal, avg_hr: rhr, distance_km: distKm, steps, notes: note, logged_date: dStr };
-          if (exFit && exFit[0]) {
-            await sb.from('fitness_logs').update(payload).eq('id', exFit[0].id);
-          } else {
-            await sb.from('fitness_logs').insert([payload]);
-          }
+          await upsertLatestAppleSyncRow(sb, 'fitness_logs', exFit, payload);
           counts.fitness += 1;
         }
 
@@ -2052,7 +2058,7 @@ window.FYN_SUPABASE = {
 
         const wtKg = parseFloat(rec.weight_kg || 0);
         if (wtKg > 20) {
-          const { data: exWt } = await sb.from('weight_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).ilike('notes', 'Apple Health%').limit(1);
+          const { data: exWt } = await sb.from('weight_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).ilike('notes', 'Apple Health%').order('created_at', { ascending: false }).order('id', { ascending: false });
           const payload = {
             user_id: activeUserId,
             weight_kg: +wtKg.toFixed(1),
@@ -2061,11 +2067,7 @@ window.FYN_SUPABASE = {
             notes: 'Apple Health Scale Sync',
             logged_date: dStr
           };
-          if (exWt && exWt[0]) {
-            await sb.from('weight_logs').update(payload).eq('id', exWt[0].id);
-          } else {
-            await sb.from('weight_logs').insert([payload]);
-          }
+          await upsertLatestAppleSyncRow(sb, 'weight_logs', exWt, payload);
           counts.weight += 1;
         }
 
