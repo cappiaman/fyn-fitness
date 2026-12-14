@@ -1715,9 +1715,13 @@ class FYNApp {
       const exItems = (p.exercises || []).map((ex, exIdx) => {
         const vidMatch = typeof this.matchExerciseVideo === 'function' ? this.matchExerciseVideo(ex) : null;
         const thumbHtml = vidMatch
-          ? `<div class="wp-ex-thumb" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(vidMatch.id)}', '${this.escapeHtmlSafe(ex)}')" title="Watch form video">
-               <video src="${this.escapeHtmlSafe(vidMatch.videoUrl)}#t=0.5" preload="metadata" muted playsinline></video>
-             </div>`
+          ? (vidMatch.videoUrl
+            ? `<div class="wp-ex-thumb" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(vidMatch.id)}', '${this.escapeHtmlSafe(ex)}')" title="Watch form video">
+                 <video src="${this.escapeHtmlSafe(vidMatch.videoUrl)}#t=0.5" preload="metadata" muted playsinline></video>
+               </div>`
+            : `<div class="wp-ex-thumb" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(vidMatch.id)}', '${this.escapeHtmlSafe(ex)}')" title="Watch 3D form video">
+                 <img src="${this.escapeHtmlSafe(vidMatch.thumbUrl || `https://i.ytimg.com/vi/${vidMatch.youtubeId}/hqdefault.jpg`)}" alt="${this.escapeHtmlSafe(ex)}" style="width:100%;height:100%;object-fit:cover;display:block;">
+               </div>`)
           : `<div class="wp-ex-thumb" style="display:flex;align-items:center;justify-content:center;color:#7dd3fc;font-size:0.65rem;font-weight:800;">FORM</div>`;
         const metaLine = vidMatch
           ? `<div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">${this.escapeHtmlSafe(vidMatch.difficulty)} · ${this.escapeHtmlSafe((vidMatch.effects || [])[0] || vidMatch.subcategory)}</div>`
@@ -19299,8 +19303,8 @@ class FYNApp {
 
     const lowerName = String(exObj.name || '').toLowerCase();
     const dbMatch = typeof this.matchExerciseVideo === 'function' ? this.matchExerciseVideo(exObj.name) : null;
-    const matchedMp4 = exObj.videoUrl || (dbMatch ? dbMatch.videoUrl : '');
-    const matchedVid = ytVideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.vid || 'LueBdFG8TKI';
+    const matchedMp4 = exObj.videoUrl || (dbMatch && dbMatch.videoUrl ? dbMatch.videoUrl : '');
+    const matchedVid = exObj.youtubeId || (dbMatch && dbMatch.youtubeId ? dbMatch.youtubeId : '') || ytVideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.vid || 'LueBdFG8TKI';
     const ytWatchUrl = `https://www.youtube.com/watch?v=${matchedVid}`;
     const ytSearchUrl = `https://www.youtube.com/@fitnessonlineapp/search?query=${encodeURIComponent(exObj.name)}`;
     const cues = exObj.cues || {};
@@ -19532,10 +19536,13 @@ class FYNApp {
     grid.innerHTML = filtered.map(it => {
       const diffCls = it.difficulty === 'Advanced' ? 'bevel-pill-red' : (it.difficulty === 'Intermediate' ? 'bevel-pill-amber' : 'bevel-pill-green');
       const healthNote = this._getPersonalizedExerciseEffect(it);
+      const thumbMedia = it.videoUrl
+        ? `<video class="ex-lib-thumb-video" src="${this.escapeHtmlSafe(it.videoUrl)}#t=0.5" preload="metadata" muted loop playsinline onmouseenter="this.play().catch(()=>{})" onmouseleave="this.pause();"></video>`
+        : `<img class="ex-lib-thumb-video" src="${this.escapeHtmlSafe(it.thumbUrl || `https://i.ytimg.com/vi/${it.youtubeId}/hqdefault.jpg`)}" alt="${this.escapeHtmlSafe(it.name)}">`;
       return `
         <div class="ex-lib-card">
           <div class="ex-lib-thumb-wrap" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(it.id)}')" title="Click to watch full form & cues">
-            <video class="ex-lib-thumb-video" src="${this.escapeHtmlSafe(it.videoUrl)}#t=0.5" preload="metadata" muted loop playsinline onmouseenter="this.play().catch(()=>{})" onmouseleave="this.pause();"></video>
+            ${thumbMedia}
             <div class="ex-lib-thumb-badges">
               <span class="bevel-pill bevel-pill-blue" style="background:rgba(11,15,25,0.82);color:#7dd3fc;">${this.escapeHtmlSafe(it.category)}</span>
               <span class="bevel-pill ${diffCls}" style="background:rgba(11,15,25,0.82);">${this.escapeHtmlSafe(it.difficulty)}</span>
@@ -19570,7 +19577,8 @@ class FYNApp {
       primaryMuscle: it.primaryMuscle,
       secondaryMuscle: it.secondaryMuscle,
       motionType: it.motionType,
-      videoUrl: it.videoUrl,
+      videoUrl: it.videoUrl || '',
+      youtubeId: it.youtubeId || '',
       cues: {
         setup: `Set posture for ${it.subcategory.toLowerCase()}; brace core and stabilize joints.`,
         execution: it.description,

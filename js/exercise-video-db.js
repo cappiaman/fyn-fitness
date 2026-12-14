@@ -1,6 +1,25 @@
 // Auto-generated Categorized Exercise Video Database (Hevy CloudFront MP4s)
 window.FYN_EXERCISE_VIDEO_DB = [
   {
+    "id": "yt-bench-press-barbell",
+    "name": "Bench Press (Barbell)",
+    "category": "Chest",
+    "subcategory": "Compound Press",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Pectoralis Major",
+    "secondaryMuscle": "Anterior Deltoids, Triceps",
+    "motionType": "press",
+    "videoUrl": "",
+    "youtubeId": "xyx6UcmhEHQ",
+    "thumbUrl": "https://i.ytimg.com/vi/xyx6UcmhEHQ/hqdefault.jpg",
+    "description": "Barbell horizontal press lowering to the lower-to-mid chest with tucked elbows (45 deg) and retracted scapulae.",
+    "healthEffect": "Builds upper-body pressing strength, pec lean mass, and shoulder girdle stability."
+  },
+  {
     "id": "62141201",
     "name": "Ab Scissors (Lying Cross)",
     "category": "Abdominals",
