@@ -1,8 +1,25 @@
-// Auto-generated Categorized Exercise Video Database (Hevy CloudFront MP4s)
+// Categorized Exercise Video Database (210 CloudFront MP4s + 24 Local Downloaded MP4s)
 window.FYN_EXERCISE_VIDEO_DB = [
   {
-    "id": "yt-bench-press-barbell",
-    "name": "Bench Press (Barbell)",
+    "id": "dl-c01",
+    "name": "Dumbbell Bench Press",
+    "category": "Chest",
+    "subcategory": "Compound Press",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Pectoralis Major",
+    "secondaryMuscle": "Triceps, Anterior Deltoid",
+    "motionType": "press",
+    "videoUrl": "videos/exercises/dumbbell-bench-press.mp4",
+    "description": "Press from mid-chest with wrists stacked over elbows",
+    "healthEffect": "Builds chest thickness, upper-body pressing strength, and shoulder stability."
+  },
+  {
+    "id": "dl-c02",
+    "name": "Incline Bench Press",
     "category": "Chest",
     "subcategory": "Compound Press",
     "difficulty": "Intermediate",
@@ -11,13 +28,379 @@ window.FYN_EXERCISE_VIDEO_DB = [
       "Strength"
     ],
     "primaryMuscle": "Pectoralis Major",
-    "secondaryMuscle": "Anterior Deltoids, Triceps",
+    "secondaryMuscle": "Triceps, Anterior Deltoid",
     "motionType": "press",
-    "videoUrl": "",
-    "youtubeId": "xyx6UcmhEHQ",
-    "thumbUrl": "https://i.ytimg.com/vi/xyx6UcmhEHQ/hqdefault.jpg",
-    "description": "Barbell horizontal press lowering to the lower-to-mid chest with tucked elbows (45 deg) and retracted scapulae.",
-    "healthEffect": "Builds upper-body pressing strength, pec lean mass, and shoulder girdle stability."
+    "videoUrl": "videos/exercises/incline-bench-press.mp4",
+    "description": "Set the bench to 30-45 degrees",
+    "healthEffect": "Builds chest thickness, upper-body pressing strength, and shoulder stability."
+  },
+  {
+    "id": "dl-c03",
+    "name": "Stability Ball Dumbbell Press",
+    "category": "Chest",
+    "subcategory": "Compound Press",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Pectoralis Major",
+    "secondaryMuscle": "Triceps, Anterior Deltoid",
+    "motionType": "press",
+    "videoUrl": "videos/exercises/exercise-ball-dumbbell-bench-press.mp4",
+    "description": "Rest head and upper back on the ball, hips level",
+    "healthEffect": "Builds chest thickness, upper-body pressing strength, and shoulder stability."
+  },
+  {
+    "id": "dl-c04",
+    "name": "Chest Dip",
+    "category": "Chest",
+    "subcategory": "Compound Press",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Pectoralis Major",
+    "secondaryMuscle": "Triceps, Anterior Deltoid",
+    "motionType": "press",
+    "videoUrl": "videos/exercises/chest-dip.mp4",
+    "description": "Lean the torso slightly forward",
+    "healthEffect": "Builds chest thickness, upper-body pressing strength, and shoulder stability."
+  },
+  {
+    "id": "dl-r01",
+    "name": "Barbell Shrug",
+    "category": "Back & Lats",
+    "subcategory": "Traps & Upper Yoke",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy"
+    ],
+    "primaryMuscle": "Upper Trapezius",
+    "secondaryMuscle": "Forearms, Levator Scapulae",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/barbell-shrug.mp4",
+    "description": "Stand tall, arms straight",
+    "healthEffect": "Supports neck/shoulder stability and heavy deadlift/row lockout."
+  },
+  {
+    "id": "dl-r02",
+    "name": "Dumbbell Shrug",
+    "category": "Back & Lats",
+    "subcategory": "Traps & Upper Yoke",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy"
+    ],
+    "primaryMuscle": "Upper Trapezius",
+    "secondaryMuscle": "Forearms, Levator Scapulae",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/dumbbell-shrug.mp4",
+    "description": "Dumbbells at the sides, neutral grip",
+    "healthEffect": "Supports neck/shoulder stability and heavy deadlift/row lockout."
+  },
+  {
+    "id": "dl-r03",
+    "name": "Barbell Upright Row",
+    "category": "Back & Lats",
+    "subcategory": "Traps & Upper Yoke",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Upper Trapezius",
+    "secondaryMuscle": "Forearms, Levator Scapulae",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/barbell-upright-row.mp4",
+    "description": "Grip just outside shoulder-width",
+    "healthEffect": "Supports neck/shoulder stability and heavy deadlift/row lockout."
+  },
+  {
+    "id": "dl-u01",
+    "name": "Seated Cable Row",
+    "category": "Back & Lats",
+    "subcategory": "Rows & Upper Back",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Rhomboids & Mid-Back",
+    "secondaryMuscle": "Lats, Biceps, Rear Delts",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/seated-cable-row.mp4",
+    "description": "Sit tall with a slight knee bend",
+    "healthEffect": "Strengthens posture, scapular retraction, and pulling power."
+  },
+  {
+    "id": "dl-u02",
+    "name": "Chest-Supported T-Bar Row",
+    "category": "Back & Lats",
+    "subcategory": "Rows & Upper Back",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Rhomboids & Mid-Back",
+    "secondaryMuscle": "Lats, Biceps, Rear Delts",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/machine-t-bar-row.mp4",
+    "description": "Chest stays on the pad",
+    "healthEffect": "Strengthens posture, scapular retraction, and pulling power."
+  },
+  {
+    "id": "dl-u03",
+    "name": "Barbell Bent-Over Row",
+    "category": "Back & Lats",
+    "subcategory": "Rows & Upper Back",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Rhomboids & Mid-Back",
+    "secondaryMuscle": "Lats, Biceps, Rear Delts",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/bent-over-row.mp4",
+    "description": "Hinge to about 45 degrees, flat back",
+    "healthEffect": "Strengthens posture, scapular retraction, and pulling power."
+  },
+  {
+    "id": "dl-l01",
+    "name": "Lat Pulldown",
+    "category": "Back & Lats",
+    "subcategory": "Vertical Pull & Lats",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Latissimus Dorsi",
+    "secondaryMuscle": "Biceps, Teres Major, Core",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/lat-pull-down.mp4",
+    "description": "Grip just outside the shoulders",
+    "healthEffect": "Builds back width, shoulder health, and vertical pulling strength."
+  },
+  {
+    "id": "dl-l02",
+    "name": "Wide-Grip Pull-Up",
+    "category": "Back & Lats",
+    "subcategory": "Vertical Pull & Lats",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Latissimus Dorsi",
+    "secondaryMuscle": "Biceps, Teres Major, Core",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/wide-grip-pull-up.mp4",
+    "description": "Start from a dead hang",
+    "healthEffect": "Builds back width, shoulder health, and vertical pulling strength."
+  },
+  {
+    "id": "dl-l03",
+    "name": "Straight-Arm Pulldown",
+    "category": "Back & Lats",
+    "subcategory": "Vertical Pull & Lats",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy"
+    ],
+    "primaryMuscle": "Latissimus Dorsi",
+    "secondaryMuscle": "Biceps, Teres Major, Core",
+    "motionType": "pull",
+    "videoUrl": "videos/exercises/straight-arm-lat-pull-down.mp4",
+    "description": "Arms nearly straight, slight hinge",
+    "healthEffect": "Builds back width, shoulder health, and vertical pulling strength."
+  },
+  {
+    "id": "dl-k01",
+    "name": "Superman",
+    "category": "Glutes & Lower Back",
+    "subcategory": "Lower Back & Erectors",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Joint-Safe"
+    ],
+    "primaryMuscle": "Erector Spinae",
+    "secondaryMuscle": "Glutes, Hamstrings",
+    "motionType": "hinge",
+    "videoUrl": "videos/exercises/superman.mp4",
+    "description": "Lie face down, arms extended",
+    "healthEffect": "Protects lumbar spine stability and counters prolonged sitting."
+  },
+  {
+    "id": "dl-g01",
+    "name": "Barbell Hip Thrust",
+    "category": "Glutes & Lower Back",
+    "subcategory": "Glutes & Posterior Hinge",
+    "difficulty": "Intermediate",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Gluteus Maximus",
+    "secondaryMuscle": "Hamstrings, Core",
+    "motionType": "hinge",
+    "videoUrl": "videos/exercises/barbell-hip-thrust.mp4",
+    "description": "Upper back on the bench edge, bar over the hips",
+    "healthEffect": "Drives hip extension power, athletic speed, and lower-back support."
+  },
+  {
+    "id": "dl-g02",
+    "name": "Back Extension",
+    "category": "Glutes & Lower Back",
+    "subcategory": "Glutes & Posterior Hinge",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Gluteus Maximus",
+    "secondaryMuscle": "Hamstrings, Core",
+    "motionType": "hinge",
+    "videoUrl": "videos/exercises/hyperextension.mp4",
+    "description": "Pad just below the hip crease",
+    "healthEffect": "Drives hip extension power, athletic speed, and lower-back support."
+  },
+  {
+    "id": "dl-g03",
+    "name": "Good Morning",
+    "category": "Glutes & Lower Back",
+    "subcategory": "Glutes & Posterior Hinge",
+    "difficulty": "Advanced",
+    "effects": [
+      "Hypertrophy",
+      "Strength"
+    ],
+    "primaryMuscle": "Gluteus Maximus",
+    "secondaryMuscle": "Hamstrings, Core",
+    "motionType": "hinge",
+    "videoUrl": "videos/exercises/good-mornings.mp4",
+    "description": "Bar on the upper back, soft knees",
+    "healthEffect": "Drives hip extension power, athletic speed, and lower-back support."
+  },
+  {
+    "id": "dl-v01",
+    "name": "Standing Calf Raise",
+    "category": "Calves",
+    "subcategory": "Standing & Seated Calves",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy"
+    ],
+    "primaryMuscle": "Gastrocnemius & Soleus",
+    "secondaryMuscle": "Ankle Stabilizers",
+    "motionType": "squat",
+    "videoUrl": "videos/exercises/standing-machine-calf-raise.mp4",
+    "description": "Balls of the feet on the edge",
+    "healthEffect": "Improves ankle stiffness, walking/running efficiency, and lower-leg balance."
+  },
+  {
+    "id": "dl-v02",
+    "name": "Seated Calf Raise",
+    "category": "Calves",
+    "subcategory": "Standing & Seated Calves",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy"
+    ],
+    "primaryMuscle": "Gastrocnemius & Soleus",
+    "secondaryMuscle": "Ankle Stabilizers",
+    "motionType": "squat",
+    "videoUrl": "videos/exercises/seated-calf-raise.mp4",
+    "description": "Pad snug above the knees",
+    "healthEffect": "Improves ankle stiffness, walking/running efficiency, and lower-leg balance."
+  },
+  {
+    "id": "dl-v03",
+    "name": "Leg Press Calf Raise",
+    "category": "Calves",
+    "subcategory": "Standing & Seated Calves",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy"
+    ],
+    "primaryMuscle": "Gastrocnemius & Soleus",
+    "secondaryMuscle": "Ankle Stabilizers",
+    "motionType": "squat",
+    "videoUrl": "videos/exercises/45-degree-leg-press-calf-raise.mp4",
+    "description": "Only the balls of the feet on the platform",
+    "healthEffect": "Improves ankle stiffness, walking/running efficiency, and lower-leg balance."
+  },
+  {
+    "id": "dl-d01",
+    "name": "Hip Adduction Machine",
+    "category": "Legs & Glutes",
+    "subcategory": "Hip Adductors & Mobility",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Joint-Safe"
+    ],
+    "primaryMuscle": "Hip Adductors",
+    "secondaryMuscle": "Quads, Glutes",
+    "motionType": "squat",
+    "videoUrl": "videos/exercises/hip-adduction-machine.mp4",
+    "description": "Sit upright against the pad",
+    "healthEffect": "Stabilizes knee tracking during squats and improves hip mobility."
+  },
+  {
+    "id": "dl-d02",
+    "name": "Lateral Lunge with Reach",
+    "category": "Legs & Glutes",
+    "subcategory": "Hip Adductors & Mobility",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Joint-Safe"
+    ],
+    "primaryMuscle": "Hip Adductors",
+    "secondaryMuscle": "Quads, Glutes",
+    "motionType": "squat",
+    "videoUrl": "videos/exercises/alternating-lateral-lunge-with-overhead-reach.mp4",
+    "description": "Step wide and sit into one hip",
+    "healthEffect": "Stabilizes knee tracking during squats and improves hip mobility."
+  },
+  {
+    "id": "dl-d03",
+    "name": "Deep Squat Pry",
+    "category": "Legs & Glutes",
+    "subcategory": "Hip Adductors & Mobility",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Joint-Safe"
+    ],
+    "primaryMuscle": "Hip Adductors",
+    "secondaryMuscle": "Quads, Glutes",
+    "motionType": "squat",
+    "videoUrl": "videos/exercises/deep-squat-prying.mp4",
+    "description": "Sink into a deep squat, heels down",
+    "healthEffect": "Stabilizes knee tracking during squats and improves hip mobility."
+  },
+  {
+    "id": "dl-e02",
+    "name": "Cable Hip Abduction",
+    "category": "Legs & Glutes",
+    "subcategory": "Hip Abductors & Glute Med",
+    "difficulty": "Beginner",
+    "effects": [
+      "Hypertrophy",
+      "Joint-Safe"
+    ],
+    "primaryMuscle": "Gluteus Medius",
+    "secondaryMuscle": "Core, Hip Stabilizers",
+    "motionType": "squat",
+    "videoUrl": "videos/exercises/cable-hip-abduction.mp4",
+    "description": "Cuff on the outside ankle",
+    "healthEffect": "Prevents knee valgus during squats/lunges and stabilizes single-leg gait."
   },
   {
     "id": "62141201",
