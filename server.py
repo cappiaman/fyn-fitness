@@ -184,26 +184,91 @@ def _safe_garmin_call(fn, *args, default=None):
 
 def _fetch_garmin_day(api, d_str):
     summary = _safe_garmin_call(api.get_stats, d_str, default={}) or {}
+    hr_raw = _safe_garmin_call(api.get_heart_rates, d_str, default={}) or {}
     slp_raw = _safe_garmin_call(api.get_sleep_data, d_str, default={}) or {}
     hrv_raw = _safe_garmin_call(api.get_hrv_data, d_str, default={}) or {}
     spo2_raw = _safe_garmin_call(api.get_spo2_data, d_str, default={}) or {}
     resp_raw = _safe_garmin_call(api.get_respiration_data, d_str, default={}) or {}
+    bb_raw = _safe_garmin_call(api.get_body_battery, d_str, d_str, default=[]) or []
     max_raw = _safe_garmin_call(api.get_max_metrics, d_str, default=[])
+    ts_raw = _safe_garmin_call(api.get_training_status, d_str, default={}) or {}
+    hyd_raw = _safe_garmin_call(api.get_hydration_data, d_str, default={}) or {}
+    bp_raw = _safe_garmin_call(api.get_blood_pressure, d_str, d_str, default={}) or {}
     body_raw = _safe_garmin_call(api.get_body_composition, d_str, d_str, default={}) or {}
     acts_raw = _safe_garmin_call(api.get_activities_by_date, d_str, d_str, default=[]) or []
 
     steps = int(summary.get("totalSteps") or 0)
     active_kcal = int(round(float(summary.get("activeKilocalories") or 0)))
     basal_kcal = int(round(float(summary.get("bmrKilocalories") or 0)))
+    garmin_total_kcal = int(round(float(summary.get("totalKilocalories") or (active_kcal + basal_kcal) or 0)))
     distance_km = round(float(summary.get("totalDistanceMeters") or 0) / 1000.0, 2)
     flights_climbed = int(round(float(summary.get("floorsAscended") or 0)))
-    exercise_min = int(round(float(summary.get("moderateIntensityMinutes") or 0) + float(summary.get("vigorousIntensityMinutes") or 0)))
-    resting_hr = int(round(float(summary.get("restingHeartRate") or (slp_raw.get("restingHeartRate") if isinstance(slp_raw, dict) else 0) or 0)))
-    hr_min = int(round(float(summary.get("minHeartRate") or 0)))
-    hr_max = int(round(float(summary.get("maxHeartRate") or 0)))
+    intensity_min = int(round(float(summary.get("moderateIntensityMinutes") or 0) + float(summary.get("vigorousIntensityMinutes") or 0)))
+    active_min = int(round((float(summary.get("activeSeconds") or 0) + float(summary.get("highlyActiveSeconds") or 0)) / 60.0))
+    sedentary_min = int(round(float(summary.get("sedentarySeconds") or 0) / 60.0))
+    exercise_min = intensity_min if intensity_min > 0 else active_min
 
     dto = slp_raw.get("dailySleepDTO") if isinstance(slp_raw, dict) else {}
     dto = dto or {}
+    sleep_start_ms = float(dto.get("sleepStartTimestampGMT") or 0)
+    sleep_end_ms = float(dto.get("sleepEndTimestampGMT") or 0)
+
+    resting_hr = int(round(float(
+        summary.get("restingHeartRate")
+        or (hr_raw.get("restingHeartRate") if isinstance(hr_raw, dict) else 0)
+        or (slp_raw.get("restingHeartRate") if isinstance(slp_raw, dict) else 0)
+        or 0
+    )))
+    rhr_7d_avg = int(round(float(
+        summary.get("lastSevenDaysAvgRestingHeartRate")
+        or (hr_raw.get("lastSevenDaysAvgRestingHeartRate") if isinstance(hr_raw, dict) else 0)
+        or 0
+    )))
+    hr_min = int(round(float(
+        summary.get("minAvgHeartRate")
+        or summary.get("minHeartRate")
+        or (hr_raw.get("minHeartRate") if isinstance(hr_raw, dict) else 0)
+        or 0
+    )))
+    hr_max = int(round(float(
+        summary.get("maxAvgHeartRate")
+        or summary.get("maxHeartRate")
+        or (hr_raw.get("maxHeartRate") if isinstance(hr_raw, dict) else 0)
+        or 0
+    )))
+
+    # Compute exact all-day average HR, daytime awake avg HR, sleep avg HR & elevated HR minutes (~2-min epochs)
+    hr_vals_raw = (hr_raw.get("heartRateValues") or []) if isinstance(hr_raw, dict) else []
+    all_hr_nums = []
+    day_hr_nums = []
+    slp_hr_nums = []
+    elevated_samples = 0
+    for pair in hr_vals_raw:
+        if not isinstance(pair, (list, tuple)) or len(pair) < 2 or pair[1] is None:
+            continue
+        try:
+            bpm = int(pair[1])
+            ts = float(pair[0] or 0)
+        except Exception:
+            continue
+        if bpm <= 25 or bpm >= 240:
+            continue
+        all_hr_nums.append(bpm)
+        if bpm >= 100:
+            elevated_samples += 1
+        if sleep_start_ms > 0 and sleep_end_ms > sleep_start_ms and sleep_start_ms <= ts <= sleep_end_ms:
+            slp_hr_nums.append(bpm)
+        else:
+            day_hr_nums.append(bpm)
+
+    hr_avg = int(round(sum(all_hr_nums) / len(all_hr_nums))) if all_hr_nums else 0
+    hr_day_avg = int(round(sum(day_hr_nums) / len(day_hr_nums))) if day_hr_nums else 0
+    hr_sleep_avg = int(round(
+        float(dto.get("averageSpO2HRSleep") or 0)
+        or (sum(slp_hr_nums) / len(slp_hr_nums) if slp_hr_nums else 0)
+    ))
+    hr_elevated_min = elevated_samples * 2 if all_hr_nums else 0
+
     deep_h = round(float(dto.get("deepSleepSeconds") or 0) / 3600.0, 2)
     rem_h = round(float(dto.get("remSleepSeconds") or 0) / 3600.0, 2)
     light_h = round(float(dto.get("lightSleepSeconds") or 0) / 3600.0, 2)
@@ -222,21 +287,88 @@ def _fetch_garmin_day(api, d_str):
     )))
     spo2_pct = round(float(
         (spo2_raw.get("averageSpO2") if isinstance(spo2_raw, dict) else 0)
+        or summary.get("averageSpo2")
         or (dto.get("averageSpO2Value") or 0)
         or 0
     ), 1)
+    spo2_lowest = int(round(float(
+        (spo2_raw.get("lowestSpO2") if isinstance(spo2_raw, dict) else 0)
+        or summary.get("lowestSpo2")
+        or (dto.get("lowestSpO2Value") or 0)
+        or 0
+    )))
+    spo2_latest = int(round(float(
+        (spo2_raw.get("latestSpO2") if isinstance(spo2_raw, dict) else 0)
+        or summary.get("latestSpo2")
+        or 0
+    )))
+    spo2_sleep_avg = round(float(
+        (spo2_raw.get("avgSleepSpO2") if isinstance(spo2_raw, dict) else 0)
+        or (dto.get("averageSpO2Value") or 0)
+        or 0
+    ), 1)
+    spo2_7d_avg = round(float((spo2_raw.get("lastSevenDaysAvgSpO2") if isinstance(spo2_raw, dict) else 0) or 0), 1)
+
     resp_rate = round(float(
-        (resp_raw.get("avgSleepRespirationValue") if isinstance(resp_raw, dict) else 0)
-        or (resp_raw.get("avgWakingRespirationValue") if isinstance(resp_raw, dict) else 0)
+        (resp_raw.get("avgWakingRespirationValue") if isinstance(resp_raw, dict) else 0)
+        or (resp_raw.get("avgSleepRespirationValue") if isinstance(resp_raw, dict) else 0)
+        or summary.get("avgWakingRespirationValue")
         or (dto.get("averageRespirationValue") or 0)
         or 0
     ), 1)
+    resp_min = round(float((resp_raw.get("lowestRespirationValue") if isinstance(resp_raw, dict) else 0) or summary.get("lowestRespirationValue") or (dto.get("lowestRespirationValue") or 0) or 0), 1)
+    resp_max = round(float((resp_raw.get("highestRespirationValue") if isinstance(resp_raw, dict) else 0) or summary.get("highestRespirationValue") or (dto.get("highestRespirationValue") or 0) or 0), 1)
 
+    # Body Battery (prefer summary fields, fall back to bb_raw array)
+    bb_item = bb_raw[0] if isinstance(bb_raw, list) and bb_raw else {}
+    bb_vals = [int(p[1]) for p in (bb_item.get("bodyBatteryValuesArray") or []) if isinstance(p, (list, tuple)) and len(p) >= 2 and p[1] is not None]
+    bb_current = int(round(float(summary.get("bodyBatteryMostRecentValue") or (bb_vals[-1] if bb_vals else 0) or 0)))
+    bb_high = int(round(float(summary.get("bodyBatteryHighestValue") or (max(bb_vals) if bb_vals else 0) or 0)))
+    bb_low = int(round(float(summary.get("bodyBatteryLowestValue") or (min(bb_vals) if bb_vals else 0) or 0)))
+    bb_charged = int(round(float(summary.get("bodyBatteryChargedValue") or (bb_item.get("charged") if isinstance(bb_item, dict) else 0) or 0)))
+    bb_drained = int(round(float(summary.get("bodyBatteryDrainedValue") or (bb_item.get("drained") if isinstance(bb_item, dict) else 0) or 0)))
+    bb_sleep = int(round(float(summary.get("bodyBatteryDuringSleep") or (slp_raw.get("bodyBatteryChange") if isinstance(slp_raw, dict) else 0) or 0)))
+
+    # All-Day Stress
+    stress_avg = int(round(float(summary.get("averageStressLevel") or 0)))
+    stress_max = int(round(float(summary.get("maxStressLevel") or 0)))
+    stress_rest_min = int(round(float(summary.get("restStressDuration") or 0) / 60.0))
+    stress_low_min = int(round(float(summary.get("lowStressDuration") or 0) / 60.0))
+    stress_med_min = int(round(float(summary.get("mediumStressDuration") or 0) / 60.0))
+    stress_high_min = int(round(float(summary.get("highStressDuration") or 0) / 60.0))
+
+    # VO2 Max, Fitness Age & Training Load (check get_max_metrics, then fallback to get_training_status)
     vo2_max = 0.0
+    fitness_age = 0
+    training_load = 0
     max_item = max_raw[0] if isinstance(max_raw, list) and max_raw else (max_raw if isinstance(max_raw, dict) else {})
     if isinstance(max_item, dict):
         gen = max_item.get("generic") or {}
         vo2_max = round(float(gen.get("vo2MaxPreciseValue") or gen.get("vo2MaxValue") or 0), 1)
+        fitness_age = int(round(float(gen.get("fitnessAge") or 0)))
+    if isinstance(ts_raw, dict):
+        ts_vo2 = (ts_raw.get("mostRecentVO2Max") or {}).get("generic") or {}
+        if vo2_max <= 0:
+            vo2_max = round(float(ts_vo2.get("vo2MaxPreciseValue") or ts_vo2.get("vo2MaxValue") or 0), 1)
+        if fitness_age <= 0:
+            fitness_age = int(round(float(ts_vo2.get("fitnessAge") or 0)))
+        lt_map = ((ts_raw.get("mostRecentTrainingStatus") or {}).get("latestTrainingStatusData") or {})
+        if isinstance(lt_map, dict):
+            for _dev, dev_obj in lt_map.items():
+                if isinstance(dev_obj, dict) and dev_obj.get("weeklyTrainingLoad"):
+                    training_load = int(round(float(dev_obj.get("weeklyTrainingLoad") or 0)))
+                    break
+
+    hydration_ml = int(round(float((hyd_raw.get("valueInML") if isinstance(hyd_raw, dict) else 0) or 0)))
+
+    bp_systolic = 0
+    bp_diastolic = 0
+    if isinstance(bp_raw, dict):
+        bp_list = bp_raw.get("measurementSummaries") or bp_raw.get("measurements") or []
+        if isinstance(bp_list, list) and bp_list:
+            last_bp = bp_list[-1] if isinstance(bp_list[-1], dict) else {}
+            bp_systolic = int(round(float(last_bp.get("systolic") or last_bp.get("high") or 0)))
+            bp_diastolic = int(round(float(last_bp.get("diastolic") or last_bp.get("low") or 0)))
 
     tot_avg = (body_raw.get("totalAverage") or {}) if isinstance(body_raw, dict) else {}
     wt_g = float(tot_avg.get("weight") or 0)
@@ -262,16 +394,47 @@ def _fetch_garmin_day(api, d_str):
         "steps": steps,
         "active_kcal": active_kcal,
         "basal_kcal": basal_kcal,
+        "garmin_total_kcal": garmin_total_kcal,
         "distance_km": distance_km,
         "flights_climbed": flights_climbed,
         "exercise_min": exercise_min,
+        "active_min": active_min,
+        "sedentary_min": sedentary_min,
         "resting_hr": resting_hr,
+        "rhr_7d_avg": rhr_7d_avg,
+        "hr_avg": hr_avg,
+        "hr_day_avg": hr_day_avg,
+        "hr_sleep_avg": hr_sleep_avg,
         "hr_min": hr_min,
         "hr_max": hr_max,
+        "hr_elevated_min": hr_elevated_min,
         "hrv_ms": hrv_ms,
         "vo2_max": vo2_max,
+        "fitness_age": fitness_age,
+        "training_load": training_load,
         "spo2_pct": spo2_pct,
+        "spo2_lowest": spo2_lowest,
+        "spo2_latest": spo2_latest,
+        "spo2_sleep_avg": spo2_sleep_avg,
+        "spo2_7d_avg": spo2_7d_avg,
         "respiratory_rate": resp_rate,
+        "resp_min": resp_min,
+        "resp_max": resp_max,
+        "bb_current": bb_current,
+        "bb_high": bb_high,
+        "bb_low": bb_low,
+        "bb_charged": bb_charged,
+        "bb_drained": bb_drained,
+        "bb_sleep": bb_sleep,
+        "stress_avg": stress_avg,
+        "stress_max": stress_max,
+        "stress_rest_min": stress_rest_min,
+        "stress_low_min": stress_low_min,
+        "stress_med_min": stress_med_min,
+        "stress_high_min": stress_high_min,
+        "hydration_ml": hydration_ml,
+        "bp_systolic": bp_systolic,
+        "bp_diastolic": bp_diastolic,
         "weight_kg": weight_kg if weight_kg > 20 else 0,
         "body_fat_pct": body_fat_pct if body_fat_pct > 2 else 0,
         "lean_mass_kg": lean_mass_kg if lean_mass_kg > 15 else 0,
@@ -6300,6 +6463,9 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                         or day_obj["sleep"]["total_hours"] > 0
                         or day_obj["weight_kg"] > 20
                         or day_obj["hrv_ms"] > 0
+                        or day_obj["hr_avg"] > 0
+                        or day_obj["spo2_pct"] > 0
+                        or day_obj["stress_avg"] > 0
                         or len(day_obj["workouts"]) > 0
                     )
                     if has_any:

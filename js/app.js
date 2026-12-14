@@ -2055,15 +2055,22 @@ class FYNApp {
     return `fyn_report_hr_${uid}_${d}`;
   }
 
-  loadReportAllDayHr(sleepObj = null, fitnessObj = null) {
+  loadReportAllDayHr(sleepObj = null, fitnessObj = null, extBio = null) {
     let saved = {};
     try {
       saved = JSON.parse(localStorage.getItem(this._getReportHrStorageKey()) || '{}');
     } catch {}
-    const restVal = saved.resting_hr || (sleepObj && sleepObj.resting_hr ? sleepObj.resting_hr : '');
-    const avgVal = saved.all_day_avg_hr || (fitnessObj && fitnessObj.avg_workout_hr ? Math.round(fitnessObj.avg_workout_hr) : '');
-    const maxVal = saved.all_day_max_hr || '';
-    const hrvVal = saved.hrv_notes || '';
+    const bio = extBio || {};
+    const restVal = saved.resting_hr || bio.resting_hr || (sleepObj && sleepObj.resting_hr ? sleepObj.resting_hr : '');
+    const avgVal = saved.all_day_avg_hr || bio.hr_avg || bio.hr_day_avg || (fitnessObj && fitnessObj.avg_workout_hr ? Math.round(fitnessObj.avg_workout_hr) : '');
+    const maxVal = saved.all_day_max_hr || bio.hr_max || '';
+    const autoBioNote = [
+      bio.hrv_ms ? `HRV ${bio.hrv_ms} ms` : '',
+      bio.spo2_pct ? `SpO2 ${bio.spo2_pct}%${bio.spo2_lowest ? ` (Low ${bio.spo2_lowest}%)` : ''}` : '',
+      bio.bb_current || bio.bb_high ? `BB ${bio.bb_current || '--'}/100 (Peak ${bio.bb_high || '--'})` : '',
+      bio.stress_avg ? `Stress ${bio.stress_avg}/100` : ''
+    ].filter(Boolean).join(' · ');
+    const hrvVal = saved.hrv_notes || autoBioNote || '';
 
     const elRest = document.getElementById('reportHrRest');
     const elAvg = document.getElementById('reportHrAllDayAvg');
@@ -2424,18 +2431,22 @@ class FYNApp {
     lines.push(`- Zinc: ${Number((m.zinc || 0).toFixed(1))} / ${rda.zinc} mg | Sodium: ${Math.round(m.sodium || 0)} / ${rda.sodium} mg | Potassium: ${Math.round(m.potassium || 0)} / ${rda.potassium} mg`);
     lines.push(`- Phosphorus: ${Math.round(m.phosphorus || 0)} / ${rda.phosphorus || 700} mg | Cholesterol: ${Math.round(m.cholesterol || 0)} / ${rda.cholesterol} mg | B12: ${Number((m.b12 || 0).toFixed(2))} / ${rda.b12} mcg | Vit D: ${Math.round(m.vitD || 0)} / ${rda.vitD || 600} IU`);
     lines.push('');
-    lines.push(`4. HEART RATE, GARMIN BIOMETRICS, SLEEP ARCHITECTURE & WORKOUT OUTPUT:`);
-    lines.push(`- Heart Rate & Recovery: Sleep Resting HR: ${hr.resting_hr || s?.resting_hr || '--'} bpm | All-Day Avg HR: ${hr.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm | All-Day Max HR: ${hr.all_day_max_hr || snap.apple_biometrics?.hr_max || '--'} bpm | HRV/Stress: ${snap.apple_biometrics?.hrv_ms ? `${snap.apple_biometrics.hrv_ms} ms` : (hr.hrv_notes || '--')}`);
+    lines.push(`4. HEART RATE, GARMIN ALL-DAY BIOMETRICS, SLEEP ARCHITECTURE & WORKOUT OUTPUT:`);
+    const ab = snap.apple_biometrics || {};
+    lines.push(`- Heart Rate Profile: Resting HR: ${hr.resting_hr || ab.resting_hr || s?.resting_hr || '--'} bpm (7d Avg: ${ab.rhr_7d_avg || '--'} bpm) | All-Day Avg HR: ${hr.all_day_avg_hr || ab.hr_avg || Math.round(fit.avg_workout_hr || 0) || '--'} bpm (Daytime: ${ab.hr_day_avg || '--'} bpm, Sleep Avg: ${ab.hr_sleep_avg || '--'} bpm) | Range: ${ab.hr_min || '--'}–${hr.all_day_max_hr || ab.hr_max || '--'} bpm | Elevated >=100bpm: ${ab.hr_elevated_min || 0} min`);
     const bioExtras = [];
-    if (snap.apple_biometrics?.vo2_max) bioExtras.push(`VO2 Max: ${snap.apple_biometrics.vo2_max}`);
-    if (snap.apple_biometrics?.spo2_pct) bioExtras.push(`SpO2: ${snap.apple_biometrics.spo2_pct}%`);
-    if (snap.apple_biometrics?.respiratory_rate) bioExtras.push(`Resp Rate: ${snap.apple_biometrics.respiratory_rate} br/min`);
-    if (snap.apple_biometrics?.basal_kcal) bioExtras.push(`Basal Burn: ${snap.apple_biometrics.basal_kcal} kcal`);
-    if (snap.apple_biometrics?.flights_climbed) bioExtras.push(`Flights: ${snap.apple_biometrics.flights_climbed}`);
-    if (snap.apple_biometrics?.exercise_min) bioExtras.push(`Exercise Min: ${snap.apple_biometrics.exercise_min}m`);
-    if (bioExtras.length) lines.push(`- Extended Watch Biometrics: ${bioExtras.join(' | ')}`);
+    if (ab.spo2_pct) bioExtras.push(`SpO2 Avg: ${ab.spo2_pct}% (Sleep Avg: ${ab.spo2_sleep_avg || '--'}%, Lowest: ${ab.spo2_lowest || '--'}%, Latest: ${ab.spo2_latest || '--'}%, 7d Avg: ${ab.spo2_7d_avg || '--'}%)`);
+    if (ab.bb_current || ab.bb_high) bioExtras.push(`Body Battery: ${ab.bb_current || '--'}/100 (Peak: ${ab.bb_high || '--'}, Low: ${ab.bb_low || '--'}, Charged: +${ab.bb_charged || 0}, Drained: -${ab.bb_drained || 0})`);
+    if (ab.stress_avg) bioExtras.push(`All-Day Stress: Avg ${ab.stress_avg}/100 (Max: ${ab.stress_max || '--'}, Rest: ${ab.stress_rest_min || 0}m, Low: ${ab.stress_low_min || 0}m, Med: ${ab.stress_med_min || 0}m, High: ${ab.stress_high_min || 0}m)`);
+    if (ab.hrv_ms) bioExtras.push(`HRV: ${ab.hrv_ms} ms`);
+    if (ab.vo2_max) bioExtras.push(`VO2 Max: ${ab.vo2_max}${ab.fitness_age ? ` (Fitness Age ${ab.fitness_age})` : ''}`);
+    if (ab.training_load) bioExtras.push(`Weekly Load: ${ab.training_load}`);
+    if (ab.respiratory_rate) bioExtras.push(`Respiration: ${ab.respiratory_rate}/min (Range ${ab.resp_min || '--'}–${ab.resp_max || '--'})`);
+    if (ab.garmin_total_kcal || ab.basal_kcal) bioExtras.push(`Garmin Burn: ${ab.garmin_total_kcal || ((fit.total_active_burn || 0) + (ab.basal_kcal || 0))} total kcal (Basal: ${ab.basal_kcal || '--'} kcal)`);
+    if (ab.active_min || ab.sedentary_min) bioExtras.push(`Day Split: ${ab.active_min || 0}m active vs ${ab.sedentary_min ? `${(ab.sedentary_min / 60).toFixed(1)}h` : '--'} sedentary`);
+    if (bioExtras.length) lines.push(`- Extended Watch Telemetry: ${bioExtras.join(' | ')}`);
     lines.push(`- Sleep: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
-    lines.push(`- Activity & Burn: ${fit.total_active_burn || 0} / ${snap.targets?.burn_goal || 600} kcal burned | ${fit.total_steps || 0} / ${snap.targets?.steps || 10000} steps | ${(fit.total_distance || 0).toFixed(1)} km`);
+    lines.push(`- Activity & Burn: ${fit.total_active_burn || 0} / ${snap.targets?.burn_goal || snap.targets?.burn_kcal || 600} kcal active | ${fit.total_steps || 0} / ${snap.targets?.steps || 10000} steps | ${(fit.total_distance || 0).toFixed(1)} km`);
     if (snap.workouts.length > 0) {
       snap.workouts.forEach((wo, i) => {
         lines.push(`  Workout ${i + 1}: ${wo.activity_type || 'Training'} (${wo.duration_mins || 0} min, ${wo.calories_burned || 0} kcal, Avg HR ${wo.avg_hr || '--'} bpm, ${wo.steps || 0} steps)`);
@@ -2448,7 +2459,7 @@ class FYNApp {
     lines.push(`- Latest Blood Work: ${med.latest_blood_test ? `${med.latest_blood_test.start_date} - ${med.latest_blood_test.title}: ${med.latest_blood_test.notes || ''}` : 'None recorded'}`);
     lines.push('');
     lines.push(`=== REQUEST FOR GEMINI CLINICAL COACH ===`);
-    lines.push(`Please analyze my full day above: (1) Audit every meal & ingredient for true calorie/protein density, digestion/fiber timing, and micronutrient gaps; (2) Give concrete ingredient quantity tweaks so I hit high protein without sacrificing taste; (3) Evaluate my Sleep + Resting HR + All-Day HR + HRV recovery readiness; and (4) Design my exact next-day meal & workout plan with exact gram quantities tailored to my Indian diet & body composition goal.`);
+    lines.push(`Please analyze my full day above: (1) Audit every meal & ingredient for true calorie/protein density, digestion/fiber timing, and micronutrient gaps; (2) Give concrete ingredient quantity tweaks so I hit high protein without sacrificing taste; (3) Evaluate my Garmin All-Day HR, Resting HR vs 7d baseline, SpO2 (including any overnight nadir dips), Body Battery, Stress, Sedentary vs Active hours, and Sleep Stages; and (4) Design my exact next-day meal & movement improvement plan tailored to my Indian diet & fat-loss goal.`);
     return lines.join('\n');
   }
 
@@ -2465,7 +2476,7 @@ class FYNApp {
         this.apiFetch('/api/medical').catch(() => ({ items: [] }))
       ]);
 
-      const hrStats = this.loadReportAllDayHr(data.sleep || {}, data.fitness || {});
+      const hrStats = this.loadReportAllDayHr(data.sleep || {}, data.fitness || {}, data.apple_biometrics || {});
       const allMeds = medRes?.items || [];
       const snap = this._collectDetailedReportSnapshot(
         data,
@@ -2515,10 +2526,10 @@ class FYNApp {
           </div>
 
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
-            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Garmin &amp; Heart Rate</div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Garmin, HR &amp; Recovery</div>
             <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${fit.total_active_burn || 0} kcal · ${hrStats.resting_hr || snap.apple_biometrics?.resting_hr || s?.resting_hr || '--'} bpm Rest</div>
             <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
-              Avg HR: ${hrStats.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm · ${fit.total_steps || 0} steps${snap.apple_biometrics?.hrv_ms ? ` · HRV: ${snap.apple_biometrics.hrv_ms}ms` : ''}${snap.apple_biometrics?.spo2_pct ? ` · SpO2: ${snap.apple_biometrics.spo2_pct}%` : ''}${snap.apple_biometrics?.vo2_max ? ` · VO2: ${snap.apple_biometrics.vo2_max}` : ''}
+              Day Avg HR: ${hrStats.all_day_avg_hr || snap.apple_biometrics?.hr_avg || '--'} bpm · ${(fit.total_steps || 0).toLocaleString()} steps${snap.apple_biometrics?.spo2_pct ? ` · SpO2 ${snap.apple_biometrics.spo2_pct}%${snap.apple_biometrics?.spo2_lowest ? ` (Low ${snap.apple_biometrics.spo2_lowest}%)` : ''}` : ''}${snap.apple_biometrics?.bb_current || snap.apple_biometrics?.bb_high ? ` · BB ${snap.apple_biometrics.bb_current || '--'}/100` : ''}${snap.apple_biometrics?.stress_avg ? ` · Stress ${snap.apple_biometrics.stress_avg}` : ''}${snap.apple_biometrics?.vo2_max ? ` · VO2 ${snap.apple_biometrics.vo2_max}` : ''}
             </div>
           </div>
 
@@ -2643,7 +2654,48 @@ class FYNApp {
               </div>
             `).join('');
 
+        const gInsights = typeof this._buildGarminAuditInsights === 'function'
+          ? this._buildGarminAuditInsights(snap)
+          : { tiles: [], narrative: [], improvements: [] };
+
+        const garminAuditPanelHtml = `
+          <div class="panel-box" id="reportGarminTelemetryPanel">
+            <div class="panel-box-header" style="margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+              <div>
+                <h3 style="margin: 0;">All-Day Garmin Telemetry, SpO2, Stress &amp; Recovery Audit</h3>
+                <p style="font-size: 0.76rem; color: var(--text-muted); margin: 0.2rem 0 0;">Live heart rate zones, overnight SpO2 nadir, Body Battery, all-day stress, sedentary split &amp; actionable improvements for ${this.selectedDate}.</p>
+              </div>
+              <button type="button" class="btn-secondary" onclick="app.navigate('apple-health')" style="font-size: 0.74rem; padding: 0.35rem 0.75rem;">⌚ Open Garmin Sync</button>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 0.7rem; margin-bottom: 0.9rem;">
+              ${gInsights.tiles.map(gt => `
+                <div style="padding: 0.75rem 0.9rem; background: var(--bg-elevated); border: 1px solid ${gt.alert ? 'rgba(239,68,68,0.4)' : 'rgba(56,189,248,0.22)'}; border-radius: 10px;">
+                  <div style="font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.06em; color: ${gt.alert ? '#ef4444' : '#38bdf8'}; font-weight: 700;">${esc(gt.label)}</div>
+                  <div style="font-size: 1.05rem; font-weight: 800; margin-top: 0.2rem;">${esc(gt.value)}</div>
+                  <div style="font-size: 0.74rem; color: var(--text-secondary); margin-top: 0.2rem; line-height: 1.4;">${esc(gt.sub)}</div>
+                </div>
+              `).join('')}
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.8rem;">
+              <div style="padding: 0.85rem 1rem; border-radius: 10px; background: var(--bg-elevated); border: 1px solid rgba(16,185,129,0.3);">
+                <div style="font-size: 0.76rem; font-weight: 800; color: #10b981; text-transform: uppercase; margin-bottom: 0.4rem;">Day Tracking &amp; Physiological Signals</div>
+                <ul style="margin: 0; padding-left: 1.1rem; font-size: 0.8rem; color: var(--text-secondary); line-height: 1.55;">
+                  ${gInsights.narrative.map(line => `<li>${esc(line)}</li>`).join('')}
+                </ul>
+              </div>
+              <div style="padding: 0.85rem 1rem; border-radius: 10px; background: var(--bg-elevated); border: 1px solid rgba(245,158,11,0.35);">
+                <div style="font-size: 0.76rem; font-weight: 800; color: #f59e0b; text-transform: uppercase; margin-bottom: 0.4rem;">Garmin-Driven Improvements for Today</div>
+                <ul style="margin: 0; padding-left: 1.1rem; font-size: 0.8rem; color: var(--text-secondary); line-height: 1.55;">
+                  ${gInsights.improvements.map(line => `<li>${esc(line)}</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+          </div>
+        `;
+
         detailContainer.innerHTML = `
+          ${garminAuditPanelHtml}
+
           <div class="panel-box">
             <div class="panel-box-header" style="margin-bottom: 0.75rem;">
               <div>
@@ -2674,7 +2726,7 @@ class FYNApp {
             <div style="display: flex; flex-direction: column; gap: 0.6rem;">
               ${workoutRowsHtml}
               <div style="font-size: 0.79rem; color: var(--text-secondary); padding: 0.65rem 0.85rem; background: var(--bg-elevated); border-radius: 10px; border: 1px solid var(--border-light);">
-                <strong>Recovery & Medical Context:</strong> Sleep Resting HR: <strong>${hrStats.resting_hr || s?.resting_hr || '--'} bpm</strong> · All-Day Avg HR: <strong>${hrStats.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm</strong> · All-Day Max HR: <strong>${hrStats.all_day_max_hr || '--'} bpm</strong>${hrStats.hrv_notes ? ` · HRV/Stress: <strong>${esc(hrStats.hrv_notes)}</strong>` : ''} · Meds Active: <strong>${activeMeds.length}</strong>${latestBlood ? ` · Blood Test (${esc(latestBlood.start_date)}): <strong>${esc(latestBlood.title)}</strong>` : ''}
+                <strong>Recovery & Medical Context:</strong> Sleep Resting HR: <strong>${hrStats.resting_hr || s?.resting_hr || '--'} bpm</strong> · All-Day Avg HR: <strong>${hrStats.all_day_avg_hr || snap.apple_biometrics?.hr_avg || Math.round(fit.avg_workout_hr || 0) || '--'} bpm</strong> · All-Day Max HR: <strong>${hrStats.all_day_max_hr || snap.apple_biometrics?.hr_max || '--'} bpm</strong>${snap.apple_biometrics?.spo2_pct ? ` · SpO2: <strong>${snap.apple_biometrics.spo2_pct}%</strong> (Low ${snap.apple_biometrics.spo2_lowest || '--'}%)` : ''}${snap.apple_biometrics?.bb_current ? ` · Body Battery: <strong>${snap.apple_biometrics.bb_current}/100</strong>` : ''}${snap.apple_biometrics?.stress_avg ? ` · Stress: <strong>${snap.apple_biometrics.stress_avg}/100</strong>` : ''} · Meds Active: <strong>${activeMeds.length}</strong>${latestBlood ? ` · Blood Test (${esc(latestBlood.start_date)}): <strong>${esc(latestBlood.title)}</strong>` : ''}
               </div>
             </div>
           </div>
@@ -2717,6 +2769,139 @@ class FYNApp {
     }
   }
 
+  _buildGarminAuditInsights(snap) {
+    const ab = snap.apple_biometrics || {};
+    const fit = snap.fitness || {};
+    const s = snap.sleep || {};
+    const hr = snap.hr || {};
+    const f = snap.foodTotals || {};
+    const c = snap.clinical || {};
+    const t = snap.targets || {};
+
+    const restHr = Number(hr.resting_hr || ab.resting_hr || s?.resting_hr || 0);
+    const dayAvgHr = Number(hr.all_day_avg_hr || ab.hr_avg || 0);
+    const awakeHr = Number(ab.hr_day_avg || 0);
+    const sleepHr = Number(ab.hr_sleep_avg || 0);
+    const maxHr = Number(hr.all_day_max_hr || ab.hr_max || 0);
+    const minHr = Number(ab.hr_min || 0);
+    const rhr7 = Number(ab.rhr_7d_avg || 0);
+
+    const spo2Avg = Number(ab.spo2_pct || 0);
+    const spo2Low = Number(ab.spo2_lowest || 0);
+    const spo2Sleep = Number(ab.spo2_sleep_avg || 0);
+    const spo2Latest = Number(ab.spo2_latest || 0);
+
+    const bbCurr = Number(ab.bb_current || 0);
+    const bbHigh = Number(ab.bb_high || 0);
+    const bbLow = Number(ab.bb_low || 0);
+    const bbChg = Number(ab.bb_charged || 0);
+    const bbDrn = Number(ab.bb_drained || 0);
+
+    const stressAvg = Number(ab.stress_avg || 0);
+    const stressMax = Number(ab.stress_max || 0);
+    const stressRest = Number(ab.stress_rest_min || 0);
+    const stressHigh = Number(ab.stress_high_min || 0);
+
+    const activeMin = Number(ab.active_min || ab.exercise_min || 0);
+    const sedMin = Number(ab.sedentary_min || 0);
+    const steps = Number(fit.total_steps || 0);
+    const stepGoal = Number(t.steps || 10000);
+    const actBurn = Number(fit.total_active_burn || 0);
+    const totBurn = Number(ab.garmin_total_kcal || (actBurn + Number(ab.basal_kcal || 0)) || 0);
+
+    const tiles = [
+      {
+        label: 'HEART RATE (ALL-DAY & REST)',
+        value: dayAvgHr ? `${dayAvgHr} bpm avg · ${restHr || '--'} rest` : (restHr ? `${restHr} bpm rest` : 'Not synced'),
+        sub: dayAvgHr || restHr
+          ? `Awake ${awakeHr || '--'} · Sleep ${sleepHr || '--'} · Range ${minHr || '--'}–${maxHr || '--'} bpm${rhr7 ? ` · 7d RHR ${rhr7}` : ''}`
+          : 'Sync Garmin on laptop to pull all-day HR',
+        alert: rhr7 > 0 && restHr >= rhr7 + 4
+      },
+      {
+        label: 'BLOOD OXYGEN (SpO2) & BREATH',
+        value: spo2Avg ? `${spo2Avg}% avg${spo2Low ? ` · ${spo2Low}% low` : ''}` : 'Not synced',
+        sub: spo2Avg
+          ? `Sleep Avg ${spo2Sleep || spo2Avg}% · Latest ${spo2Latest || '--'}% · Resp ${ab.respiratory_rate || '--'}/min (${ab.resp_min || '--'}–${ab.resp_max || '--'})`
+          : 'Enable overnight Pulse Ox on Garmin',
+        alert: spo2Low > 0 && spo2Low < 88
+      },
+      {
+        label: 'BODY BATTERY (ENERGY)',
+        value: bbCurr || bbHigh ? `${bbCurr || '--'} / 100${bbHigh ? ` (Peak ${bbHigh})` : ''}` : 'Not synced',
+        sub: bbCurr || bbHigh
+          ? `Charged +${bbChg} · Drained -${bbDrn} · Floor ${bbLow || '--'}`
+          : 'Sync Garmin for Body Battery',
+        alert: bbCurr > 0 && bbCurr < 20
+      },
+      {
+        label: 'ALL-DAY STRESS BALANCE',
+        value: stressAvg ? `Avg ${stressAvg} / 100${stressMax ? ` (Max ${stressMax})` : ''}` : 'Not synced',
+        sub: stressAvg
+          ? `Rest ${stressRest}m · Low ${ab.stress_low_min || 0}m · Med ${ab.stress_med_min || 0}m · High ${stressHigh}m`
+          : 'Sync Garmin for stress telemetry',
+        alert: stressAvg >= 35 || stressHigh >= 60
+      },
+      {
+        label: 'ACTIVE VS SEDENTARY DAY',
+        value: `${steps.toLocaleString()} steps · ${activeMin}m active`,
+        sub: `Active Burn ${actBurn} kcal${totBurn ? ` (${totBurn} total kcal)` : ''}${sedMin ? ` · Sedentary ${(sedMin / 60).toFixed(1)}h` : ''}`,
+        alert: sedMin >= 480 && steps < stepGoal * 0.5
+      },
+      {
+        label: 'VO2 MAX & FITNESS AGE',
+        value: ab.vo2_max ? `VO2 ${ab.vo2_max}${ab.fitness_age ? ` · Age ${ab.fitness_age}` : ''}` : 'Pending',
+        sub: ab.training_load ? `Weekly Training Load: ${ab.training_load}` : (s?.total_hours ? `Sleep ${this.formatSleepDuration(s.total_hours)} (Score ${s.sleep_score || '--'})` : 'Sync Garmin watch'),
+        alert: false
+      }
+    ];
+
+    const narrative = [];
+    if (dayAvgHr || restHr) {
+      narrative.push(`Heart Rate tracked at ${restHr || '--'} bpm resting (7d baseline ${rhr7 || '--'} bpm), ${dayAvgHr || '--'} bpm all-day average, peaking at ${maxHr || '--'} bpm with ${ab.hr_elevated_min || 0} mins >=100 bpm.`);
+    }
+    if (spo2Avg) {
+      narrative.push(`SpO2 averaged ${spo2Avg}% overall and ${spo2Sleep || spo2Avg}% during sleep (lowest reading ${spo2Low || '--'}%, respiratory rate ${ab.respiratory_rate || '--'} br/min).`);
+    }
+    if (bbHigh || stressAvg) {
+      narrative.push(`Body Battery charged +${bbChg} overnight to peak ${bbHigh || '--'}/100 (currently ${bbCurr || '--'}/100, drained -${bbDrn}) under an average stress score of ${stressAvg || '--'}/100 (${stressRest}m restful vs ${stressHigh}m high stress).`);
+    }
+    if (totBurn || steps) {
+      const calDiff = totBurn && f.totalCalories ? Math.round(totBurn - f.totalCalories) : null;
+      narrative.push(`Total energy expenditure is ${totBurn || actBurn} kcal (${actBurn} kcal active across ${steps.toLocaleString()} steps & ${activeMin}m active vs ${sedMin ? `${(sedMin / 60).toFixed(1)}h sedentary` : 'sedentary pending'})${calDiff !== null ? ` — net daily balance ${calDiff >= 0 ? `-${calDiff}` : `+${Math.abs(calDiff)}`} kcal vs food intake` : ''}.`);
+    }
+    if (!narrative.length) {
+      narrative.push('No Garmin metrics synced for this date yet. Run Sync Garmin on your Mac to populate full-day heart rate, SpO2, Body Battery, stress, and sleep.');
+    }
+
+    const improvements = [];
+    if (spo2Low > 0 && spo2Low < 88) {
+      improvements.push(`Overnight SpO2 dipped to ${spo2Low}% (sleep avg ${spo2Sleep || spo2Avg}%): favor side-sleeping over back-sleeping, clear nasal congestion before bed, keep dinner 3h prior to sleep, and discuss with a doctor if dips <88% persist.`);
+    }
+    if (rhr7 > 0 && restHr >= rhr7 + 2) {
+      improvements.push(`Resting HR (${restHr} bpm) is +${restHr - rhr7} bpm above your 7-day average (${rhr7} bpm): increase water + electrolytes to 3.5L and protect 7.5–8h sleep tonight.`);
+    }
+    if (stressAvg >= 32 || stressHigh >= 45) {
+      improvements.push(`High sympathetic stress load (${stressAvg}/100 avg, ${stressHigh}m high stress): insert a 10-minute slow exhale breathing session or relaxed walk after work before dinner.`);
+    }
+    if (sedMin >= 420) {
+      improvements.push(`Sitting time hit ${(sedMin / 60).toFixed(1)} hours today: stand or walk 5 minutes every 60–90 minutes to lower post-meal glucose spikes.`);
+    }
+    const stepGap = Math.max(0, stepGoal - steps);
+    if (stepGap > 500) {
+      improvements.push(`Steps are ${stepGap.toLocaleString()} short of ${stepGoal.toLocaleString()} (${steps.toLocaleString()} done): a ${Math.round(stepGap / 110)}-minute brisk evening walk closes your fat-loss activity gap.`);
+    }
+    const pGap = Math.max(0, Math.round((c.protein || 165) - (f.totalProtein || 0)));
+    if (pGap > 15) {
+      improvements.push(`Protein intake is ${pGap}g below target (${f.totalProtein || 0}/${c.protein || 165}g): anchor your next meal with lean chicken breast, egg whites, Skyr, or Avvatar whey.`);
+    }
+    if (!improvements.length) {
+      improvements.push('All Garmin recovery, oxygen, stress, step, and nutrition markers look strong today — stick to your bedtime Isabgol + Chia protocol.');
+    }
+
+    return { tiles, narrative, improvements };
+  }
+
   _buildLocalClinicalDeepReview(snap) {
     const f = snap.foodTotals || {};
     const c = snap.clinical || {};
@@ -2724,6 +2909,7 @@ class FYNApp {
     const rda = snap.rda || {};
     const hr = snap.hr || {};
     const s = snap.sleep || {};
+    const ab = snap.apple_biometrics || {};
     const pGap = Math.max(0, Math.round((c.protein || 165) - (f.totalProtein || 0)));
     const fibGap = Math.max(0, Math.round((c.fiber || 30) - (f.totalFiber || 0)));
     const lowMicros = [];
@@ -2733,17 +2919,20 @@ class FYNApp {
     if ((m.zinc || 0) < (rda.zinc || 17) * 0.6) lowMicros.push(`Zinc (${Number((m.zinc || 0).toFixed(1))}/${rda.zinc}mg)`);
     if ((m.b12 || 0) < (rda.b12 || 2.4) * 0.6) lowMicros.push(`Vit B12 (${Number((m.b12 || 0).toFixed(2))}/${rda.b12}mcg)`);
 
-    const restHr = hr.resting_hr || s?.resting_hr;
-    const hrLine = restHr
-      ? `Resting HR is ${restHr} bpm (All-day avg ${hr.all_day_avg_hr || '--'} bpm) paired with ${s?.total_hours ? this.formatSleepDuration(s.total_hours) : 'unlogged'} sleep.`
-      : 'Log Sleep & Resting/All-Day HR above for recovery insights.';
+    const restHr = hr.resting_hr || ab.resting_hr || s?.resting_hr;
+    const avgHr = hr.all_day_avg_hr || ab.hr_avg;
+    const hrLine = restHr || avgHr
+      ? `Resting HR ${restHr || '--'} bpm (7d avg ${ab.rhr_7d_avg || '--'}), All-Day Avg HR ${avgHr || '--'} bpm, SpO2 ${ab.spo2_pct || '--'}% (low ${ab.spo2_lowest || '--'}%), Body Battery ${ab.bb_current || '--'}/100 (peak ${ab.bb_high || '--'}), Stress Avg ${ab.stress_avg || '--'}/100 paired with ${s?.total_hours ? this.formatSleepDuration(s.total_hours) : 'unlogged'} sleep.`
+      : 'Sync Garmin on your Mac for all-day Heart Rate, SpO2, Body Battery & Stress recovery insights.';
+    const gInsights = this._buildGarminAuditInsights(snap);
 
     return `
-      <div style="font-weight: 800; color: var(--gold-dark); margin-bottom: 0.5rem;">Clinical Precision Review (${snap.date}) — Local Fallback Engine</div>
-      <p style="margin: 0 0 0.5rem;"><strong>1. Macro & Digestion Audit:</strong> ${f.totalCalories}/${c.calories} kcal eaten. Protein is ${pGap > 0 ? `${pGap}g below target` : 'on target'}; Fiber is ${fibGap > 0 ? `${fibGap}g short (${f.totalFiber}/${c.fiber || 30}g) — add 15g chia seeds/psyllium or roasted bhindi/salad before dinner` : 'optimal for gut transit'}.</p>
-      <p style="margin: 0 0 0.5rem;"><strong>2. Micronutrient Gaps:</strong> ${lowMicros.length ? `Under 60% RDA: ${lowMicros.join(', ')}. Consider curd/paneer (Ca), spinach + lemon (Fe), pumpkin seeds/almonds (Mg/Zn).` : 'Balanced micronutrient coverage across core minerals.'}</p>
-      <p style="margin: 0 0 0.5rem;"><strong>3. Heart Rate & Sleep Recovery:</strong> ${hrLine}</p>
-      <p style="margin: 0; font-size: 0.78rem; color: var(--text-muted);"><em>For deep custom next-day meal plans from Google Gemini: paste an AI Studio API key above, OR click "Copy & Open Gemini Web" to paste your full report into gemini.google.com.</em></p>
+      <div style="font-weight: 800; color: var(--gold-dark); margin-bottom: 0.5rem;">Clinical Precision Review (${snap.date}) — Garmin + Nutrition Engine</div>
+      <p style="margin: 0 0 0.5rem;"><strong>1. Macro & Digestion Audit:</strong> ${f.totalCalories}/${c.calories} kcal eaten. Protein is ${pGap > 0 ? `${pGap}g below target` : 'on target'}; Fiber is ${fibGap > 0 ? `${fibGap}g short (${f.totalFiber}/${c.fiber || 30}g) — add soaked chia/isabgol or cooked veggies` : 'optimal for gut transit'}.</p>
+      <p style="margin: 0 0 0.5rem;"><strong>2. Micronutrient Gaps:</strong> ${lowMicros.length ? `Under 60% RDA: ${lowMicros.join(', ')}. Consider Skyr/curd (Ca), spinach + lemon (Fe), pumpkin seeds (Mg/Zn).` : 'Balanced micronutrient coverage across core minerals.'}</p>
+      <p style="margin: 0 0 0.5rem;"><strong>3. Garmin Cardiopulmonary & Recovery:</strong> ${hrLine}</p>
+      <p style="margin: 0 0 0.5rem;"><strong>4. Priority Improvements Today:</strong> ${gInsights.improvements.slice(0, 3).join(' • ')}</p>
+      <p style="margin: 0; font-size: 0.78rem; color: var(--text-muted);"><em>For deep custom next-day meal plans from Google Gemini: paste an AI Studio API key above, OR click "Copy & Open Gemini Web" to paste your full Garmin + Nutrition dossier into gemini.google.com.</em></p>
     `;
   }
 
@@ -18845,7 +19034,7 @@ class FYNApp {
 
   askBrainAboutAppleHealth() {
     this.navigate('ai-coach');
-    this.sendSuggestedPrompt('Analyze all my Garmin telemetry (Steps, Active & Basal Burn, Sleep Stages, Resting HR, HRV, VO2 Max, SpO2, Respiratory Rate, Weight) together with my active medical logs and meals, and tell me my exact recovery readiness & action plan for today.');
+    this.sendSuggestedPrompt('Analyze all my Garmin telemetry (Steps, Active & Total Burn, Sleep Stages, Resting HR vs 7d baseline, All-Day Avg/Max HR, SpO2 Avg & Lowest, Body Battery, All-Day Stress, Sedentary vs Active hours, VO2 Max, Fitness Age, Respiration & Weight) together with my meals and tell me how my day is going and exact improvements for tonight & tomorrow.');
   }
 
   async syncGarminFromPage() {
@@ -18905,16 +19094,18 @@ class FYNApp {
       }
 
       const tiles = [
-        { k: 'STEPS', v: (sum.totalSteps || 0).toLocaleString(), sub: 'Daily steps' },
-        { k: 'ACTIVE BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active burn' },
+        { k: 'STEPS & ACTIVE TIME', v: (sum.totalSteps || 0).toLocaleString(), sub: `${ext.active_min || ext.exercise_min || 0}m active · ${ext.sedentary_min ? `${(ext.sedentary_min / 60).toFixed(1)}h sedentary` : 'Daily steps'}` },
+        { k: 'ACTIVE & TOTAL BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.garmin_total_kcal ? `Total: ${ext.garmin_total_kcal} kcal (Basal ${ext.basal_kcal || '--'})` : (ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active burn') },
         { k: 'SLEEP & SCORE', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `Score ${slp.sleep_score || 0} · D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced' },
-        { k: 'RESTING HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.hr_max ? `Range ${ext.hr_min || '--'}–${ext.hr_max} bpm` : (sum.avgHr ? `Avg ${sum.avgHr} bpm` : 'Garmin HR') },
-        { k: 'HRV (SDNN)', v: ext.hrv_ms ? `${ext.hrv_ms} ms` : '—', sub: 'Recovery' },
-        { k: 'VO2 MAX', v: ext.vo2_max ? `${ext.vo2_max}` : '—', sub: 'Cardio fitness' },
-        { k: 'SpO2', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: 'Blood oxygen' },
-        { k: 'RESPIRATION', v: ext.respiratory_rate ? `${ext.respiratory_rate}/min` : '—', sub: 'Breathing rate' },
-        { k: 'DISTANCE & FLOORS', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: `${ext.flights_climbed || 0} floors · ${ext.exercise_min || 0}m active` },
-        { k: 'WEIGHT', v: wt ? `${wt.weight_kg} kg` : '—', sub: wt?.body_fat_pct ? `BF ${wt.body_fat_pct}% · Muscle ${wt.muscle_mass_kg || '--'} kg` : 'Scale' }
+        { k: 'ALL-DAY AVG HR', v: ext.hr_avg ? `${ext.hr_avg} bpm` : (sum.avgHr ? `${sum.avgHr} bpm` : '—'), sub: ext.hr_day_avg || ext.hr_sleep_avg ? `Awake ${ext.hr_day_avg || '--'} · Sleep ${ext.hr_sleep_avg || '--'} bpm · ${ext.hr_elevated_min || 0}m >=100` : '24h Watch HR' },
+        { k: 'RESTING HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.hr_max ? `Range ${ext.hr_min || '--'}–${ext.hr_max} bpm${ext.rhr_7d_avg ? ` · 7d ${ext.rhr_7d_avg}` : ''}` : 'Garmin RHR' },
+        { k: 'SpO2 (OXYGEN)', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: ext.spo2_lowest ? `Low ${ext.spo2_lowest}% · Sleep ${ext.spo2_sleep_avg || ext.spo2_pct}% · Latest ${ext.spo2_latest || '--'}%` : 'Blood oxygen' },
+        { k: 'BODY BATTERY', v: ext.bb_current || ext.bb_high ? `${ext.bb_current || '--'} / 100` : '—', sub: ext.bb_high ? `Peak ${ext.bb_high} · Low ${ext.bb_low || '--'} · +${ext.bb_charged || 0} / -${ext.bb_drained || 0}` : 'Energy reserve' },
+        { k: 'ALL-DAY STRESS', v: ext.stress_avg ? `${ext.stress_avg} / 100` : '—', sub: ext.stress_avg ? `Max ${ext.stress_max || '--'} · Rest ${ext.stress_rest_min || 0}m · High ${ext.stress_high_min || 0}m` : 'Autonomic load' },
+        { k: 'VO2 MAX & AGE', v: ext.vo2_max ? `${ext.vo2_max}` : '—', sub: ext.fitness_age ? `Fitness Age ${ext.fitness_age}${ext.training_load ? ` · Load ${ext.training_load}` : ''}` : 'Cardio fitness' },
+        { k: 'RESPIRATION', v: ext.respiratory_rate ? `${ext.respiratory_rate}/min` : '—', sub: ext.resp_min || ext.resp_max ? `Range ${ext.resp_min || '--'}–${ext.resp_max || '--'}/min` : 'Breathing rate' },
+        { k: 'DISTANCE & WEIGHT', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: wt ? `Weight: ${wt.weight_kg} kg${wt.body_fat_pct ? ` (${wt.body_fat_pct}% BF)` : ''}` : 'Garmin distance' },
+        { k: 'HRV (SDNN)', v: ext.hrv_ms ? `${ext.hrv_ms} ms` : '—', sub: ext.bp_systolic ? `BP ${ext.bp_systolic}/${ext.bp_diastolic}` : 'Overnight HRV' }
       ];
 
       gridEl.innerHTML = tiles.map(t => `
@@ -18985,10 +19176,11 @@ class FYNApp {
                   <th style="padding:0.5rem;">STEPS</th>
                   <th style="padding:0.5rem;">BURN</th>
                   <th style="padding:0.5rem;">SLEEP</th>
-                  <th style="padding:0.5rem;">REST HR</th>
-                  <th style="padding:0.5rem;">HRV / VO2</th>
-                  <th style="padding:0.5rem;">SpO2</th>
-                  <th style="padding:0.5rem;">WEIGHT</th>
+                  <th style="padding:0.5rem;">REST / AVG HR</th>
+                  <th style="padding:0.5rem;">BODY BATTERY</th>
+                  <th style="padding:0.5rem;">STRESS</th>
+                  <th style="padding:0.5rem;">SpO2 (LOW)</th>
+                  <th style="padding:0.5rem;">VO2 / WT</th>
                 </tr>
               </thead>
               <tbody>
@@ -18998,10 +19190,11 @@ class FYNApp {
                     <td style="padding:0.55rem 0.5rem;">${(d.steps || 0).toLocaleString()}</td>
                     <td style="padding:0.55rem 0.5rem;">${d.active_kcal || 0} kcal</td>
                     <td style="padding:0.55rem 0.5rem;">${d.sleep_hours ? `${this.formatSleepDuration(d.sleep_hours)} (${d.sleep_score})` : '—'}</td>
-                    <td style="padding:0.55rem 0.5rem;">${d.resting_hr ? `${d.resting_hr} bpm` : '—'}</td>
-                    <td style="padding:0.55rem 0.5rem;">${[d.hrv_ms ? `${d.hrv_ms}ms` : '', d.vo2_max ? `VO2 ${d.vo2_max}` : ''].filter(Boolean).join(' / ') || '—'}</td>
-                    <td style="padding:0.55rem 0.5rem;">${d.spo2_pct ? `${d.spo2_pct}%` : '—'}</td>
-                    <td style="padding:0.55rem 0.5rem;">${d.weight_kg ? `${d.weight_kg} kg` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.resting_hr ? `${d.resting_hr}` : '—'} / ${d.avg_hr ? `${d.avg_hr} bpm` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.bb_current || d.bb_high ? `${d.bb_current || '--'} (Pk ${d.bb_high || '--'})` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.stress_avg ? `${d.stress_avg}/100` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${d.spo2_pct ? `${d.spo2_pct}%${d.spo2_lowest ? ` (${d.spo2_lowest}%)` : ''}` : '—'}</td>
+                    <td style="padding:0.55rem 0.5rem;">${[d.vo2_max ? `VO2 ${d.vo2_max}` : '', d.weight_kg ? `${d.weight_kg} kg` : ''].filter(Boolean).join(' · ') || '—'}</td>
                   </tr>
                 `).join('')}
               </tbody>

@@ -179,7 +179,17 @@ function stripAppleExtTag(notes) {
 
 function buildAppleExtNote(baseNote, ext = {}) {
   const clean = {};
-  const keys = ['hrv_ms', 'vo2_max', 'spo2_pct', 'respiratory_rate', 'basal_kcal', 'flights_climbed', 'exercise_min', 'hr_max', 'hr_min', 'body_fat_pct', 'lean_mass_kg'];
+  const keys = [
+    'hrv_ms', 'vo2_max', 'fitness_age', 'training_load',
+    'spo2_pct', 'spo2_lowest', 'spo2_latest', 'spo2_sleep_avg', 'spo2_7d_avg',
+    'respiratory_rate', 'resp_min', 'resp_max',
+    'basal_kcal', 'garmin_total_kcal', 'flights_climbed', 'exercise_min', 'active_min', 'sedentary_min',
+    'hr_avg', 'hr_day_avg', 'hr_sleep_avg', 'rhr_7d_avg', 'hr_max', 'hr_min', 'hr_elevated_min',
+    'bb_current', 'bb_high', 'bb_low', 'bb_charged', 'bb_drained', 'bb_sleep',
+    'stress_avg', 'stress_max', 'stress_rest_min', 'stress_low_min', 'stress_med_min', 'stress_high_min',
+    'hydration_ml', 'bp_systolic', 'bp_diastolic',
+    'body_fat_pct', 'lean_mass_kg'
+  ];
   for (const k of keys) {
     const val = Number(ext[k] || 0);
     if (val > 0) clean[k] = Number.isInteger(val) ? val : +val.toFixed(1);
@@ -190,9 +200,15 @@ function buildAppleExtNote(baseNote, ext = {}) {
 
 function extractAppleExtendedMetrics(fitRows = [], sleepRows = [], weightRows = []) {
   const out = {
-    hrv_ms: 0, vo2_max: 0, spo2_pct: 0, respiratory_rate: 0,
-    basal_kcal: 0, flights_climbed: 0, exercise_min: 0,
-    hr_avg: 0, hr_max: 0, hr_min: 0, distance_km: 0, resting_hr: 0,
+    hrv_ms: 0, vo2_max: 0, fitness_age: 0, training_load: 0,
+    spo2_pct: 0, spo2_lowest: 0, spo2_latest: 0, spo2_sleep_avg: 0, spo2_7d_avg: 0,
+    respiratory_rate: 0, resp_min: 0, resp_max: 0,
+    basal_kcal: 0, garmin_total_kcal: 0, flights_climbed: 0, exercise_min: 0, active_min: 0, sedentary_min: 0,
+    hr_avg: 0, hr_day_avg: 0, hr_sleep_avg: 0, rhr_7d_avg: 0, hr_max: 0, hr_min: 0, hr_elevated_min: 0,
+    distance_km: 0, resting_hr: 0,
+    bb_current: 0, bb_high: 0, bb_low: 0, bb_charged: 0, bb_drained: 0, bb_sleep: 0,
+    stress_avg: 0, stress_max: 0, stress_rest_min: 0, stress_low_min: 0, stress_med_min: 0, stress_high_min: 0,
+    hydration_ml: 0, bp_systolic: 0, bp_diastolic: 0,
     body_fat_pct: 0, lean_mass_kg: 0
   };
   const allRows = [...(fitRows || []), ...(sleepRows || []), ...(weightRows || [])]
@@ -337,15 +353,21 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       sleepScore = sleep.sleep_score || Math.min(100, Math.round(((parseFloat(sleep.total_hours)) / 8.0) * 100));
     }
 
-    // 4. Recovery Score — Based on verified habits, medical compliance, sleep, and Apple Health HRV/SpO2
+    // 4. Recovery Score — Based on Sleep, Body Battery, Stress Balance, Habits, Meds, SpO2 & HRV
     let recoveryScore = 0;
     const habitsPct = (habitsTotal > 0) ? Math.round((habitsDone / habitsTotal) * 100) : 0;
-    if (sleepScore > 0 || habitsDone > 0 || activeMeds.length > 0 || appleExt.hrv_ms > 0) {
-      const sleepWeight = sleepScore > 0 ? sleepScore * 0.5 : 0;
-      const habitWeight = habitsPct * 0.35;
-      const medBonus = activeMeds.length > 0 ? 15 : 0;
-      const hrvBonus = appleExt.hrv_ms >= 50 ? 8 : (appleExt.hrv_ms >= 35 ? 4 : 0);
-      recoveryScore = Math.min(100, Math.round(sleepWeight + habitWeight + medBonus + hrvBonus));
+    const hasGarminRec = sleepScore > 0 || habitsDone > 0 || activeMeds.length > 0 || appleExt.hrv_ms > 0 || appleExt.bb_high > 0 || appleExt.stress_avg > 0;
+    if (hasGarminRec) {
+      const sleepWeight = sleepScore > 0 ? sleepScore * 0.42 : 0;
+      const habitWeight = habitsPct * 0.25;
+      const bbBonus = appleExt.bb_high >= 75 ? 14 : (appleExt.bb_high >= 50 ? 9 : (appleExt.bb_high > 0 ? 4 : 0));
+      const stressBonus = appleExt.stress_avg > 0
+        ? (appleExt.stress_avg <= 25 ? 14 : (appleExt.stress_avg <= 35 ? 9 : 4))
+        : 0;
+      const medBonus = activeMeds.length > 0 ? 10 : 0;
+      const hrvBonus = appleExt.hrv_ms >= 50 ? 6 : (appleExt.hrv_ms >= 35 ? 3 : 0);
+      const spo2Penalty = (appleExt.spo2_lowest > 0 && appleExt.spo2_lowest < 85) ? -4 : 0;
+      recoveryScore = Math.max(10, Math.min(100, Math.round(sleepWeight + habitWeight + bbBonus + stressBonus + medBonus + hrvBonus + spo2Penalty)));
     }
 
     // Overall Score — Real weighted mathematical calculation
@@ -361,16 +383,17 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       ? `${foods.length} meals (${totalCal}/${targetCal} kcal, ${Math.round(totalProtein)}g protein)`
       : `0 meals logged (0/${targetCal} kcal) — Nutrition tracking pending`;
     const fitSummary = (fits.length > 0 || totalSteps > 0 || totalBurn > 0)
-      ? `${fits.length} activity log(s) (${totalBurn} kcal, ${totalSteps.toLocaleString()} steps${totalDistance > 0 ? `, ${totalDistance.toFixed(1)} km` : ''})`
+      ? `${totalBurn} active kcal (${appleExt.garmin_total_kcal ? `${appleExt.garmin_total_kcal} total burn, ` : ''}${totalSteps.toLocaleString()} steps${totalDistance > 0 ? `, ${totalDistance.toFixed(1)} km` : ''})`
       : (activeIllnesses.length > 0 ? `Clinical Bed Rest Active (${activeIllnesses[0].title})` : `0 workouts logged (0 steps)`);
     const bioBits = [
       appleExt.resting_hr ? `Rest HR ${appleExt.resting_hr} bpm` : '',
-      appleExt.hrv_ms ? `HRV ${appleExt.hrv_ms} ms` : '',
-      appleExt.spo2_pct ? `SpO2 ${appleExt.spo2_pct}%` : '',
-      appleExt.vo2_max ? `VO2Max ${appleExt.vo2_max}` : '',
-      appleExt.flights_climbed ? `${appleExt.flights_climbed} flights` : ''
+      appleExt.hr_avg ? `Day Avg HR ${appleExt.hr_avg} bpm` : '',
+      appleExt.spo2_pct ? `SpO2 ${appleExt.spo2_pct}%${appleExt.spo2_lowest ? ` (Low ${appleExt.spo2_lowest}%)` : ''}` : '',
+      appleExt.bb_current || appleExt.bb_high ? `BB ${appleExt.bb_current || '--'}/100 (Peak ${appleExt.bb_high || '--'})` : '',
+      appleExt.stress_avg ? `Stress ${appleExt.stress_avg}/100` : '',
+      appleExt.vo2_max ? `VO2Max ${appleExt.vo2_max}${appleExt.fitness_age ? ` · Age ${appleExt.fitness_age}` : ''}` : ''
     ].filter(Boolean);
-    const bioText = bioBits.length > 0 ? ` · Watch (${bioBits.join(', ')})` : '';
+    const bioText = bioBits.length > 0 ? ` · Garmin (${bioBits.join(', ')})` : '';
     const summaryText = `${medNotice}Daily Score: ${overallScore}/100 · ${foodSummary} · ${fitSummary}${bioText} · Habits: ${habitsDone}/${habitsTotal || 0} · Weight: ${curWeightKg} kg.`;
 
     const strengthsList = [];
@@ -384,43 +407,65 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       strengthsList.push(`${foods.length} planned meals tracked (${totalCal} kcal, ${Math.round(totalProtein)}g protein)`);
     }
     if (fits.length > 0 || totalBurn > 0) {
-      strengthsList.push(`Active training session (${totalBurn} kcal burned, ${totalSteps.toLocaleString()} steps)`);
+      strengthsList.push(`Garmin movement logged: ${totalBurn} active kcal burned (${totalSteps.toLocaleString()} steps${appleExt.active_min ? `, ${appleExt.active_min} active mins` : ''})`);
     }
     if (sleep && parseFloat(sleep.total_hours || 0) > 0) {
       const totM = Math.round(parseFloat(sleep.total_hours) * 60);
       const sh = Math.floor(totM / 60);
       const sm = totM % 60;
       const sleepFmt = sh > 0 ? `${sh}h ${sm}m` : `${sm}m`;
-      strengthsList.push(`Restorative sleep telemetry logged (${sleepFmt}, score ${sleepScore})`);
+      strengthsList.push(`Sleep telemetry logged (${sleepFmt}, score ${sleepScore}${appleExt.bb_charged ? `, Body Battery +${appleExt.bb_charged}` : ''})`);
     }
-    if (appleExt.hrv_ms > 0 || appleExt.vo2_max > 0 || appleExt.spo2_pct > 0) {
-      strengthsList.push(`Watch biometrics synced (${[appleExt.hrv_ms ? `HRV ${appleExt.hrv_ms} ms` : '', appleExt.spo2_pct ? `SpO2 ${appleExt.spo2_pct}%` : '', appleExt.vo2_max ? `VO2Max ${appleExt.vo2_max}` : ''].filter(Boolean).join(' · ')})`);
+    if (appleExt.vo2_max >= 45) {
+      strengthsList.push(`Strong aerobic engine: Garmin VO2 Max ${appleExt.vo2_max}${appleExt.fitness_age ? ` (Fitness Age ${appleExt.fitness_age})` : ''}`);
+    }
+    if (appleExt.stress_avg > 0 && appleExt.stress_avg <= 30) {
+      strengthsList.push(`Well-regulated autonomic stress today (Avg ${appleExt.stress_avg}/100 with ${appleExt.stress_rest_min || 0}m rest state)`);
+    }
+    if (appleExt.hr_avg > 0 || appleExt.spo2_pct > 0) {
+      strengthsList.push(`Full-day watch biometrics tracked (${[appleExt.hr_avg ? `Avg HR ${appleExt.hr_avg} bpm` : '', appleExt.spo2_pct ? `SpO2 ${appleExt.spo2_pct}%` : '', appleExt.respiratory_rate ? `Resp ${appleExt.respiratory_rate}/min` : ''].filter(Boolean).join(' · ')})`);
     }
     if (habitsDone > 0) {
       strengthsList.push(`${habitsDone}/${habitsTotal} daily protocol habits executed`);
     }
     if (strengthsList.length === 0) {
-      strengthsList.push('No logs recorded yet today. Log a meal, workout, or sleep to start tracking.');
+      strengthsList.push('No logs recorded yet today. Log a meal, workout, or sync Garmin to start tracking.');
     }
 
     const improvementsList = [];
     if (activeIllnesses.length > 0) {
       improvementsList.push(`Clinical Recovery Focus: Maintain 3.5-4L electrolyte hydration (ORS), light digestible nutrition, and adequate bed rest until ${activeIllnesses[0].title} resolves`);
     }
+    if (appleExt.spo2_lowest > 0 && appleExt.spo2_lowest < 88) {
+      improvementsList.push(`Overnight SpO2 dip detected (${appleExt.spo2_lowest}% min, ${appleExt.spo2_sleep_avg || appleExt.spo2_pct}% sleep avg): sleep on your side, keep nasal passages clear, avoid heavy food 3h before bed, and monitor recurring drops <88% clinically`);
+    }
+    if (appleExt.rhr_7d_avg > 0 && appleExt.resting_hr > appleExt.rhr_7d_avg + 2) {
+      improvementsList.push(`Resting HR slightly elevated (${appleExt.resting_hr} bpm vs ${appleExt.rhr_7d_avg} bpm 7d baseline): prioritize 3.5L hydration + electrolytes and aim for an earlier wind-down tonight`);
+    }
+    if (appleExt.stress_avg >= 32 || appleExt.stress_high_min >= 45) {
+      improvementsList.push(`Stress spikes detected (Avg ${appleExt.stress_avg}/100, Peak ${appleExt.stress_max || '--'}, ${appleExt.stress_high_min}m high stress): schedule a 10-min slow nasal-breathing reset or easy zone-1 walk`);
+    }
+    if (appleExt.sedentary_min >= 420 && activeIllnesses.length === 0) {
+      const sedH = (appleExt.sedentary_min / 60).toFixed(1);
+      improvementsList.push(`High sitting time (${sedH}h sedentary vs ${appleExt.active_min || 0}m active): break sitting every 60–90 mins with a 5-min walk to improve insulin sensitivity`);
+    }
     if ((foods.length === 0 || totalCal === 0) && activeIllnesses.length === 0) {
-      improvementsList.push(`No meals logged yet today. Track your meals to hit your ${targetCal.toLocaleString()} kcal and ${targetProtein}g protein target`);
+      improvementsList.push(`No meals logged yet today. Log meals toward your ${targetCal.toLocaleString()} kcal & ${targetProtein}g protein target`);
     } else if (totalProtein < targetProtein && activeIllnesses.length === 0) {
-      improvementsList.push(`Protein deficit: ${Math.round(targetProtein - totalProtein)}g protein needed to meet daily goal`);
+      improvementsList.push(`Protein gap: ${Math.round(targetProtein - totalProtein)}g protein remaining to protect lean muscle during fat loss`);
     }
     if (totalSteps < targetSteps && activeIllnesses.length === 0) {
-      improvementsList.push(`Step deficit: ${(targetSteps - totalSteps).toLocaleString()} steps remaining to hit your ${targetSteps.toLocaleString()} target`);
+      improvementsList.push(`Movement gap: ${(targetSteps - totalSteps).toLocaleString()} steps remaining (${Math.max(0, Math.round((targetSteps - totalSteps) / 110))} mins brisk walking) to clear your ${targetSteps.toLocaleString()} step goal`);
+    }
+    if (sleep && parseFloat(sleep.deep_hours || 0) > 0 && parseFloat(sleep.deep_hours || 0) < 1.0) {
+      improvementsList.push(`Deep sleep ran low (${sleep.deep_hours}h): finish dinner early, dim screens 45m before bed, and keep bedroom cool`);
     }
     if (habitsDone < habitsTotal) {
       const remH = habitsTotal - habitsDone;
       improvementsList.push(`${remH} daily protocol ${remH === 1 ? 'habit' : 'habits'} remaining for today`);
     }
     if (improvementsList.length === 0) {
-      improvementsList.push('Optimal physiological profile maintained. Proceed with evening gut motility protocol.');
+      improvementsList.push('Optimal physiological profile maintained across Garmin telemetry, nutrition & sleep. Keep up evening gut motility protocol.');
     }
 
     const auditPayload = {
@@ -520,8 +565,8 @@ Patient Telemetry & Profile:
 - Target Weight: ${settings.weight_target_kg || 74.0} kg
 - Daily Targets: Caloric Target: ${calorieTarget} kcal, Protein Target: ${proteinTarget}g, Steps Target: ${settings.step_target || 10000}
 - Today's Consumed: ${totalCalIn} kcal (${foods.length} meals logged), P: ${totalProtein}g, C: ${totalCarbs}g, F: ${totalFat}g, Fiber: ${totalFiber}g
-- Today's Output (Garmin): ${totalBurn} kcal active burn (${appleExt.basal_kcal ? `${appleExt.basal_kcal} kcal resting/basal burn, ` : ''}${totalSteps} steps, ${totalDistance.toFixed(1)} km, ${appleExt.flights_climbed || 0} flights, ${appleExt.exercise_min || 0} exercise min, ${fits.length} activity record(s))
-- Cardiopulmonary & Recovery: Resting HR ${appleExt.resting_hr || avgHr || '--'} bpm, All-Day Avg HR ${avgHr || '--'} bpm${appleExt.hr_max ? `, Max HR ${appleExt.hr_max} bpm` : ''}, HRV (SDNN) ${appleExt.hrv_ms ? `${appleExt.hrv_ms} ms` : '--'}, VO2 Max ${appleExt.vo2_max || '--'}, SpO2 ${appleExt.spo2_pct ? `${appleExt.spo2_pct}%` : '--'}, Respiratory Rate ${appleExt.respiratory_rate ? `${appleExt.respiratory_rate} br/min` : '--'}
+- Today's Output (Garmin): ${totalBurn} kcal active burn${appleExt.garmin_total_kcal ? ` (${appleExt.garmin_total_kcal} kcal total daily burn, BMR ${appleExt.basal_kcal || '--'} kcal)` : ''}, ${totalSteps} steps, ${totalDistance.toFixed(1)} km, Active ${appleExt.active_min || appleExt.exercise_min || 0} min vs Sedentary ${appleExt.sedentary_min ? `${Math.round(appleExt.sedentary_min / 60 * 10) / 10}h` : '--'}, ${fits.length} activity record(s)
+- Cardiopulmonary, Stress & Recovery: Resting HR ${appleExt.resting_hr || '--'} bpm (7d Avg: ${appleExt.rhr_7d_avg || '--'} bpm), All-Day Avg HR ${appleExt.hr_avg || avgHr || '--'} bpm (Awake ${appleExt.hr_day_avg || '--'}, Sleep ${appleExt.hr_sleep_avg || '--'}, Range ${appleExt.hr_min || '--'}–${appleExt.hr_max || '--'} bpm, Elevated >=100bpm: ${appleExt.hr_elevated_min || 0} min), SpO2 Avg ${appleExt.spo2_pct || '--'}% (Sleep ${appleExt.spo2_sleep_avg || '--'}%, Low ${appleExt.spo2_lowest || '--'}%, Latest ${appleExt.spo2_latest || '--'}%), Body Battery ${appleExt.bb_current || '--'}/100 (Peak ${appleExt.bb_high || '--'}, +${appleExt.bb_charged || 0}/-${appleExt.bb_drained || 0}), Stress Avg ${appleExt.stress_avg || '--'}/100 (Max ${appleExt.stress_max || '--'}, Rest ${appleExt.stress_rest_min || 0}m, High ${appleExt.stress_high_min || 0}m), VO2 Max ${appleExt.vo2_max || '--'} (Fitness Age ${appleExt.fitness_age || '--'}), Respiratory Rate ${appleExt.respiratory_rate ? `${appleExt.respiratory_rate}/min` : '--'} (Range ${appleExt.resp_min || '--'}–${appleExt.resp_max || '--'})
 - Today's Sleep: ${sleep ? `${sleep.total_hours}h (score ${sleep.sleep_score}, Deep ${sleep.deep_hours}h, REM ${sleep.rem_hours}h, Light ${sleep.light_hours}h)` : 'Not yet logged'}
 - Protocols Executed: ${habitsDone}/${protocols.length} habits completed today
 - Active Illness / Medications / Blood Tests: Illnesses: ${activeIllnesses.map(x => x.title).join(', ') || 'None'} | Meds: ${activeMeds.map(x => x.title).join(', ') || 'None'} | Latest Lab: ${latestBlood ? `${latestBlood.start_date} ${latestBlood.title} (${latestBlood.notes || ''})` : bloodReports}
@@ -592,12 +637,13 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
         `  - **Lunch (before 4 PM):** Double-Chicken Quinoa Power Bowl (567 kcal, 62.2g P) / Chicken, Rajma & Brown Rice Skillet (683 kcal, 64.6g P) / Tandoori Chicken & Hummus Besan Wrap (592 kcal, 70.1g P)\n` +
         `  - **Dinner (light, grain-free):** Air-Fried Chicken, Lauki & Broccoli Bowl (424 kcal, 61.8g P) / Chicken, Egg White & Mushroom Skyr Curry (463 kcal, 67.6g P) / Chicken, Homemade Paneer & Soya Lauki Kebabs (542 kcal, 60.7g P)\n` +
         `  - **Before Bed:** 1/2 spoon isabgol + 1/2 spoon chia seeds + ashwagandha in 300ml water for bowel motility & recovery.`;
-    } else if (qLower.includes('apple') || qLower.includes('hrv') || qLower.includes('spo2') || qLower.includes('vo2') || qLower.includes('sleep') || qLower.includes('recovery') || qLower.includes('heart')) {
-      reply = `**FYN Coach — Apple Health & Cardiopulmonary Recovery:**\n\n` +
-        `• **Sleep Architecture:** ${sleep ? `${sleep.total_hours}h (Score ${sleep.sleep_score}/100 · Deep ${sleep.deep_hours}h · REM ${sleep.rem_hours}h)` : 'Not logged today'}\n` +
-        `• **Heart & HRV:** Resting HR **${appleExt.resting_hr || avgHr || '--'} bpm** · All-Day Avg HR **${avgHr || '--'} bpm** · HRV (SDNN) **${appleExt.hrv_ms ? `${appleExt.hrv_ms} ms` : 'Not synced yet'}**\n` +
-        `• **Oxygen & Cardiorespiratory:** SpO2 **${appleExt.spo2_pct ? `${appleExt.spo2_pct}%` : '--'}** · VO2 Max **${appleExt.vo2_max || '--'}** · Respiratory Rate **${appleExt.respiratory_rate ? `${appleExt.respiratory_rate} br/min` : '--'}**\n` +
-        `• **Daily Movement:** **${totalSteps.toLocaleString()} steps** · **${totalBurn} kcal** active burn${appleExt.basal_kcal ? ` · ${appleExt.basal_kcal} kcal resting` : ''} · **${totalDistance.toFixed(1)} km** · **${appleExt.flights_climbed || 0} flights**`;
+    } else if (qLower.includes('apple') || qLower.includes('garmin') || qLower.includes('hrv') || qLower.includes('spo2') || qLower.includes('vo2') || qLower.includes('sleep') || qLower.includes('recovery') || qLower.includes('heart') || qLower.includes('stress') || qLower.includes('battery')) {
+      reply = `**FYN Coach — Garmin Telemetry & Cardiopulmonary Recovery:**\n\n` +
+        `• **Sleep Architecture:** ${sleep ? `${sleep.total_hours}h (Score ${sleep.sleep_score}/100 · Deep ${sleep.deep_hours}h · REM ${sleep.rem_hours}h · Light ${sleep.light_hours}h)` : 'Not logged today'}\n` +
+        `• **All-Day & Resting Heart Rate:** Resting HR **${appleExt.resting_hr || '--'} bpm** (7d avg: ${appleExt.rhr_7d_avg || '--'}) · All-Day Avg **${appleExt.hr_avg || avgHr || '--'} bpm** (Awake ${appleExt.hr_day_avg || '--'}, Sleep ${appleExt.hr_sleep_avg || '--'}, Range ${appleExt.hr_min || '--'}–${appleExt.hr_max || '--'} bpm)\n` +
+        `• **Blood Oxygen & Breathing:** SpO2 Avg **${appleExt.spo2_pct ? `${appleExt.spo2_pct}%` : '--'}** (Sleep Avg **${appleExt.spo2_sleep_avg || '--'}%** · Lowest **${appleExt.spo2_lowest || '--'}%**) · Respiration **${appleExt.respiratory_rate ? `${appleExt.respiratory_rate}/min` : '--'}** · VO2 Max **${appleExt.vo2_max || '--'}**${appleExt.fitness_age ? ` (Fitness Age **${appleExt.fitness_age}**)` : ''}\n` +
+        `• **Body Battery & Stress:** Body Battery **${appleExt.bb_current || '--'}/100** (Peak **${appleExt.bb_high || '--'}** · Charged **+${appleExt.bb_charged || 0}** · Drained **-${appleExt.bb_drained || 0}**) · Stress Avg **${appleExt.stress_avg || '--'}/100** (Rest **${appleExt.stress_rest_min || 0}m** vs High **${appleExt.stress_high_min || 0}m**)\n` +
+        `• **Daily Movement:** **${totalSteps.toLocaleString()} steps** · **${totalBurn} kcal** active burn${appleExt.garmin_total_kcal ? ` (${appleExt.garmin_total_kcal} total kcal)` : ''} · **${appleExt.active_min || 0}m active** / **${appleExt.sedentary_min ? `${(appleExt.sedentary_min / 60).toFixed(1)}h sedentary` : '--'}**`;
     } else if (qLower.includes('workout') || qLower.includes('training') || qLower.includes('exercise') || qLower.includes('gym') || qLower.includes('steps')) {
       reply = `**FYN Coach — Training & Cardiovascular Load:**\n\n` +
         `• **Sessions Today:** ${fits.length} workout sessions (${totalBurn.toLocaleString()} kcal active burn)\n` +
@@ -2001,17 +2047,49 @@ window.FYN_SUPABASE = {
         const extBio = {
           hrv_ms: rec.hrv_ms || 0,
           vo2_max: rec.vo2_max || 0,
+          fitness_age: rec.fitness_age || 0,
+          training_load: rec.training_load || 0,
           spo2_pct: rec.spo2_pct || 0,
+          spo2_lowest: rec.spo2_lowest || 0,
+          spo2_latest: rec.spo2_latest || 0,
+          spo2_sleep_avg: rec.spo2_sleep_avg || 0,
+          spo2_7d_avg: rec.spo2_7d_avg || 0,
           respiratory_rate: rec.respiratory_rate || 0,
+          resp_min: rec.resp_min || 0,
+          resp_max: rec.resp_max || 0,
           basal_kcal: rec.basal_kcal || 0,
+          garmin_total_kcal: rec.garmin_total_kcal || 0,
           flights_climbed: rec.flights_climbed || 0,
           exercise_min: rec.exercise_min || 0,
+          active_min: rec.active_min || 0,
+          sedentary_min: rec.sedentary_min || 0,
+          hr_avg: rec.hr_avg || 0,
+          hr_day_avg: rec.hr_day_avg || 0,
+          hr_sleep_avg: rec.hr_sleep_avg || 0,
+          rhr_7d_avg: rec.rhr_7d_avg || 0,
           hr_max: rec.hr_max || 0,
           hr_min: rec.hr_min || 0,
+          hr_elevated_min: rec.hr_elevated_min || 0,
+          bb_current: rec.bb_current || 0,
+          bb_high: rec.bb_high || 0,
+          bb_low: rec.bb_low || 0,
+          bb_charged: rec.bb_charged || 0,
+          bb_drained: rec.bb_drained || 0,
+          bb_sleep: rec.bb_sleep || 0,
+          stress_avg: rec.stress_avg || 0,
+          stress_max: rec.stress_max || 0,
+          stress_rest_min: rec.stress_rest_min || 0,
+          stress_low_min: rec.stress_low_min || 0,
+          stress_med_min: rec.stress_med_min || 0,
+          stress_high_min: rec.stress_high_min || 0,
+          hydration_ml: rec.hydration_ml || 0,
+          bp_systolic: rec.bp_systolic || 0,
+          bp_diastolic: rec.bp_diastolic || 0,
           body_fat_pct: rec.body_fat_pct || 0,
           lean_mass_kg: rec.lean_mass_kg || 0
         };
         const distKm = +(Number(rec.distance_km || 0)).toFixed(2);
+        const dayAvgHr = Math.round(Number(rec.hr_avg || rec.hr_day_avg || rhr || 0));
 
         if (totH > 0) {
           const score = Math.round(Number(slp.sleep_score || Math.min(98, Math.max(55, (Math.min(totH, 8) / 8) * 65 + Math.min(20, (deepH + remH) * 6) + 12))));
@@ -2029,7 +2107,7 @@ window.FYN_SUPABASE = {
           const note = buildAppleExtNote(`Apple Health Daily Sync: ${steps.toLocaleString()} steps • ${actCal} active kcal`, extBio);
           const estDur = Number(rec.exercise_min || 0) > 0 ? Math.round(Number(rec.exercise_min)) : (steps > 0 ? Math.max(15, Math.round(steps / 110)) : 30);
           const { data: exFit } = await sb.from('fitness_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).eq('activity_type', 'Apple Health Daily Activity').order('created_at', { ascending: false }).order('id', { ascending: false });
-          const payload = { user_id: activeUserId, activity_type: 'Apple Health Daily Activity', duration_min: estDur, calories_burned: actCal, avg_hr: rhr, distance_km: distKm, steps, notes: note, logged_date: dStr };
+          const payload = { user_id: activeUserId, activity_type: 'Apple Health Daily Activity', duration_min: estDur, calories_burned: actCal, avg_hr: dayAvgHr, distance_km: distKm, steps, notes: note, logged_date: dStr };
           await upsertLatestAppleSyncRow(sb, 'fitness_logs', exFit, payload);
           counts.fitness += 1;
         }
@@ -2143,13 +2221,21 @@ window.FYN_SUPABASE = {
           steps: fs.totalSteps,
           active_kcal: fs.totalOut,
           distance_km: fs.totalDistance,
-          avg_hr: fs.avgHr,
+          avg_hr: ex.hr_avg || fs.avgHr || 0,
+          hr_max: ex.hr_max || 0,
           sleep_hours: ds ? ds.total_hours : 0,
           sleep_score: ds ? ds.sleep_score : 0,
           resting_hr: ds?.resting_hr || ex.resting_hr || 0,
           hrv_ms: ex.hrv_ms || 0,
           vo2_max: ex.vo2_max || 0,
+          fitness_age: ex.fitness_age || 0,
           spo2_pct: ex.spo2_pct || 0,
+          spo2_lowest: ex.spo2_lowest || 0,
+          bb_current: ex.bb_current || 0,
+          bb_high: ex.bb_high || 0,
+          bb_charged: ex.bb_charged || 0,
+          bb_drained: ex.bb_drained || 0,
+          stress_avg: ex.stress_avg || 0,
           weight_kg: dw ? dw.weight_kg : 0
         };
       });
