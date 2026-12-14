@@ -18456,7 +18456,7 @@ class FYNApp {
     const tab = this._appleHealthTab || 'import';
     const rawUid = Number(this.currentUser?.id || 5);
     const canonicalUid = (rawUid === 3 || rawUid === 5) ? 5 : rawUid;
-    const sbAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xcmx5aGNnaWxtcW55bnZodW5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MjMxNTEsImV4cCI6MjExMTA5OTE1MX0.gJBweQQGwLqaxj5Uu35bgxQQkx_vfKmppoazebV0YqU';
+    const sbAnonKey = 'sb_publishable_lL-6D43-pOssH8hlE_ekvA_zLZT1Vg2';
     const fitnessEndpoint = 'https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/fitness_logs';
     const sleepEndpoint = 'https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/sleep_logs';
     const weightEndpoint = 'https://oqrlyhcgilmqnynvhunr.supabase.co/rest/v1/weight_logs';
@@ -18474,29 +18474,21 @@ class FYNApp {
     }, null, 2);
 
     this._appleShortcutFixPrompt = [
-      `Change Steps and Active Calories filters from "in the last 1 day" to "Start Date is Today". In Find Health Samples for Sleep, change the date filter from "Start Date is in the last 1 day" to "End Date is Today" AND add a filter where Value is not In Bed (count Asleep / Core / Deep / REM only so sleep is never doubled and yesterday's sleep is never re-logged before bedtime).`,
-      `Replace the single Get contents of URL action with TWO POST JSON requests (both using headers Content-Type: application/json and apikey: ${sbAnonKey}):`,
-      `1) POST to ${fitnessEndpoint} with JSON body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": 30, "calories_burned": ActiveCaloriesInt, "avg_hr": RestingHRInt, "distance_km": 0, "steps": StepsInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}`,
-      `2) POST to ${sleepEndpoint} with JSON body: {"user_id": ${canonicalUid}, "total_hours": SleepSum, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}`
+      `Send activity first: POST JSON to ${fitnessEndpoint} with headers Content-Type application/json and apikey ${sbAnonKey}. Body: user_id ${canonicalUid}, activity_type "Apple Health Daily Activity", duration_min 30, calories_burned ActiveKcalInt, avg_hr RestingHRInt, distance_km 0, steps StepsInt, notes "Apple Health Shortcut Sync", logged_date SyncDate.`,
+      `Next find Sleep samples from the last 18 hours where Value is Asleep, get Duration, sum and round to hundredths as SleepSum.`,
+      `Then POST JSON to ${sleepEndpoint} with the same headers. Body: user_id ${canonicalUid}, total_hours SleepSum, sleep_score 0, deep_hours 0, rem_hours 0, light_hours 0, resting_hr RestingHRInt, notes "Apple Health Shortcut Sync", logged_date SyncDate.`
     ].join('\n');
 
     this._appleShortcutFullPrompt = [
-      `Build a shortcut named "Sync to FYN":`,
-      `1. Format Current Date as yyyy-MM-dd (SyncDate).`,
-      `2. Find Health Samples: Steps (Start Date is Today), sum and round to Integer (StepsInt).`,
-      `3. Find Health Samples: Active Energy in kcal (Start Date is Today), sum and round to Integer (ActiveKcalInt).`,
-      `4. Find Health Samples: Walking + Running Distance in km (Start Date is Today), sum and round to Hundredths (DistKm).`,
-      `5. Find Health Samples: Flights Climbed (Start Date is Today), sum and round to Integer (FlightsInt).`,
-      `6. Find Health Samples: Apple Exercise Time in minutes (Start Date is Today), sum and round to Integer (ExMinInt).`,
-      `7. Find Health Samples: Resting Heart Rate (Latest 1), round to Integer (RestingHRInt).`,
-      `8. Find Health Samples: Heart Rate Variability (Latest 1), round to Integer (HrvMsInt).`,
-      `9. Find Health Samples: Blood Oxygen (Latest 1), round to Integer (Spo2Pct).`,
-      `10. Find Health Samples: Weight in kg (last 30 days, Latest 1), round to Tenths (WeightKg).`,
-      `11. Find Health Samples: Sleep (End Date is Today AND Value is not In Bed — Asleep / Core / Deep / REM only), get Duration and sum (SleepDuration).`,
-      `12. POST JSON to ${fitnessEndpoint} with headers Content-Type: application/json and apikey: ${sbAnonKey}, body: {"user_id": ${canonicalUid}, "activity_type": "Apple Health Daily Activity", "duration_min": ExMinInt, "calories_burned": ActiveKcalInt, "avg_hr": RestingHRInt, "distance_km": DistKm, "steps": StepsInt, "notes": "Apple Health Shortcut Sync [AH_EXT:{\\"hrv_ms\\":HrvMsInt,\\"spo2_pct\\":Spo2Pct,\\"flights_climbed\\":FlightsInt,\\"exercise_min\\":ExMinInt}]", "logged_date": SyncDate}.`,
-      `13. POST JSON to ${sleepEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "total_hours": SleepDuration, "sleep_score": 0, "deep_hours": 0, "rem_hours": 0, "light_hours": 0, "resting_hr": RestingHRInt, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
-      `14. POST JSON to ${weightEndpoint} with the same headers, body: {"user_id": ${canonicalUid}, "weight_kg": WeightKg, "notes": "Apple Health Shortcut Sync", "logged_date": SyncDate}.`,
-      `15. Show notification "Synced to FYN".`
+      `Build a daily Apple Health shortcut named "Sync to FYN":`,
+      `1. Get Current Date formatted as yyyy-MM-dd (SyncDate).`,
+      `2. Find Health Samples for Steps from today, sum and round to Integer (StepsInt).`,
+      `3. Find Health Samples for Active Energy in kcal from today, sum and round to Integer (ActiveKcalInt).`,
+      `4. Find Health Samples for Resting Heart Rate, latest 1, round to Integer (RestingHRInt).`,
+      `5. Send POST JSON to ${fitnessEndpoint} with headers Content-Type application/json and apikey ${sbAnonKey} and JSON keys: user_id=${canonicalUid}, activity_type="Apple Health Daily Activity", duration_min=30, calories_burned=ActiveKcalInt, avg_hr=RestingHRInt, distance_km=0, steps=StepsInt, notes="Apple Health Shortcut Sync", logged_date=SyncDate.`,
+      `6. Find Health Samples for Sleep from the last 18 hours where Value is Asleep, get Duration, sum and round to Hundredths (SleepSum).`,
+      `7. Send POST JSON to ${sleepEndpoint} with headers Content-Type application/json and apikey ${sbAnonKey} and JSON keys: user_id=${canonicalUid}, total_hours=SleepSum, sleep_score=0, deep_hours=0, rem_hours=0, light_hours=0, resting_hr=RestingHRInt, notes="Apple Health Shortcut Sync", logged_date=SyncDate.`,
+      `8. Show notification "Synced to FYN".`
     ].join('\n');
 
     const parsed = this._appleParsedDays;
