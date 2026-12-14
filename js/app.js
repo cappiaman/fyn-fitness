@@ -1712,7 +1712,27 @@ class FYNApp {
 
     container.innerHTML = plans.map(p => {
       const metrics = this.calculateWorkoutMetrics(p, w, mf);
-      const exItems = (p.exercises || []).map(ex => `<li>${ex}</li>`).join('');
+      const exItems = (p.exercises || []).map((ex, exIdx) => {
+        const vidMatch = typeof this.matchExerciseVideo === 'function' ? this.matchExerciseVideo(ex) : null;
+        const thumbHtml = vidMatch
+          ? `<div class="wp-ex-thumb" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(vidMatch.id)}', '${this.escapeHtmlSafe(ex)}')" title="Watch form video">
+               <video src="${this.escapeHtmlSafe(vidMatch.videoUrl)}#t=0.5" preload="metadata" muted playsinline></video>
+             </div>`
+          : `<div class="wp-ex-thumb" style="display:flex;align-items:center;justify-content:center;color:#7dd3fc;font-size:0.65rem;font-weight:800;">FORM</div>`;
+        const metaLine = vidMatch
+          ? `<div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">${this.escapeHtmlSafe(vidMatch.difficulty)} · ${this.escapeHtmlSafe((vidMatch.effects || [])[0] || vidMatch.subcategory)}</div>`
+          : '';
+        return `
+          <li class="wp-ex-row" style="list-style:none;">
+            ${thumbHtml}
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:0.78rem;font-weight:700;color:var(--text-primary);line-height:1.3;">${this.escapeHtmlSafe(ex)}</div>
+              ${metaLine}
+            </div>
+            <button type="button" class="wp-ex-swap-btn" onclick="app.openSwapExerciseModal('plan', '${this.escapeHtmlSafe(p.id)}', ${exIdx})" title="Replace this exercise">Swap</button>
+          </li>
+        `;
+      }).join('');
 
       return `
         <div class="workout-plan-card" id="wpCard_${p.id}">
@@ -7564,21 +7584,27 @@ class FYNApp {
     const btnTracker = document.getElementById('btnTabHevyTracker');
     const btnLibrary = document.getElementById('btnTabWorkoutLibrary');
     const btnHabits = document.getElementById('btnTabDailyHabits');
+    const btnExercises = document.getElementById('btnTabExerciseLibrary');
 
     const subTracker = document.getElementById('subtab-hevy-tracker');
     const subLibrary = document.getElementById('subtab-workout-library');
     const subHabits = document.getElementById('subtab-daily-habits');
+    const subExercises = document.getElementById('subtab-exercise-library');
 
     if (btnTracker) btnTracker.className = tab === 'tracker' ? 'btn-primary' : 'btn-secondary';
     if (btnLibrary) btnLibrary.className = tab === 'library' ? 'btn-primary' : 'btn-secondary';
     if (btnHabits) btnHabits.className = tab === 'habits' ? 'btn-primary' : 'btn-secondary';
+    if (btnExercises) btnExercises.className = tab === 'exercises' ? 'btn-primary' : 'btn-secondary';
 
     if (subTracker) subTracker.style.display = tab === 'tracker' ? 'flex' : 'none';
     if (subLibrary) subLibrary.style.display = tab === 'library' ? 'block' : 'none';
     if (subHabits) subHabits.style.display = tab === 'habits' ? 'block' : 'none';
+    if (subExercises) subExercises.style.display = tab === 'exercises' ? 'block' : 'none';
 
     if (tab === 'tracker') {
       this.loadWeeklyLeaderboard();
+    } else if (tab === 'exercises' && typeof this.renderExerciseLibrary === 'function') {
+      this.renderExerciseLibrary();
     }
     this.refreshIcons();
   }
@@ -8231,8 +8257,8 @@ class FYNApp {
         const motionLow = String(ex.motionType || 'press').toLowerCase();
         const posterMap = { press: 'press-3d.jpg', pull: 'pull-3d.jpg', squat: 'squat-3d.jpg', hinge: 'hinge-3d.jpg', curl: 'curl-3d.jpg' };
         const studioPoster = `images/biomechanics/${posterMap[motionLow] || 'press-3d.jpg'}`;
-        const exNameLow = String(ex.name || '').toLowerCase();
-        const inlineMp4 = ex.videoUrl || (['dumbbell biceps curl', 'seated dumbbell curl', 'incline dumbbell curl', 'dumbbell curl', 'bicep curl', 'biceps curl'].some(kw => exNameLow.includes(kw)) ? 'https://d2l9nsnmtah87f.cloudfront.net/exercise-assets/02941201-Dumbbell-Biceps-Curl_Upper-Arms.mp4' : '');
+        const dbMatch = typeof this.matchExerciseVideo === 'function' ? this.matchExerciseVideo(ex.name) : null;
+        const inlineMp4 = ex.videoUrl || (dbMatch ? dbMatch.videoUrl : '');
         const stageMediaHtml = inlineMp4
           ? `<video src="${this.escapeHtmlSafe(inlineMp4)}" autoplay loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block;"></video>`
           : `<img src="${studioPoster}" alt="${this.escapeHtmlSafe(ex.name)} 3D Split Form Comparison" style="width:100%;height:100%;object-fit:cover;display:block;">`;
@@ -8305,13 +8331,16 @@ class FYNApp {
         return `
           <div class="hevy-ex-card" id="exCard_${exIdx}">
             <div class="hevy-ex-header">
-              <div class="hevy-ex-title-wrap">
-                <div class="hevy-ex-title">
-                  <span>${ex.name}</span>
-                </div>
-                <div class="hevy-muscle-badges">
-                  <span class="hevy-badge-primary">🎯 ${ex.primaryMuscle}</span>
-                  <span class="hevy-badge-secondary">${ex.secondaryMuscle}</span>
+              <div class="hevy-ex-title-wrap" style="display:flex;align-items:center;gap:0.65rem;">
+                ${inlineMp4 ? `<div class="wp-ex-thumb" onclick="app.openExerciseDemoModal(${exIdx})" title="Watch form video"><video src="${this.escapeHtmlSafe(inlineMp4)}#t=0.5" preload="metadata" muted playsinline></video></div>` : ''}
+                <div>
+                  <div class="hevy-ex-title">
+                    <span>${ex.name}</span>
+                  </div>
+                  <div class="hevy-muscle-badges">
+                    <span class="hevy-badge-primary">${ex.primaryMuscle}</span>
+                    <span class="hevy-badge-secondary">${ex.secondaryMuscle}</span>
+                  </div>
                 </div>
               </div>
 
@@ -8319,6 +8348,9 @@ class FYNApp {
                 <button type="button" class="fyn-ex-demo-pill" onclick="app.openExerciseDemoModal(${exIdx})" title="Watch Form Demo Video & Biomechanics">
                   <i data-lucide="clapperboard" style="width: 13px; height: 13px;"></i>
                   <span>Demo</span>
+                </button>
+                <button type="button" class="wp-ex-swap-btn" onclick="app.openSwapExerciseModal('active', null, ${exIdx})" title="Swap for an alternative exercise">
+                  Swap
                 </button>
                 <button type="button" class="btn-secondary" onclick="app.toggleExerciseFormDemo(${exIdx})" style="font-size: 0.75rem; padding: 0.35rem 0.65rem;">
                   <i data-lucide="${ex.showDemo ? 'eye-off' : 'play-circle'}" style="width: 14px; height: 14px;"></i>
@@ -19265,12 +19297,9 @@ class FYNApp {
       { match: ['tricep', 'extension'], vid: '3ezCEzL1WmM' }
     ];
 
-    const mp4VideoMap = [
-      { match: ['dumbbell biceps curl', 'seated dumbbell curl', 'incline dumbbell curl', 'dumbbell curl', 'bicep curl', 'biceps curl'], mp4: 'https://d2l9nsnmtah87f.cloudfront.net/exercise-assets/02941201-Dumbbell-Biceps-Curl_Upper-Arms.mp4' }
-    ];
-
     const lowerName = String(exObj.name || '').toLowerCase();
-    const matchedMp4 = exObj.videoUrl || mp4VideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.mp4 || '';
+    const dbMatch = typeof this.matchExerciseVideo === 'function' ? this.matchExerciseVideo(exObj.name) : null;
+    const matchedMp4 = exObj.videoUrl || (dbMatch ? dbMatch.videoUrl : '');
     const matchedVid = ytVideoMap.find(m => m.match.some(kw => lowerName.includes(kw)))?.vid || 'LueBdFG8TKI';
     const ytWatchUrl = `https://www.youtube.com/watch?v=${matchedVid}`;
     const ytSearchUrl = `https://www.youtube.com/@fitnessonlineapp/search?query=${encodeURIComponent(exObj.name)}`;
@@ -19367,6 +19396,325 @@ class FYNApp {
     const card = document.getElementById('fynExerciseDemoCard');
     if (overlay) overlay.style.display = 'none';
     if (card) card.innerHTML = '';
+  }
+
+  // ===================================================================
+  // EXERCISE VIDEO DATABASE, HEALTH EFFECTS & SMART SWAP ENGINE
+  // ===================================================================
+  getExerciseVideoDb() {
+    return Array.isArray(window.FYN_EXERCISE_VIDEO_DB) ? window.FYN_EXERCISE_VIDEO_DB : [];
+  }
+
+  matchExerciseVideo(exName = '') {
+    const db = this.getExerciseVideoDb();
+    if (!db.length || !exName) return null;
+    const clean = String(exName).toLowerCase()
+      .replace(/\(.*?\)/g, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\b(sets?|reps?|kg|lbs|mins?|free|weighted)\b/g, ' ')
+      .trim();
+    if (!clean) return null;
+
+    const exact = db.find(it => it.name.toLowerCase() === clean);
+    if (exact) return exact;
+
+    const tokens = clean.split(/\s+/).filter(t => t.length > 2);
+    if (!tokens.length) return null;
+
+    let best = null;
+    let bestScore = 0;
+    for (const it of db) {
+      const target = `${it.name} ${it.subcategory} ${it.primaryMuscle}`.toLowerCase();
+      let score = 0;
+      for (const tk of tokens) {
+        if (target.includes(tk)) score += tk.length >= 5 ? 2.2 : 1.3;
+      }
+      if (it.name.toLowerCase().includes(clean) || clean.includes(it.name.toLowerCase())) {
+        score += 4;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = it;
+      }
+    }
+    return bestScore >= 2.2 ? best : null;
+  }
+
+  _getPersonalizedExerciseEffect(item) {
+    const dash = this.latestDashData || {};
+    const ext = dash.apple_biometrics || {};
+    const slp = dash.sleep || {};
+    const restHr = Number(ext.resting_hr || slp.resting_hr || 0);
+    const rhr7 = Number(ext.rhr_7d_avg || 0);
+    const sleepHrs = Number(slp.total_hours || 0);
+    const weight = typeof this.getAthleteWeight === 'function' ? this.getAthleteWeight() : 74.5;
+
+    let tail = `Calibrated for ${weight}kg bodyweight.`;
+    if ((rhr7 > 0 && restHr >= rhr7 + 2) || (sleepHrs > 0 && sleepHrs < 6.8)) {
+      tail = `Today's recovery is moderate (${sleepHrs ? this.formatSleepDuration(sleepHrs) + ' sleep' : 'elevated RHR'}) — keep 2–3 reps in reserve with controlled 3s eccentrics.`;
+    } else if (item.category === 'Legs & Glutes') {
+      tail = `High-EPOC lower-body recruitment at ${weight}kg — boosts glucose disposal and fat-loss calorie burn.`;
+    } else if (item.category === 'Abdominals') {
+      tail = `Supports spinal bracing and digestive motility; pair with nasal exhale on each rep.`;
+    }
+    return `${item.healthEffect} ${tail}`;
+  }
+
+  setExLibFilter(key, val) {
+    this._exLibFilters = this._exLibFilters || { category: 'All', subcategory: 'All', difficulty: 'All', effect: 'All', search: '' };
+    this._exLibFilters[key] = val;
+    if (key === 'category') this._exLibFilters.subcategory = 'All';
+    this.renderExerciseLibrary();
+  }
+
+  renderExerciseLibrary() {
+    const db = this.getExerciseVideoDb();
+    const grid = document.getElementById('exLibGrid');
+    const countBar = document.getElementById('exLibCountBar');
+    const healthBanner = document.getElementById('exLibHealthBanner');
+    const catEl = document.getElementById('exLibCategoryPills');
+    const subEl = document.getElementById('exLibSubcategoryPills');
+    const diffEl = document.getElementById('exLibDifficultyPills');
+    const effEl = document.getElementById('exLibEffectPills');
+    if (!grid) return;
+
+    const f = this._exLibFilters || { category: 'All', subcategory: 'All', difficulty: 'All', effect: 'All', search: '' };
+    this._exLibFilters = f;
+
+    if (healthBanner) {
+      const dash = this.latestDashData || {};
+      const w = typeof this.getWhoopReadiness === 'function' ? this.getWhoopReadiness(dash) : null;
+      const ext = dash.apple_biometrics || {};
+      const slp = dash.sleep || {};
+      const sleepTxt = slp.total_hours ? this.formatSleepDuration(slp.total_hours) : '6h 42m';
+      const rhrTxt = ext.resting_hr ? `${ext.resting_hr} bpm` : '--';
+      healthBanner.innerHTML = `<strong>Health-Calibrated Library:</strong> Showing ${db.length} form videos. Today's telemetry (${sleepTxt} sleep, RHR ${rhrTxt}${w ? `, Recovery ${w.rec}%` : ''}) recommends <strong>Joint-Safe</strong> or <strong>Low-Back Friendly</strong> variations on moderate-recovery days and <strong>Hypertrophy / Strength</strong> compounds when fresh.`;
+    }
+
+    const categories = ['All', ...Array.from(new Set(db.map(x => x.category)))];
+    const subSource = f.category === 'All' ? db : db.filter(x => x.category === f.category);
+    const subcategories = ['All', ...Array.from(new Set(subSource.map(x => x.subcategory)))];
+    const difficulties = ['All', 'Beginner', 'Intermediate', 'Advanced'];
+    const effects = ['All', 'Hypertrophy', 'Strength', 'Core Stability', 'Low-Back Friendly', 'Joint-Safe', 'Fat Loss / Conditioning'];
+
+    const renderPills = (el, list, key, activeVal) => {
+      if (!el) return;
+      el.innerHTML = list.map(val => `<button type="button" class="ex-lib-pill ${activeVal === val ? 'active' : ''}" onclick="app.setExLibFilter('${key}', '${this.escapeHtmlSafe(val)}')">${this.escapeHtmlSafe(val)}</button>`).join('');
+    };
+
+    renderPills(catEl, categories, 'category', f.category);
+    renderPills(subEl, subcategories, 'subcategory', f.subcategory);
+    renderPills(diffEl, difficulties, 'difficulty', f.difficulty);
+    renderPills(effEl, effects, 'effect', f.effect);
+
+    const q = String(f.search || '').trim().toLowerCase();
+    const filtered = db.filter(it => {
+      if (f.category !== 'All' && it.category !== f.category) return false;
+      if (f.subcategory !== 'All' && it.subcategory !== f.subcategory) return false;
+      if (f.difficulty !== 'All' && it.difficulty !== f.difficulty) return false;
+      if (f.effect !== 'All' && !(it.effects || []).includes(f.effect)) return false;
+      if (q) {
+        const hay = `${it.name} ${it.category} ${it.subcategory} ${it.primaryMuscle} ${it.secondaryMuscle} ${(it.effects || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (countBar) {
+      countBar.textContent = `Showing ${filtered.length} of ${db.length} exercises`;
+    }
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--text-muted);">No exercises match those filters. Try clearing one filter.</div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.map(it => {
+      const diffCls = it.difficulty === 'Advanced' ? 'bevel-pill-red' : (it.difficulty === 'Intermediate' ? 'bevel-pill-amber' : 'bevel-pill-green');
+      const healthNote = this._getPersonalizedExerciseEffect(it);
+      return `
+        <div class="ex-lib-card">
+          <div class="ex-lib-thumb-wrap" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(it.id)}')" title="Click to watch full form & cues">
+            <video class="ex-lib-thumb-video" src="${this.escapeHtmlSafe(it.videoUrl)}#t=0.5" preload="metadata" muted loop playsinline onmouseenter="this.play().catch(()=>{})" onmouseleave="this.pause();"></video>
+            <div class="ex-lib-thumb-badges">
+              <span class="bevel-pill bevel-pill-blue" style="background:rgba(11,15,25,0.82);color:#7dd3fc;">${this.escapeHtmlSafe(it.category)}</span>
+              <span class="bevel-pill ${diffCls}" style="background:rgba(11,15,25,0.82);">${this.escapeHtmlSafe(it.difficulty)}</span>
+            </div>
+            <span class="ex-lib-play-chip">Watch Form</span>
+          </div>
+          <div class="ex-lib-card-body">
+            <div class="ex-lib-card-title">${this.escapeHtmlSafe(it.name)}</div>
+            <div class="ex-lib-card-meta">${this.escapeHtmlSafe(it.subcategory)} · ${this.escapeHtmlSafe(it.primaryMuscle)}</div>
+            <div class="ex-lib-card-desc">${this.escapeHtmlSafe(it.description)}</div>
+            <div class="ex-lib-card-health"><strong>Body Effect:</strong> ${this.escapeHtmlSafe(healthNote)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.3rem;">
+              ${(it.effects || []).map(ef => `<span class="bevel-pill bevel-pill-blue" style="font-size:0.65rem;padding:0.15rem 0.5rem;">${this.escapeHtmlSafe(ef)}</span>`).join('')}
+            </div>
+            <div class="ex-lib-card-actions">
+              <button type="button" class="btn-secondary" style="flex:1;font-size:0.74rem;padding:0.42rem 0.55rem;" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(it.id)}')">Watch</button>
+              <button type="button" class="btn-primary" style="flex:1.25;font-size:0.74rem;padding:0.42rem 0.55rem;" onclick="app.addVideoExerciseToWorkout('${this.escapeHtmlSafe(it.id)}')">+ Add to Workout</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    this.refreshIcons();
+  }
+
+  openExerciseDemoModalById(exId, overrideTitle = '') {
+    const it = this.getExerciseVideoDb().find(x => x.id === exId);
+    if (!it) return;
+    const prevActive = this.activeWorkout;
+    const tempEx = {
+      name: overrideTitle || it.name,
+      primaryMuscle: it.primaryMuscle,
+      secondaryMuscle: it.secondaryMuscle,
+      motionType: it.motionType,
+      videoUrl: it.videoUrl,
+      cues: {
+        setup: `Set posture for ${it.subcategory.toLowerCase()}; brace core and stabilize joints.`,
+        execution: it.description,
+        breathing: 'Inhale on the eccentric/lowering phase; exhale smoothly on exertion.',
+        mistakes: this._getPersonalizedExerciseEffect(it)
+      }
+    };
+    this.activeWorkout = { exercises: [tempEx] };
+    this.openExerciseDemoModal(0);
+    this.activeWorkout = prevActive;
+  }
+
+  addVideoExerciseToWorkout(exId) {
+    const it = this.getExerciseVideoDb().find(x => x.id === exId);
+    if (!it) return;
+    if (!this.activeWorkout) {
+      this.startHevySession({ title: `${it.category} Session`, focus_tag: 'HYPERTROPHY', exercises: [] });
+    }
+    this.activeWorkout.exercises = this.activeWorkout.exercises || [];
+    this.activeWorkout.exercises.push({
+      name: it.name,
+      primaryMuscle: it.primaryMuscle,
+      secondaryMuscle: it.secondaryMuscle,
+      motionType: it.motionType,
+      videoUrl: it.videoUrl,
+      showDemo: true,
+      feelTags: [],
+      sets: [
+        { type: '1', weight: 10, reps: 15, completed: false, prev: '-' },
+        { type: '2', weight: 12.5, reps: 12, completed: false, prev: '-' },
+        { type: '3', weight: 15, reps: 10, completed: false, prev: '-' }
+      ]
+    });
+    if (typeof this.saveHevyState === 'function') this.saveHevyState();
+    this.switchWorkoutSubTab('tracker');
+    if (typeof this.renderActiveWorkout === 'function') this.renderActiveWorkout();
+    this.showToast(`Added "${it.name}" to your active workout!`);
+  }
+
+  openSwapExerciseModal(mode, planId, exIdx) {
+    const overlay = document.getElementById('fynSwapExerciseOverlay');
+    const card = document.getElementById('fynSwapExerciseCard');
+    if (!overlay || !card) return;
+
+    let currentName = '';
+    if (mode === 'plan') {
+      const plans = this.allWorkoutPlans || this.getBuiltInWorkoutPlans();
+      const plan = plans.find(p => String(p.id) === String(planId));
+      currentName = plan?.exercises?.[exIdx] || '';
+    } else if (mode === 'active') {
+      currentName = this.activeWorkout?.exercises?.[exIdx]?.name || '';
+    }
+    if (!currentName) return;
+
+    const currentMatch = this.matchExerciseVideo(currentName);
+    const db = this.getExerciseVideoDb();
+    const targetCat = currentMatch?.category || 'All';
+    let alternatives = db.filter(x => (targetCat === 'All' || x.category === targetCat) && x.id !== currentMatch?.id);
+    if (alternatives.length < 6) {
+      alternatives = db.filter(x => x.id !== currentMatch?.id);
+    }
+
+    this._swapContext = { mode, planId, exIdx, currentName };
+    card.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;margin-bottom:0.85rem;">
+        <div>
+          <div style="font-size:0.7rem;font-weight:800;color:#38bdf8;letter-spacing:0.06em;text-transform:uppercase;">SMART EXERCISE SWAP</div>
+          <h3 style="font-size:1.1rem;font-weight:800;margin:0.2rem 0 0;color:#f8fafc;">Replace "${this.escapeHtmlSafe(currentName)}"</h3>
+          <div style="font-size:0.75rem;color:#94a3b8;margin-top:2px;">Showing ${this.escapeHtmlSafe(targetCat === 'All' ? 'all' : targetCat)} alternatives with video form &amp; difficulty ratings</div>
+        </div>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeSwapExerciseModal()">✕ CLOSE</button>
+      </div>
+      <div style="margin-bottom:0.75rem;">
+        <input type="text" id="swapExSearchInput" placeholder="Filter alternatives by name, difficulty, or effect..." oninput="app.filterSwapAlternatives(this.value)" style="width:100%;padding:0.55rem 0.75rem;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.7);color:#f8fafc;font-size:0.82rem;">
+      </div>
+      <div id="swapAlternativesList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0.65rem;max-height:420px;overflow-y:auto;padding-right:0.25rem;">
+        ${this._renderSwapAlternativeCards(alternatives.slice(0, 24))}
+      </div>
+    `;
+    this._swapPool = alternatives;
+    overlay.style.display = 'flex';
+  }
+
+  _renderSwapAlternativeCards(list) {
+    return list.map(alt => `
+      <div style="background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.22);border-radius:12px;padding:0.55rem;display:flex;flex-direction:column;gap:0.4rem;">
+        <div style="display:flex;gap:0.55rem;align-items:center;">
+          <div class="wp-ex-thumb" style="width:58px;height:42px;">
+            <video src="${this.escapeHtmlSafe(alt.videoUrl)}#t=0.5" preload="metadata" muted playsinline></video>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:0.78rem;font-weight:700;color:#f8fafc;line-height:1.25;">${this.escapeHtmlSafe(alt.name)}</div>
+            <div style="font-size:0.68rem;color:#94a3b8;">${this.escapeHtmlSafe(alt.difficulty)} · ${this.escapeHtmlSafe((alt.effects || [])[0] || alt.subcategory)}</div>
+          </div>
+        </div>
+        <button type="button" class="fyn-blue-cta-btn" style="padding:0.35rem 0.65rem;font-size:0.7rem;width:100%;" onclick="app.applyExerciseSwap('${this.escapeHtmlSafe(alt.id)}')">Replace with This</button>
+      </div>
+    `).join('');
+  }
+
+  filterSwapAlternatives(q) {
+    const el = document.getElementById('swapAlternativesList');
+    if (!el || !this._swapPool) return;
+    const term = String(q || '').trim().toLowerCase();
+    const filtered = term
+      ? this.getExerciseVideoDb().filter(x => `${x.name} ${x.category} ${x.subcategory} ${x.difficulty} ${(x.effects || []).join(' ')}`.toLowerCase().includes(term))
+      : this._swapPool;
+    el.innerHTML = this._renderSwapAlternativeCards(filtered.slice(0, 24));
+  }
+
+  applyExerciseSwap(altId) {
+    const ctx = this._swapContext;
+    const alt = this.getExerciseVideoDb().find(x => x.id === altId);
+    if (!ctx || !alt) return;
+
+    if (ctx.mode === 'plan') {
+      const plans = this.allWorkoutPlans || this.getBuiltInWorkoutPlans();
+      const plan = plans.find(p => String(p.id) === String(ctx.planId));
+      if (plan && Array.isArray(plan.exercises)) {
+        plan.exercises[ctx.exIdx] = `${alt.name} (3 sets: 15, 12, 10 reps)`;
+        this.allWorkoutPlans = plans;
+        this.renderWorkoutPlans();
+        this.showToast(`Swapped to "${alt.name}" in ${plan.title}!`);
+      }
+    } else if (ctx.mode === 'active' && this.activeWorkout?.exercises?.[ctx.exIdx]) {
+      const ex = this.activeWorkout.exercises[ctx.exIdx];
+      ex.name = alt.name;
+      ex.primaryMuscle = alt.primaryMuscle;
+      ex.secondaryMuscle = alt.secondaryMuscle;
+      ex.motionType = alt.motionType;
+      ex.videoUrl = alt.videoUrl;
+      if (typeof this.saveHevyState === 'function') this.saveHevyState();
+      if (typeof this.renderActiveWorkout === 'function') this.renderActiveWorkout();
+      this.showToast(`Swapped exercise to "${alt.name}"!`);
+    }
+    this.closeSwapExerciseModal();
+  }
+
+  closeSwapExerciseModal() {
+    const overlay = document.getElementById('fynSwapExerciseOverlay');
+    const card = document.getElementById('fynSwapExerciseCard');
+    if (overlay) overlay.style.display = 'none';
+    if (card) card.innerHTML = '';
+    this._swapContext = null;
   }
 
   // ===================================================================

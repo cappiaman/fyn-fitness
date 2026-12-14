@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.62-mp4-demo">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.63-ex-library">
 </head>
 <body class="unauth-mode">
 
@@ -878,6 +878,10 @@
               <i data-lucide="check-square" style="width: 15px; height: 15px;"></i>
               <span>Daily Protocol Checklist</span>
             </button>
+            <button class="btn-secondary" id="btnTabExerciseLibrary" onclick="app.switchWorkoutSubTab('exercises')" style="padding: 0.5rem 1rem; font-size: 0.82rem;">
+              <i data-lucide="play-circle" style="width: 15px; height: 15px;"></i>
+              <span>Exercise Video Library</span>
+            </button>
           </div>
 
           <!-- ===================================================================
@@ -1198,6 +1202,50 @@
           <!-- ===================================================================
                SUBTAB 2: MODULAR WORKOUT SPLIT LIBRARY
                =================================================================== -->
+          <!-- ===================================================================
+               SUBTAB 4: EXERCISE VIDEO LIBRARY (CATEGORIZED + DIFFICULTY + SWAP)
+               =================================================================== -->
+          <div id="subtab-exercise-library" style="display: none;">
+            <div class="panel-box">
+              <div class="panel-header" style="flex-wrap: wrap; gap: 0.75rem;">
+                <div class="panel-title">
+                  <i data-lucide="play-circle" style="width: 18px; height: 18px; color: #0284c7;"></i>
+                  <span>Exercise Video Library</span>
+                </div>
+                <div class="ex-lib-search-wrap">
+                  <i data-lucide="search" style="width: 14px; height: 14px; color: var(--text-muted);"></i>
+                  <input type="text" id="exLibSearchInput" placeholder="Search exercise, muscle, or effect..." oninput="app.setExLibFilter('search', this.value)">
+                </div>
+              </div>
+
+              <div id="exLibHealthBanner" class="ex-lib-health-banner"></div>
+
+              <div class="ex-lib-filter-block">
+                <div class="ex-lib-filter-label">Category</div>
+                <div id="exLibCategoryPills" class="ex-lib-pills-row"></div>
+              </div>
+
+              <div class="ex-lib-filter-block">
+                <div class="ex-lib-filter-label">Sub-Category</div>
+                <div id="exLibSubcategoryPills" class="ex-lib-pills-row"></div>
+              </div>
+
+              <div class="ex-lib-filter-split">
+                <div class="ex-lib-filter-block" style="flex: 1;">
+                  <div class="ex-lib-filter-label">Difficulty</div>
+                  <div id="exLibDifficultyPills" class="ex-lib-pills-row"></div>
+                </div>
+                <div class="ex-lib-filter-block" style="flex: 1.4;">
+                  <div class="ex-lib-filter-label">Target Effect</div>
+                  <div id="exLibEffectPills" class="ex-lib-pills-row"></div>
+                </div>
+              </div>
+
+              <div id="exLibCountBar" style="font-size: 0.78rem; color: var(--text-muted); margin: 0.75rem 0; font-weight: 600;"></div>
+              <div id="exLibGrid" class="ex-lib-grid"></div>
+            </div>
+          </div>
+
           <div id="subtab-workout-library" style="display: none;">
             <div class="panel-box">
             <div class="panel-header">
@@ -2168,6 +2216,10 @@
               <button type="button" class="btn-secondary" onclick="app.syncGarminFromPage()" style="border-color: rgba(56,189,248,0.45); color: #0284c7; font-weight: 700;">
                 <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
                 <span>Sync Garmin</span>
+              </button>
+              <button type="button" class="btn-secondary" onclick="app.navigate('protocol'); app.switchWorkoutSubTab('exercises');">
+                <i data-lucide="play-circle" style="width: 14px; height: 14px;"></i>
+                <span>Exercise Library</span>
               </button>
               <button type="button" class="btn-secondary" onclick="app.openQuickUpdateModal('fitness')">
                 <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
@@ -5187,6 +5239,13 @@
     <div id="fynAppleHealthCard" class="fyn-demo-modal-card" style="max-width: 600px;"></div>
   </div>
 
+  <!-- ===================================================================
+       SMART EXERCISE SWAP MODAL (Replace Exercises in Plan or Active Set)
+       =================================================================== -->
+  <div id="fynSwapExerciseOverlay" class="fyn-demo-modal-overlay" role="dialog" aria-modal="true" aria-label="Swap Exercise" style="display: none;" onclick="if (event.target === this) app.closeSwapExerciseModal()">
+    <div id="fynSwapExerciseCard" class="fyn-demo-modal-card" style="max-width: 760px;"></div>
+  </div>
+
   <!-- JSZip for Client-Side Apple Health export.zip Parsing -->
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -5194,9 +5253,10 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.62-mp4-demo"></script>
-  <script src="js/outing-menu-db.js?v=5.9.62-mp4-demo"></script>
-  <script src="js/supabase-client.js?v=5.9.62-mp4-demo"></script>
-  <script src="js/app.js?v=5.9.62-mp4-demo"></script>
+  <script src="js/nutrition-engine.js?v=5.9.63-ex-library"></script>
+  <script src="js/outing-menu-db.js?v=5.9.63-ex-library"></script>
+  <script src="js/exercise-video-db.js?v=5.9.63-ex-library"></script>
+  <script src="js/supabase-client.js?v=5.9.63-ex-library"></script>
+  <script src="js/app.js?v=5.9.63-ex-library"></script>
 </body>
 </html>
