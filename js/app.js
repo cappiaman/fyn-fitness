@@ -18993,8 +18993,227 @@ class FYNApp {
         }
       }
       this.refreshIcons();
+      if (typeof this.loadGarminBridgeStatus === 'function') this.loadGarminBridgeStatus();
     } catch (err) {
       gridEl.innerHTML = `<div class="empty-state-box"><p>Could not load Apple Health Vault: ${this.escapeHtmlSafe(err?.message || 'Error')}</p></div>`;
+    }
+  }
+
+  _isLocalMacServer() {
+    const h = window.location.hostname || '';
+    return h === 'localhost' || h === '127.0.0.1';
+  }
+
+  async loadGarminBridgeStatus() {
+    const statusText = document.getElementById('garminBridgeStatusText');
+    const subText = document.getElementById('garminBridgeSubText');
+    const actionsEl = document.getElementById('garminBridgeActions');
+    if (!statusText || !actionsEl) return;
+
+    if (!this._isLocalMacServer()) {
+      statusText.textContent = 'Garmin Direct Sync runs via your Mac server (http://localhost:3000)';
+      if (subText) subText.textContent = 'Synced Garmin metrics upload straight into FYN Cloud so they appear here on fynindia.shop too.';
+      actionsEl.innerHTML = `<button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('import')"> Import Apple Health Export Instead</button>`;
+      return;
+    }
+
+    try {
+      const st = await this.apiFetch('/api/garmin/status');
+      this._garminStatus = st;
+      if (st.connected) {
+        statusText.innerHTML = `<span style="color:#10b981;">● Garmin Connect Linked</span>${st.full_name ? ` — ${this.escapeHtmlSafe(st.full_name)}` : ''}`;
+        if (subText) subText.textContent = 'Ready to pull Sleep Score, Deep/REM/Light, Steps, Burn, HRV, SpO2, VO2 Max & Workouts directly from Garmin Connect.';
+        actionsEl.innerHTML = `
+          <select id="garminSyncDaysSelect" style="padding:0.42rem 0.65rem;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0f172a;color:#f8fafc;font-size:0.78rem;">
+            <option value="2" selected>Today + Yesterday (2 Days)</option>
+            <option value="7">Last 7 Days</option>
+            <option value="14">Last 14 Days</option>
+          </select>
+          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" id="garminPullNowBtn" onclick="app.syncGarminDirect()">⚡ Pull Garmin Data Now</button>
+          <button type="button" class="btn-secondary" style="font-size:0.75rem;" onclick="app.disconnectGarminDirect()">Disconnect</button>
+        `;
+      } else {
+        statusText.textContent = st.pending_mfa ? 'Waiting for Garmin 2FA Verification Code' : 'Garmin Connect Not Linked Yet';
+        if (subText) subText.textContent = 'Sign in once with your Garmin Connect email & password (tokens stay locally on your Mac in .fyn_garmin_tokens/).';
+        actionsEl.innerHTML = `
+          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(${!!st.pending_mfa})">${st.pending_mfa ? 'Enter 6-Digit MFA Code' : '⌚ Connect Garmin Connect'}</button>
+        `;
+      }
+    } catch (err) {
+      statusText.textContent = 'Garmin Connect bridge offline';
+      if (subText) subText.textContent = err?.message || 'Ensure server.py is running on your Mac.';
+      actionsEl.innerHTML = `<button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">Retry</button>`;
+    }
+  }
+
+  openGarminConnectModal(mfaStep = false) {
+    const overlay = document.getElementById('fynAppleHealthOverlay');
+    const card = document.getElementById('fynAppleHealthCard');
+    if (!overlay || !card) return;
+
+    if (!this._isLocalMacServer()) {
+      alert('Direct Garmin Connect login runs on your Mac server (http://localhost:3000/). Synced data automatically saves to FYN Cloud so it also appears on fynindia.shop.');
+      return;
+    }
+
+    const connected = !!this._garminStatus?.connected;
+    card.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+        <div>
+          <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>DIRECT GARMIN CONNECT SYNC</span></div>
+          <h3 style="font-size:1.2rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">${mfaStep ? 'Enter Garmin 2FA Code' : (connected ? 'Garmin Connect Linked' : 'Connect Your Garmin Account')}</h3>
+          <div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Pulls Sleep Score, Stages, Steps, Burn, Resting HR, HRV, SpO2, VO2 Max &amp; Workouts without iPhone Shortcuts.</div>
+        </div>
+        <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">✕ CLOSE</button>
+      </div>
+
+      ${connected && !mfaStep ? `
+        <div style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
+          <div style="padding:0.85rem;border-radius:12px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.08);font-size:0.82rem;color:#e2e8f0;">
+            <strong style="color:#4ade80;">● Connected to Garmin Connect</strong><br>
+            Your local session tokens are cached securely on your Mac. Click below to pull fresh Garmin metrics and push them to FYN Cloud.
+          </div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:space-between;">
+            <button type="button" class="fyn-ob-ghost-pill" onclick="app.disconnectGarminDirect().then(() => app.openGarminConnectModal(false))">Switch / Disconnect Account</button>
+            <button type="button" class="fyn-blue-cta-btn" onclick="app.syncGarminDirect(2)">⚡ Pull Last 2 Days Now</button>
+          </div>
+        </div>
+      ` : mfaStep ? `
+        <form onsubmit="app.submitGarminConnect(event, true)" style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
+          <div style="font-size:0.78rem;color:#cbd5e1;background:rgba(15,23,42,0.75);padding:0.7rem 0.85rem;border-radius:10px;border:1px solid rgba(56,189,248,0.28);">
+            Garmin Connect sent a <strong>6-digit verification code</strong> to your email or authenticator app. Enter it below to finish linking.
+          </div>
+          <div>
+            <label class="fyn-ob-label">GARMIN 2FA / MFA CODE</label>
+            <input type="text" id="garminMfaInput" required class="fyn-ob-input" placeholder="e.g. 123456" autocomplete="one-time-code">
+          </div>
+          <div id="garminConnectErrBox" style="display:none;font-size:0.78rem;color:#f87171;"></div>
+          <div style="display:flex;justify-content:space-between;gap:0.5rem;">
+            <button type="button" class="fyn-ob-ghost-pill" onclick="app.openGarminConnectModal(false)">← Back</button>
+            <button type="submit" id="garminConnectSubmitBtn" class="fyn-blue-cta-btn">VERIFY &amp; CONNECT</button>
+          </div>
+        </form>
+      ` : `
+        <form onsubmit="app.submitGarminConnect(event, false)" style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
+          <div style="font-size:0.76rem;color:#cbd5e1;background:rgba(15,23,42,0.75);padding:0.65rem 0.8rem;border-radius:10px;border:1px solid rgba(56,189,248,0.25);">
+            Your password is only used once to mint Garmin OAuth tokens stored locally on your Mac (<code>.fyn_garmin_tokens/</code>) and never saved to Supabase or Git.
+          </div>
+          <div>
+            <label class="fyn-ob-label">GARMIN CONNECT EMAIL</label>
+            <input type="email" id="garminEmailInput" required class="fyn-ob-input" placeholder="you@example.com">
+          </div>
+          <div>
+            <label class="fyn-ob-label">GARMIN PASSWORD</label>
+            <div style="display:flex;gap:0.4rem;">
+              <input type="password" id="garminPasswordInput" required class="fyn-ob-input" style="flex:1;" placeholder="Garmin Connect password">
+              <button type="button" class="fyn-ob-ghost-pill" onclick="const el=document.getElementById('garminPasswordInput'); el.type = el.type==='password'?'text':'password'; this.textContent = el.type==='password'?'Show':'Hide';">Show</button>
+            </div>
+          </div>
+          <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.75rem;color:#94a3b8;cursor:pointer;">
+            <input type="checkbox" id="garminIsCnInput"> Garmin China account (garmin.cn)
+          </label>
+          <div id="garminConnectErrBox" style="display:none;font-size:0.78rem;color:#f87171;"></div>
+          <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+            <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">Cancel</button>
+            <button type="submit" id="garminConnectSubmitBtn" class="fyn-blue-cta-btn">CONNECT GARMIN ACCOUNT</button>
+          </div>
+        </form>
+      `}
+    `;
+    overlay.style.display = 'flex';
+  }
+
+  async submitGarminConnect(e, isMfa) {
+    e.preventDefault();
+    const btn = document.getElementById('garminConnectSubmitBtn');
+    const errBox = document.getElementById('garminConnectErrBox');
+    if (errBox) errBox.style.display = 'none';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = isMfa ? 'Verifying MFA...' : 'Connecting to Garmin...';
+    }
+    try {
+      const payload = isMfa
+        ? { mfa_code: document.getElementById('garminMfaInput')?.value.trim() }
+        : {
+            email: document.getElementById('garminEmailInput')?.value.trim(),
+            password: document.getElementById('garminPasswordInput')?.value || '',
+            is_cn: !!document.getElementById('garminIsCnInput')?.checked
+          };
+      const res = await this.apiFetch('/api/garmin/connect', { method: 'POST', body: payload });
+      if (res?.mfa_required) {
+        this.openGarminConnectModal(true);
+        return;
+      }
+      this.showToast(`Garmin Connect linked${res?.full_name ? `: ${res.full_name}` : ''}! Pulling your data...`);
+      await this.loadGarminBridgeStatus();
+      await this.syncGarminDirect(2);
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = err?.message || 'Garmin login failed.';
+        errBox.style.display = 'block';
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = isMfa ? 'VERIFY & CONNECT' : 'CONNECT GARMIN ACCOUNT';
+      }
+    }
+  }
+
+  async syncGarminDirect(customDays = null) {
+    const days = Number(customDays || document.getElementById('garminSyncDaysSelect')?.value || 2);
+    const pullBtn = document.getElementById('garminPullNowBtn');
+    if (pullBtn) {
+      pullBtn.disabled = true;
+      pullBtn.textContent = 'Pulling Garmin...';
+    }
+    try {
+      const qDate = this.selectedDate || this.getTodayDateString();
+      const res = await this.apiFetch('/api/garmin/sync', {
+        method: 'POST',
+        body: { date: qDate, days }
+      });
+      const pulled = res?.days || [];
+      if (pulled.length === 0) {
+        this.showToast('Connected to Garmin, but no new metrics found in selected days.');
+        this.closeAppleHealthModal();
+        return;
+      }
+      // Push Garmin days directly through FYN Supabase Cloud bridge (deduplicated & synced everywhere)
+      const cloudRes = await this.apiFetch('/api/health/apple-sync', {
+        method: 'POST',
+        body: { days: pulled }
+      });
+      this.closeAppleHealthModal();
+      this.showToast(cloudRes?.message || `Synced ${pulled.length} day(s) from Garmin Connect!`);
+      await this.loadDashboard();
+      await this.loadAiAudit();
+      if (typeof this.loadFitnessList === 'function') this.loadFitnessList();
+      if (typeof this.loadSleepList === 'function') this.loadSleepList();
+      if (typeof this.loadWeightList === 'function') this.loadWeightList();
+      if (this.currentView === 'apple-health') await this.loadAppleHealthPage();
+    } catch (err) {
+      if (String(err?.message || '').toLowerCase().includes('not connected')) {
+        this.openGarminConnectModal(false);
+      } else {
+        alert('Garmin sync failed: ' + (err?.message || 'Error'));
+      }
+    } finally {
+      if (pullBtn) {
+        pullBtn.disabled = false;
+        pullBtn.textContent = '⚡ Pull Garmin Data Now';
+      }
+    }
+  }
+
+  async disconnectGarminDirect() {
+    try {
+      await this.apiFetch('/api/garmin/disconnect', { method: 'POST', body: {} });
+      this.showToast('Garmin Connect disconnected.');
+      await this.loadGarminBridgeStatus();
+    } catch (err) {
+      alert('Failed disconnecting Garmin: ' + (err?.message || 'Error'));
     }
   }
 

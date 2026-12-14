@@ -19,10 +19,32 @@ import secrets
 import base64
 import subprocess
 import re
+import threading
+import shutil
 import urllib.request
 import urllib.error
 from datetime import datetime, date, timedelta
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
+
+try:
+    import requests as _requests
+except Exception:
+    _requests = None
+
+try:
+    from garminconnect import Garmin as _GarminClient
+    import garth as _garth_mod
+    _GARMIN_AVAILABLE = True
+except Exception:
+    _GarminClient = None
+    _garth_mod = None
+    _GARMIN_AVAILABLE = False
+
+GARMIN_TOKEN_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".fyn_garmin_tokens")
+os.makedirs(GARMIN_TOKEN_BASE, exist_ok=True)
+_GARMIN_MFA_WAITERS = {}
+_GARMIN_MFA_LOCK = threading.Lock()
+_SUPABASE_SESSION_CACHE = {}
 
 PORT = 3000
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -53,6 +75,216 @@ def push_to_supabase(table, data):
             pass
     except Exception as e:
         print(f"[Supabase Sync Error ({table})]: {e}")
+
+
+def _garmin_uid(user_id):
+    uid = int(user_id or 5)
+    return 5 if uid in (3, 5) else uid
+
+
+def _garmin_token_dir(user_id):
+    return os.path.join(GARMIN_TOKEN_BASE, f"user_{_garmin_uid(user_id)}")
+
+
+def _garmin_has_tokens(user_id):
+    d = _garmin_token_dir(user_id)
+    return os.path.isfile(os.path.join(d, "oauth1_token.json")) and os.path.isfile(os.path.join(d, "oauth2_token.json"))
+
+
+def _garmin_load_client(user_id):
+    if not _GARMIN_AVAILABLE:
+        raise RuntimeError("garminconnect package is not installed on this server.")
+    d = _garmin_token_dir(user_id)
+    if not _garmin_has_tokens(user_id):
+        raise RuntimeError("Garmin Connect is not connected yet.")
+    api = _GarminClient()
+    api.login(d)
+    return api
+
+
+def _garmin_connect_start(user_id, email, password, is_cn=False):
+    if not _GARMIN_AVAILABLE:
+        raise RuntimeError("garminconnect package is not installed.")
+    uid = _garmin_uid(user_id)
+    state = {
+        "mfa_prompted": threading.Event(),
+        "mfa_ready": threading.Event(),
+        "done": threading.Event(),
+        "mfa_code": None,
+        "error": None,
+        "result": None,
+    }
+
+    def prompt_mfa_cb():
+        state["mfa_prompted"].set()
+        if not state["mfa_ready"].wait(timeout=300):
+            raise RuntimeError("Garmin MFA confirmation timed out.")
+        return str(state["mfa_code"] or "").strip()
+
+    def worker():
+        try:
+            api = _GarminClient(email, password, is_cn=is_cn)
+            api.garth.login(email, password, prompt_mfa=prompt_mfa_cb)
+            tdir = _garmin_token_dir(uid)
+            os.makedirs(tdir, exist_ok=True)
+            api.garth.dump(tdir)
+            api.display_name = api.garth.profile.get("displayName")
+            api.full_name = api.garth.profile.get("fullName")
+            state["result"] = {
+                "connected": True,
+                "display_name": api.display_name or "",
+                "full_name": api.full_name or email,
+            }
+        except Exception as exc:
+            state["error"] = str(exc)
+        finally:
+            state["done"].set()
+
+    with _GARMIN_MFA_LOCK:
+        _GARMIN_MFA_WAITERS[uid] = state
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    while not state["done"].is_set() and not state["mfa_prompted"].is_set():
+        state["done"].wait(timeout=0.1)
+
+    if state["mfa_prompted"].is_set() and not state["done"].is_set():
+        return {"mfa_required": True, "message": "Garmin Connect sent a 2FA/MFA code to your email or authenticator. Enter it below."}
+
+    with _GARMIN_MFA_LOCK:
+        _GARMIN_MFA_WAITERS.pop(uid, None)
+    if state["error"]:
+        raise RuntimeError(state["error"])
+    return state["result"] or {"connected": True}
+
+
+def _garmin_submit_mfa(user_id, mfa_code):
+    uid = _garmin_uid(user_id)
+    with _GARMIN_MFA_LOCK:
+        state = _GARMIN_MFA_WAITERS.get(uid)
+    if not state or state["done"].is_set():
+        raise RuntimeError("No active Garmin MFA prompt found. Please enter your Garmin email & password again.")
+    state["mfa_code"] = str(mfa_code or "").strip()
+    state["mfa_ready"].set()
+    state["done"].wait(timeout=45)
+    with _GARMIN_MFA_LOCK:
+        _GARMIN_MFA_WAITERS.pop(uid, None)
+    if state["error"]:
+        raise RuntimeError(state["error"])
+    return state["result"] or {"connected": True}
+
+
+def _safe_garmin_call(fn, *args, default=None):
+    try:
+        res = fn(*args)
+        return res if res is not None else default
+    except Exception:
+        return default
+
+
+def _fetch_garmin_day(api, d_str):
+    summary = _safe_garmin_call(api.get_stats, d_str, default={}) or {}
+    slp_raw = _safe_garmin_call(api.get_sleep_data, d_str, default={}) or {}
+    hrv_raw = _safe_garmin_call(api.get_hrv_data, d_str, default={}) or {}
+    spo2_raw = _safe_garmin_call(api.get_spo2_data, d_str, default={}) or {}
+    resp_raw = _safe_garmin_call(api.get_respiration_data, d_str, default={}) or {}
+    max_raw = _safe_garmin_call(api.get_max_metrics, d_str, default=[])
+    body_raw = _safe_garmin_call(api.get_body_composition, d_str, d_str, default={}) or {}
+    acts_raw = _safe_garmin_call(api.get_activities_by_date, d_str, d_str, default=[]) or []
+
+    steps = int(summary.get("totalSteps") or 0)
+    active_kcal = int(round(float(summary.get("activeKilocalories") or 0)))
+    basal_kcal = int(round(float(summary.get("bmrKilocalories") or 0)))
+    distance_km = round(float(summary.get("totalDistanceMeters") or 0) / 1000.0, 2)
+    flights_climbed = int(round(float(summary.get("floorsAscended") or 0)))
+    exercise_min = int(round(float(summary.get("moderateIntensityMinutes") or 0) + float(summary.get("vigorousIntensityMinutes") or 0)))
+    resting_hr = int(round(float(summary.get("restingHeartRate") or (slp_raw.get("restingHeartRate") if isinstance(slp_raw, dict) else 0) or 0)))
+    hr_min = int(round(float(summary.get("minHeartRate") or 0)))
+    hr_max = int(round(float(summary.get("maxHeartRate") or 0)))
+
+    dto = slp_raw.get("dailySleepDTO") if isinstance(slp_raw, dict) else {}
+    dto = dto or {}
+    deep_h = round(float(dto.get("deepSleepSeconds") or 0) / 3600.0, 2)
+    rem_h = round(float(dto.get("remSleepSeconds") or 0) / 3600.0, 2)
+    light_h = round(float(dto.get("lightSleepSeconds") or 0) / 3600.0, 2)
+    tot_h = round(float(dto.get("sleepTimeSeconds") or 0) / 3600.0, 2)
+    if tot_h <= 0 and (deep_h + rem_h + light_h) > 0:
+        tot_h = round(deep_h + rem_h + light_h, 2)
+    awake_m = int(round(float(dto.get("awakeSleepSeconds") or 0) / 60.0))
+    sleep_score = int(round(float((((dto.get("sleepScores") or {}).get("overall") or {}).get("value")) or 0)))
+
+    hrv_summary = (hrv_raw.get("hrvSummary") or {}) if isinstance(hrv_raw, dict) else {}
+    hrv_ms = int(round(float(
+        (slp_raw.get("avgOvernightHrv") if isinstance(slp_raw, dict) else 0)
+        or hrv_summary.get("lastNightAvg")
+        or hrv_summary.get("weeklyAvg")
+        or 0
+    )))
+    spo2_pct = round(float(
+        (spo2_raw.get("averageSpO2") if isinstance(spo2_raw, dict) else 0)
+        or (dto.get("averageSpO2Value") or 0)
+        or 0
+    ), 1)
+    resp_rate = round(float(
+        (resp_raw.get("avgSleepRespirationValue") if isinstance(resp_raw, dict) else 0)
+        or (resp_raw.get("avgWakingRespirationValue") if isinstance(resp_raw, dict) else 0)
+        or (dto.get("averageRespirationValue") or 0)
+        or 0
+    ), 1)
+
+    vo2_max = 0.0
+    max_item = max_raw[0] if isinstance(max_raw, list) and max_raw else (max_raw if isinstance(max_raw, dict) else {})
+    if isinstance(max_item, dict):
+        gen = max_item.get("generic") or {}
+        vo2_max = round(float(gen.get("vo2MaxPreciseValue") or gen.get("vo2MaxValue") or 0), 1)
+
+    tot_avg = (body_raw.get("totalAverage") or {}) if isinstance(body_raw, dict) else {}
+    wt_g = float(tot_avg.get("weight") or 0)
+    weight_kg = round(wt_g / 1000.0, 1) if wt_g > 300 else round(wt_g, 1)
+    body_fat_pct = round(float(tot_avg.get("bodyFat") or 0), 1)
+    mm_g = float(tot_avg.get("muscleMass") or 0)
+    lean_mass_kg = round(mm_g / 1000.0, 1) if mm_g > 300 else round(mm_g, 1)
+
+    workouts = []
+    for act in (acts_raw if isinstance(acts_raw, list) else []):
+        if not isinstance(act, dict):
+            continue
+        workouts.append({
+            "activity_type": str(act.get("activityName") or (act.get("activityType") or {}).get("typeKey") or "Garmin Workout").replace("_", " ").title(),
+            "duration_min": max(1, int(round(float(act.get("duration") or 1800) / 60.0))),
+            "calories_burned": int(round(float(act.get("calories") or 0))),
+            "avg_hr": int(round(float(act.get("averageHR") or 0))),
+            "distance_km": round(float(act.get("distance") or 0) / 1000.0, 2),
+        })
+
+    return {
+        "date": d_str,
+        "steps": steps,
+        "active_kcal": active_kcal,
+        "basal_kcal": basal_kcal,
+        "distance_km": distance_km,
+        "flights_climbed": flights_climbed,
+        "exercise_min": exercise_min,
+        "resting_hr": resting_hr,
+        "hr_min": hr_min,
+        "hr_max": hr_max,
+        "hrv_ms": hrv_ms,
+        "vo2_max": vo2_max,
+        "spo2_pct": spo2_pct,
+        "respiratory_rate": resp_rate,
+        "weight_kg": weight_kg if weight_kg > 20 else 0,
+        "body_fat_pct": body_fat_pct if body_fat_pct > 2 else 0,
+        "lean_mass_kg": lean_mass_kg if lean_mass_kg > 15 else 0,
+        "sleep": {
+            "total_hours": tot_h,
+            "deep_hours": deep_h,
+            "rem_hours": rem_h,
+            "light_hours": light_h,
+            "awake_min": awake_m,
+            "sleep_score": sleep_score,
+        },
+        "workouts": workouts,
+    }
 
 # -------------------------------------------------------------
 # Database Management & Schema
@@ -3646,7 +3878,31 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
         ''', (token,))
         row = c.fetchone()
         conn.close()
-        return dict(row) if row else None
+        if row:
+            return dict(row)
+
+        if token in _SUPABASE_SESSION_CACHE:
+            return dict(_SUPABASE_SESSION_CACHE[token])
+        try:
+            sb_url = f"{SUPABASE_URL}/rest/v1/sessions?token=eq.{quote(token)}&select=user_id&limit=1"
+            rows = []
+            if _requests is not None:
+                r = _requests.get(sb_url, headers={"apikey": SUPABASE_ANON_KEY}, timeout=6)
+                if r.ok:
+                    rows = r.json() or []
+            else:
+                req = urllib.request.Request(sb_url, headers={"apikey": SUPABASE_ANON_KEY})
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    rows = json.loads(resp.read().decode("utf-8") or "[]")
+            if rows and rows[0].get("user_id"):
+                sb_uid = int(rows[0]["user_id"])
+                norm_uid = 5 if sb_uid in (3, 5) else sb_uid
+                u_obj = {"id": norm_uid, "username": "aman" if norm_uid == 5 else f"user_{norm_uid}", "role": "admin" if norm_uid in (1, 3, 5) else "client"}
+                _SUPABASE_SESSION_CACHE[token] = u_obj
+                return dict(u_obj)
+        except Exception:
+            pass
+        return None
 
     # ---------------------------------------------------------
     # Route Dispatcher (GET)
@@ -3903,6 +4159,30 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
         if path == '/api/auth/me':
             conn.close()
             return self.send_json({"user": user})
+
+        # 1b. Direct Garmin Connect Status (/api/garmin/status)
+        if path == '/api/garmin/status':
+            conn.close()
+            uid = _garmin_uid(user_id)
+            connected = _garmin_has_tokens(uid)
+            display_name = ""
+            full_name = ""
+            if connected and _GARMIN_AVAILABLE and query.get('verify', [''])[0] == '1':
+                try:
+                    api = _garmin_load_client(uid)
+                    display_name = api.display_name or ""
+                    full_name = api.full_name or ""
+                except Exception:
+                    connected = False
+            with _GARMIN_MFA_LOCK:
+                pending_mfa = uid in _GARMIN_MFA_WAITERS and not _GARMIN_MFA_WAITERS[uid]["done"].is_set()
+            return self.send_json({
+                "garminconnect_installed": _GARMIN_AVAILABLE,
+                "connected": connected,
+                "pending_mfa": pending_mfa,
+                "display_name": display_name,
+                "full_name": full_name,
+            })
 
         # 2. List All Clients (ONLY ACCESSIBLE TO ADMIN)
         if path == '/api/auth/clients':
@@ -5969,6 +6249,70 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "synced": synced_counts
             })
 
+        # 33. Direct Garmin Connect Auth & Sync (/api/garmin/connect, /api/garmin/disconnect, /api/garmin/sync)
+        if path == '/api/garmin/connect':
+            conn.close()
+            mfa_code = (body.get('mfa_code') or '').strip()
+            email = (body.get('email') or '').strip()
+            password = body.get('password') or ''
+            is_cn = bool(body.get('is_cn', False))
+            try:
+                if mfa_code:
+                    res = _garmin_submit_mfa(user_id, mfa_code)
+                elif email and password:
+                    res = _garmin_connect_start(user_id, email, password, is_cn=is_cn)
+                else:
+                    return self.send_json({"error": "Garmin Connect email & password (or MFA code) required."}, status=400)
+                return self.send_json(res)
+            except Exception as gerr:
+                return self.send_json({"error": f"Garmin Connect login failed: {gerr}"}, status=400)
+
+        if path == '/api/garmin/disconnect':
+            conn.close()
+            uid = _garmin_uid(user_id)
+            tdir = _garmin_token_dir(uid)
+            if os.path.isdir(tdir):
+                shutil.rmtree(tdir, ignore_errors=True)
+            with _GARMIN_MFA_LOCK:
+                _GARMIN_MFA_WAITERS.pop(uid, None)
+            return self.send_json({"connected": False, "message": "Garmin Connect disconnected."})
+
+        if path == '/api/garmin/sync':
+            conn.close()
+            base_date_str = str(body.get('date') or today_str)[:10]
+            try:
+                num_days = max(1, min(14, int(body.get('days') or 2)))
+            except Exception:
+                num_days = 2
+            try:
+                api = _garmin_load_client(user_id)
+            except Exception as exc:
+                return self.send_json({"error": str(exc), "needs_connect": True}, status=401)
+            try:
+                base_dt = datetime.strptime(base_date_str, "%Y-%m-%d").date()
+                pulled_days = []
+                for offset in range(num_days):
+                    d_str = (base_dt - timedelta(days=offset)).isoformat()
+                    day_obj = _fetch_garmin_day(api, d_str)
+                    has_any = (
+                        day_obj["steps"] > 0
+                        or day_obj["active_kcal"] > 0
+                        or day_obj["sleep"]["total_hours"] > 0
+                        or day_obj["weight_kg"] > 20
+                        or day_obj["hrv_ms"] > 0
+                        or len(day_obj["workouts"]) > 0
+                    )
+                    if has_any:
+                        pulled_days.append(day_obj)
+                return self.send_json({
+                    "success": True,
+                    "full_name": api.full_name or api.display_name or "",
+                    "days": pulled_days,
+                    "message": f"Pulled {len(pulled_days)} day(s) directly from Garmin Connect."
+                })
+            except Exception as exc:
+                return self.send_json({"error": f"Garmin sync failed: {exc}"}, status=502)
+
         conn.close()
         self.send_error(404, "Endpoint not found")
 
@@ -6041,11 +6385,11 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
 
 def run_server():
     init_db()
-    socketserver.TCPServer.allow_reuse_address = True
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
     port = PORT
     for attempt in range(5):
         try:
-            with socketserver.TCPServer(("", port), FYNRequestHandler) as httpd:
+            with socketserver.ThreadingTCPServer(("", port), FYNRequestHandler) as httpd:
                 print(f"===============================================================")
                 print(f"  FYN Health & Performance Tracker Running at http://localhost:{port}")
                 print(f"  - Database: {DB_PATH}")

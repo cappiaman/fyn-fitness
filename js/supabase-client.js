@@ -620,7 +620,7 @@ window.FYN_SUPABASE = {
   getClient: getSupabaseClient,
 
   canHandle(url) {
-    return typeof url === 'string' && url.startsWith('/api/');
+    return typeof url === 'string' && url.startsWith('/api/') && !url.startsWith('/api/garmin/');
   },
 
   // -------------------------------------------------------------------

@@ -24,3 +24,7 @@ __pycache__/
 # Environment files
 .env
 .env.local
+
+# Local Garmin OAuth session tokens & SQLite DB backup
+.fyn_garmin_tokens/
+*.db
