@@ -124,8 +124,8 @@
           <span>Sleep</span>
         </button>
         <button class="nav-btn" data-view="apple-health" onclick="app.navigate('apple-health')">
-          <i data-lucide="heart-pulse"></i>
-          <span>Apple Health</span>
+          <i data-lucide="watch"></i>
+          <span>Garmin Sync</span>
         </button>
         <button class="nav-btn" data-view="weight" onclick="app.navigate('weight')">
           <i data-lucide="scale"></i>
@@ -2156,27 +2156,13 @@
               <p>Log workouts manually or import screenshots from your fitness watch or health app.</p>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-              <button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('import')" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
-                <span> Connect Apple Health</span>
+              <button type="button" class="btn-secondary" onclick="app.syncGarminFromPage()" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
+                <span>⌚ Sync Garmin</span>
               </button>
               <button class="btn-secondary" onclick="app.navigate('dashboard')">
                 <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
                 <span>Back to Dashboard</span>
               </button>
-            </div>
-          </div>
-
-          <!-- Apple Health & Garmin Watch Auto-Sync Banner Card -->
-          <div class="fyn-blue-glass-panel" id="appleHealthFitnessCard" style="margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
-            <div>
-              <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>APPLE HEALTH &amp; GARMIN BRIDGE</span></div>
-              <h3 class="fyn-glass-heading" style="font-size: 1.05rem;">Auto-Sync Sleep, Steps, Heart Rate &amp; Workouts</h3>
-              <p class="fyn-glass-sub" style="font-size: 0.78rem;">Drop your Apple Health <code>export.zip</code> / <code>.xml</code> / <code>.json</code> or connect a 2-minute iPhone Shortcut automation.</p>
-            </div>
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-              <button type="button" class="fyn-blue-cta-btn" style="padding: 0.62rem 1rem;" onclick="app.openAppleHealthModal('import')"> Import Health File</button>
-              <button type="button" class="btn-secondary" style="font-size: 0.78rem; padding: 0.58rem 0.9rem; border-color: rgba(56,189,248,0.45); color: #38bdf8;" onclick="app.openGarminConnectModal()">⌚ Garmin Direct Sync</button>
-              <button type="button" class="btn-secondary" style="font-size: 0.78rem; padding: 0.58rem 0.9rem;" onclick="app.openAppleHealthModal('shortcut')">⚡ Auto-Sync Shortcut</button>
             </div>
           </div>
 
@@ -2193,7 +2179,7 @@
                 <i data-lucide="smartphone" class="dropzone-icon"></i>
                 <div class="dropzone-text">
                   <h3>Upload Workout Screenshot</h3>
-                  <p>Fitness watch, Apple Health, Strava, or Samsung Health</p>
+                  <p>Garmin Connect, Strava, or watch summary</p>
                 </div>
               </div>
 
@@ -2296,8 +2282,8 @@
               <p>Upload sleep stage screenshots or log your sleep hours and stages manually.</p>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-              <button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('import')" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
-                <span> Sync Apple Health</span>
+              <button type="button" class="btn-secondary" onclick="app.syncGarminFromPage()" style="border-color: rgba(56,189,248,0.45); color: #38bdf8; font-weight: 700;">
+                <span>⌚ Sync Garmin</span>
               </button>
               <button class="btn-secondary" onclick="app.navigate('dashboard')">
                 <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i>
@@ -2319,7 +2305,7 @@
                 <i data-lucide="bed-double" class="dropzone-icon"></i>
                 <div class="dropzone-text">
                   <h3>Upload Sleep Screenshot</h3>
-                  <p>Fitness watch, Whoop, Apple Health, or Ultrahuman</p>
+                  <p>Garmin Connect, Whoop, or sleep summary</p>
                 </div>
               </div>
 
@@ -2462,13 +2448,13 @@
         </section>
 
         <!-- ===================================================================
-             VIEW 5B: APPLE HEALTH VAULT & LIVE CROSS-CHECK INSPECTOR
+             VIEW 5B: GARMIN TELEMETRY & BIOMETRICS
              =================================================================== -->
         <section id="view-apple-health" class="app-view">
           <div class="view-header">
             <div class="view-title-block">
-              <h1> Apple Health Vault &amp; Cross-Check</h1>
-              <p>Inspect every raw &amp; reconciled metric pulled from iPhone Shortcuts, Full Apple Health Exports, and Garmin — directly synced with FYN Brain &amp; AI Audit.</p>
+              <h1>⌚ Garmin Sync &amp; Biometrics</h1>
+              <p>Live Garmin Connect metrics synced directly with FYN Brain &amp; AI Audit.</p>
             </div>
             <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
               <div class="date-navigator">
@@ -2476,62 +2462,50 @@
                 <span class="date-display" id="ahDateDisplay">Today</span>
                 <button type="button" class="date-nav-btn" onclick="app.changeDate(1)"><i data-lucide="chevron-right" style="width:16px;height:16px;"></i></button>
               </div>
-              <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal()">⌚ Garmin Connect Direct</button>
-              <button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('import')"> Import Full Export</button>
-              <button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('shortcut')">⚡ Shortcut AI Setup</button>
-              <button type="button" class="btn-secondary" onclick="app.refreshAppleHealthVault()">🔄 Refresh</button>
+              <button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">⌚ Garmin Account</button>
             </div>
           </div>
 
-          <div class="panel-box" id="garminDirectCard" style="margin-bottom:1.1rem;border-color:rgba(56,189,248,0.35);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.85rem;flex-wrap:wrap;">
-              <div>
-                <div style="font-family:var(--font-mono);font-size:0.68rem;letter-spacing:0.08em;color:#38bdf8;font-weight:800;">⌚ GARMIN CONNECT DIRECT BRIDGE</div>
-                <div id="garminBridgeStatusText" style="font-size:0.9rem;font-weight:700;margin-top:0.2rem;">Checking Garmin Connect link...</div>
-                <div id="garminBridgeSubText" style="font-size:0.75rem;color:var(--text-muted);margin-top:0.15rem;">Pulls exact Garmin Sleep Score, Deep/REM/Light, Steps, Active Burn, HRV, SpO2, VO2 Max &amp; Workouts straight into FYN Cloud.</div>
-              </div>
-              <div id="garminBridgeActions" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;"></div>
-            </div>
-          </div>
-
-          <div class="fyn-glass-panel fyn-glass-panel-lit" style="margin-bottom:1.25rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+          <div class="fyn-glass-panel fyn-glass-panel-lit" id="garminDirectCard" style="margin-bottom:1.15rem;display:flex;align-items:center;justify-content:space-between;gap:0.85rem;flex-wrap:wrap;">
             <div>
-              <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>CONNECTED TO FYN BRAIN &amp; AI AUDIT</span></div>
-              <h3 class="fyn-glass-heading" style="font-size:1.05rem;" id="ahSyncStatusHeading">Checking live Apple Health telemetry...</h3>
-              <p class="fyn-glass-sub" id="ahSyncStatusSub">Raw pushes are automatically deduplicated so accidental extra Shortcut taps or Garmin screenshots never double-count.</p>
+              <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>GARMIN CONNECT • FYN BRAIN &amp; AI AUDIT</span></div>
+              <div id="garminBridgeStatusText" style="font-size:0.98rem;font-weight:800;margin-top:0.2rem;">Checking Garmin Connect...</div>
+              <div id="garminBridgeSubText" style="font-size:0.76rem;color:var(--text-muted);margin-top:0.15rem;">Sleep, Steps, Burn, Heart Rate, SpO2, Respiratory Rate &amp; Body Mass.</div>
             </div>
-            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-              <button type="button" class="fyn-blue-cta-btn" style="padding:0.58rem 0.95rem;" onclick="app.askBrainAboutAppleHealth()">🤖 Ask FYN Brain About My Data</button>
-              <button type="button" class="btn-secondary" onclick="app.navigate('report')">📊 Open AI Audit</button>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+              <div id="garminBridgeActions" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;"></div>
+              <button type="button" class="btn-secondary" onclick="app.askBrainAboutAppleHealth()">🤖 Ask FYN Brain</button>
+              <button type="button" class="btn-secondary" onclick="app.navigate('report')">📊 AI Audit</button>
             </div>
           </div>
 
-          <div class="panel-box" style="margin-bottom:1.25rem;">
+          <div class="panel-box" style="margin-bottom:1.15rem;">
             <div class="panel-header">
               <div class="panel-title">
                 <i data-lucide="heart-pulse" style="width:18px;height:18px;"></i>
-                <span>Live Reconciled Apple Health Telemetry (Selected Date)</span>
+                <span>Live Garmin Telemetry</span>
               </div>
+              <span class="dt-pill" id="ahSyncStatusHeading" style="font-size:0.72rem;">Loading...</span>
             </div>
             <div id="ahBiometricsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:0.75rem;"></div>
           </div>
 
-          <div class="panel-box" style="margin-bottom:1.25rem;">
+          <div class="panel-box" style="margin-bottom:1.15rem;">
             <div class="panel-header">
               <div class="panel-title">
                 <i data-lucide="shield-check" style="width:18px;height:18px;"></i>
-                <span>Raw vs Active Cross-Check Ledger</span>
+                <span>Synced Records</span>
               </div>
-              <span class="dt-pill" id="ahRawLedgerBadge" style="font-size:0.72rem;">0 raw entries</span>
+              <span class="dt-pill" id="ahRawLedgerBadge" style="font-size:0.72rem;">0 records</span>
             </div>
-            <div id="ahCrossCheckLedger" style="display:flex;flex-direction:column;gap:0.85rem;"></div>
+            <div id="ahCrossCheckLedger" style="display:flex;flex-direction:column;gap:0.75rem;"></div>
           </div>
 
           <div class="panel-box">
             <div class="panel-header">
               <div class="panel-title">
                 <i data-lucide="calendar" style="width:18px;height:18px;"></i>
-                <span>Recent Apple Health Multi-Day Summary</span>
+                <span>Multi-Day Garmin History</span>
               </div>
             </div>
             <div id="ahHistoryTable" style="overflow-x:auto;"></div>
@@ -5357,9 +5331,9 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.54-garmin-latest-fix"></script>
-  <script src="js/outing-menu-db.js?v=5.9.54-garmin-latest-fix"></script>
-  <script src="js/supabase-client.js?v=5.9.54-garmin-latest-fix"></script>
-  <script src="js/app.js?v=5.9.54-garmin-latest-fix"></script>
+  <script src="js/nutrition-engine.js?v=5.9.55-garmin-clean"></script>
+  <script src="js/outing-menu-db.js?v=5.9.55-garmin-clean"></script>
+  <script src="js/supabase-client.js?v=5.9.55-garmin-clean"></script>
+  <script src="js/app.js?v=5.9.55-garmin-clean"></script>
 </body>
 </html>

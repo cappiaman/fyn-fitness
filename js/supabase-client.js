@@ -370,7 +370,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       appleExt.vo2_max ? `VO2Max ${appleExt.vo2_max}` : '',
       appleExt.flights_climbed ? `${appleExt.flights_climbed} flights` : ''
     ].filter(Boolean);
-    const bioText = bioBits.length > 0 ? ` · Apple Health (${bioBits.join(', ')})` : '';
+    const bioText = bioBits.length > 0 ? ` · Watch (${bioBits.join(', ')})` : '';
     const summaryText = `${medNotice}Daily Score: ${overallScore}/100 · ${foodSummary} · ${fitSummary}${bioText} · Habits: ${habitsDone}/${habitsTotal || 0} · Weight: ${curWeightKg} kg.`;
 
     const strengthsList = [];
@@ -394,7 +394,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       strengthsList.push(`Restorative sleep telemetry logged (${sleepFmt}, score ${sleepScore})`);
     }
     if (appleExt.hrv_ms > 0 || appleExt.vo2_max > 0 || appleExt.spo2_pct > 0) {
-      strengthsList.push(`Apple Health biomarkers synced (${[appleExt.hrv_ms ? `HRV ${appleExt.hrv_ms} ms` : '', appleExt.spo2_pct ? `SpO2 ${appleExt.spo2_pct}%` : '', appleExt.vo2_max ? `VO2Max ${appleExt.vo2_max}` : ''].filter(Boolean).join(' · ')})`);
+      strengthsList.push(`Watch biometrics synced (${[appleExt.hrv_ms ? `HRV ${appleExt.hrv_ms} ms` : '', appleExt.spo2_pct ? `SpO2 ${appleExt.spo2_pct}%` : '', appleExt.vo2_max ? `VO2Max ${appleExt.vo2_max}` : ''].filter(Boolean).join(' · ')})`);
     }
     if (habitsDone > 0) {
       strengthsList.push(`${habitsDone}/${habitsTotal} daily protocol habits executed`);
@@ -520,8 +520,8 @@ Patient Telemetry & Profile:
 - Target Weight: ${settings.weight_target_kg || 74.0} kg
 - Daily Targets: Caloric Target: ${calorieTarget} kcal, Protein Target: ${proteinTarget}g, Steps Target: ${settings.step_target || 10000}
 - Today's Consumed: ${totalCalIn} kcal (${foods.length} meals logged), P: ${totalProtein}g, C: ${totalCarbs}g, F: ${totalFat}g, Fiber: ${totalFiber}g
-- Today's Output (Apple Health + Garmin): ${totalBurn} kcal active burn (${appleExt.basal_kcal ? `${appleExt.basal_kcal} kcal resting/basal burn, ` : ''}${totalSteps} steps, ${totalDistance.toFixed(1)} km, ${appleExt.flights_climbed || 0} flights, ${appleExt.exercise_min || 0} exercise min, ${fits.length} activity record(s))
-- Apple Health Cardiopulmonary & Recovery: Resting HR ${appleExt.resting_hr || avgHr || '--'} bpm, All-Day Avg HR ${avgHr || '--'} bpm${appleExt.hr_max ? `, Max HR ${appleExt.hr_max} bpm` : ''}, HRV (SDNN) ${appleExt.hrv_ms ? `${appleExt.hrv_ms} ms` : '--'}, VO2 Max ${appleExt.vo2_max || '--'}, SpO2 ${appleExt.spo2_pct ? `${appleExt.spo2_pct}%` : '--'}, Respiratory Rate ${appleExt.respiratory_rate ? `${appleExt.respiratory_rate} br/min` : '--'}
+- Today's Output (Garmin): ${totalBurn} kcal active burn (${appleExt.basal_kcal ? `${appleExt.basal_kcal} kcal resting/basal burn, ` : ''}${totalSteps} steps, ${totalDistance.toFixed(1)} km, ${appleExt.flights_climbed || 0} flights, ${appleExt.exercise_min || 0} exercise min, ${fits.length} activity record(s))
+- Cardiopulmonary & Recovery: Resting HR ${appleExt.resting_hr || avgHr || '--'} bpm, All-Day Avg HR ${avgHr || '--'} bpm${appleExt.hr_max ? `, Max HR ${appleExt.hr_max} bpm` : ''}, HRV (SDNN) ${appleExt.hrv_ms ? `${appleExt.hrv_ms} ms` : '--'}, VO2 Max ${appleExt.vo2_max || '--'}, SpO2 ${appleExt.spo2_pct ? `${appleExt.spo2_pct}%` : '--'}, Respiratory Rate ${appleExt.respiratory_rate ? `${appleExt.respiratory_rate} br/min` : '--'}
 - Today's Sleep: ${sleep ? `${sleep.total_hours}h (score ${sleep.sleep_score}, Deep ${sleep.deep_hours}h, REM ${sleep.rem_hours}h, Light ${sleep.light_hours}h)` : 'Not yet logged'}
 - Protocols Executed: ${habitsDone}/${protocols.length} habits completed today
 - Active Illness / Medications / Blood Tests: Illnesses: ${activeIllnesses.map(x => x.title).join(', ') || 'None'} | Meds: ${activeMeds.map(x => x.title).join(', ') || 'None'} | Latest Lab: ${latestBlood ? `${latestBlood.start_date} ${latestBlood.title} (${latestBlood.notes || ''})` : bloodReports}

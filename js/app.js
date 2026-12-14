@@ -2424,7 +2424,7 @@ class FYNApp {
     lines.push(`- Zinc: ${Number((m.zinc || 0).toFixed(1))} / ${rda.zinc} mg | Sodium: ${Math.round(m.sodium || 0)} / ${rda.sodium} mg | Potassium: ${Math.round(m.potassium || 0)} / ${rda.potassium} mg`);
     lines.push(`- Phosphorus: ${Math.round(m.phosphorus || 0)} / ${rda.phosphorus || 700} mg | Cholesterol: ${Math.round(m.cholesterol || 0)} / ${rda.cholesterol} mg | B12: ${Number((m.b12 || 0).toFixed(2))} / ${rda.b12} mcg | Vit D: ${Math.round(m.vitD || 0)} / ${rda.vitD || 600} IU`);
     lines.push('');
-    lines.push(`4. HEART RATE, APPLE HEALTH BIOMETRICS, SLEEP ARCHITECTURE & WORKOUT OUTPUT:`);
+    lines.push(`4. HEART RATE, GARMIN BIOMETRICS, SLEEP ARCHITECTURE & WORKOUT OUTPUT:`);
     lines.push(`- Heart Rate & Recovery: Sleep Resting HR: ${hr.resting_hr || s?.resting_hr || '--'} bpm | All-Day Avg HR: ${hr.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm | All-Day Max HR: ${hr.all_day_max_hr || snap.apple_biometrics?.hr_max || '--'} bpm | HRV/Stress: ${snap.apple_biometrics?.hrv_ms ? `${snap.apple_biometrics.hrv_ms} ms` : (hr.hrv_notes || '--')}`);
     const bioExtras = [];
     if (snap.apple_biometrics?.vo2_max) bioExtras.push(`VO2 Max: ${snap.apple_biometrics.vo2_max}`);
@@ -2433,7 +2433,7 @@ class FYNApp {
     if (snap.apple_biometrics?.basal_kcal) bioExtras.push(`Basal Burn: ${snap.apple_biometrics.basal_kcal} kcal`);
     if (snap.apple_biometrics?.flights_climbed) bioExtras.push(`Flights: ${snap.apple_biometrics.flights_climbed}`);
     if (snap.apple_biometrics?.exercise_min) bioExtras.push(`Exercise Min: ${snap.apple_biometrics.exercise_min}m`);
-    if (bioExtras.length) lines.push(`- Extended Apple Health Telemetry: ${bioExtras.join(' | ')}`);
+    if (bioExtras.length) lines.push(`- Extended Watch Biometrics: ${bioExtras.join(' | ')}`);
     lines.push(`- Sleep: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
     lines.push(`- Activity & Burn: ${fit.total_active_burn || 0} / ${snap.targets?.burn_goal || 600} kcal burned | ${fit.total_steps || 0} / ${snap.targets?.steps || 10000} steps | ${(fit.total_distance || 0).toFixed(1)} km`);
     if (snap.workouts.length > 0) {
@@ -2515,7 +2515,7 @@ class FYNApp {
           </div>
 
           <div style="padding: 1rem; background: var(--bg-elevated); border: 1px solid var(--border-light); border-radius: var(--radius-md);">
-            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Apple Health &amp; Heart Rate</div>
+            <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">2. Garmin &amp; Heart Rate</div>
             <div style="font-size: 1.12rem; font-weight: 700; margin-top: 0.25rem;">${fit.total_active_burn || 0} kcal · ${hrStats.resting_hr || snap.apple_biometrics?.resting_hr || s?.resting_hr || '--'} bpm Rest</div>
             <div style="font-size: 0.79rem; color: var(--text-secondary); margin-top: 0.25rem;">
               Avg HR: ${hrStats.all_day_avg_hr || Math.round(fit.avg_workout_hr || 0) || '--'} bpm · ${fit.total_steps || 0} steps${snap.apple_biometrics?.hrv_ms ? ` · HRV: ${snap.apple_biometrics.hrv_ms}ms` : ''}${snap.apple_biometrics?.spo2_pct ? ` · SpO2: ${snap.apple_biometrics.spo2_pct}%` : ''}${snap.apple_biometrics?.vo2_max ? ` · VO2: ${snap.apple_biometrics.vo2_max}` : ''}
@@ -4471,10 +4471,10 @@ class FYNApp {
           <div class="timeline-icon-badge"><i data-lucide="watch" style="width: 18px; height: 18px;"></i></div>
           <div class="timeline-content">
             <div class="timeline-title-row">
-              <span class="timeline-title">${this.escapeHtmlSafe(fit.activity_type)}</span>
+              <span class="timeline-title">${this.escapeHtmlSafe(this._cleanTelemetryLabel(fit.activity_type))}</span>
               <span class="timeline-tag">${this.escapeHtmlSafe(fit.logged_date)} • ${fit.duration_min} min</span>
             </div>
-            ${fit.notes && this.stripAppleExtTag(fit.notes) ? `<div class="timeline-desc">${this.escapeHtmlSafe(this.stripAppleExtTag(fit.notes))}</div>` : ''}
+            ${fit.notes && this.stripAppleExtTag(fit.notes) ? `<div class="timeline-desc">${this.escapeHtmlSafe(this._cleanTelemetryLabel(this.stripAppleExtTag(fit.notes)))}</div>` : ''}
             <div class="timeline-metrics-strip">
               <span>Burn: ${fit.calories_burned} kcal</span>
               <span>Avg HR: ${fit.avg_hr} bpm</span>
@@ -4517,7 +4517,7 @@ class FYNApp {
               <span class="timeline-title">${this.formatSleepDuration(s.total_hours)} Sleep</span>
               <span class="timeline-tag">${this.escapeHtmlSafe(s.logged_date)} • Score ${s.sleep_score}</span>
             </div>
-            ${s.notes && this.stripAppleExtTag(s.notes) ? `<div class="timeline-desc">${this.escapeHtmlSafe(this.stripAppleExtTag(s.notes))}</div>` : ''}
+            ${s.notes && this.stripAppleExtTag(s.notes) ? `<div class="timeline-desc">${this.escapeHtmlSafe(this._cleanTelemetryLabel(this.stripAppleExtTag(s.notes)))}</div>` : ''}
             <div class="timeline-metrics-strip">
               <span>Deep: ${this.formatSleepDuration(s.deep_hours)}</span>
               <span>REM: ${this.formatSleepDuration(s.rem_hours)}</span>
@@ -18845,7 +18845,34 @@ class FYNApp {
 
   askBrainAboutAppleHealth() {
     this.navigate('ai-coach');
-    this.sendSuggestedPrompt('Analyze all my Apple Health data (Steps, Active & Basal Burn, Sleep Stages, Resting HR, HRV, VO2 Max, SpO2, Respiratory Rate, Weight) together with my active medical logs and meals, and tell me my exact recovery readiness & action plan for today.');
+    this.sendSuggestedPrompt('Analyze all my Garmin telemetry (Steps, Active & Basal Burn, Sleep Stages, Resting HR, HRV, VO2 Max, SpO2, Respiratory Rate, Weight) together with my active medical logs and meals, and tell me my exact recovery readiness & action plan for today.');
+  }
+
+  async syncGarminFromPage() {
+    if (!this._isLocalMacServer()) {
+      alert('Garmin sync runs when connected on your Mac (http://localhost:3000/). Once synced there, all data updates in FYN Cloud automatically.');
+      return;
+    }
+    try {
+      const st = this._garminStatus || await this.apiFetch('/api/garmin/status');
+      this._garminStatus = st;
+      if (st.connected) {
+        await this.syncGarminDirect(2);
+      } else {
+        this.openGarminConnectModal(!!st.pending_mfa);
+      }
+    } catch (_) {
+      this.openGarminConnectModal(false);
+    }
+  }
+
+  _cleanTelemetryLabel(str) {
+    return String(str || '')
+      .replace(/Apple Health Daily Activity/gi, 'Garmin Daily Activity')
+      .replace(/Apple Health Daily Sync:/gi, 'Garmin Sync:')
+      .replace(/Apple Health Sync:/gi, 'Garmin Sleep Sync:')
+      .replace(/Apple Health Shortcut Sync/gi, 'Watch Sync')
+      .replace(/Apple Health/gi, 'Garmin');
   }
 
   async loadAppleHealthPage() {
@@ -18854,13 +18881,12 @@ class FYNApp {
     const ledgerEl = document.getElementById('ahCrossCheckLedger');
     const histEl = document.getElementById('ahHistoryTable');
     const statusHead = document.getElementById('ahSyncStatusHeading');
-    const statusSub = document.getElementById('ahSyncStatusSub');
     const ledgerBadge = document.getElementById('ahRawLedgerBadge');
     if (!gridEl || !ledgerEl) return;
 
     const qDate = this.selectedDate || this.getTodayDateString();
     if (dateEl) dateEl.textContent = qDate === this.getTodayDateString() ? `Today (${qDate})` : qDate;
-    gridEl.innerHTML = `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem;">Loading Apple Health Vault...</div>`;
+    gridEl.innerHTML = `<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem;">Loading Garmin telemetry...</div>`;
 
     try {
       const res = await this.apiFetch(`/api/apple-health?date=${encodeURIComponent(qDate)}`);
@@ -18873,29 +18899,22 @@ class FYNApp {
       const rawWts = res.raw_weight || [];
 
       const totalRaw = rawFits.length + rawSlps.length + rawWts.length;
-      if (ledgerBadge) ledgerBadge.textContent = `${totalRaw} raw record(s) on ${qDate}`;
-
-      if (statusHead && statusSub) {
-        if (totalRaw > 0) {
-          statusHead.textContent = `Live Telemetry Verified for ${qDate} (${totalRaw} Raw Pushes Reconciled)`;
-          statusSub.textContent = `Steps: ${(sum.totalSteps || 0).toLocaleString()} · Active Burn: ${sum.totalOut || 0} kcal · Sleep: ${slp ? this.formatSleepDuration(slp.total_hours) : '—'} · Synced to FYN Brain & AI Audit.`;
-        } else {
-          statusHead.textContent = `No Apple Health entries pushed yet for ${qDate}`;
-          statusSub.textContent = `Run your "Sync to FYN" iPhone Shortcut or import export.zip / .json above to populate every biomarker.`;
-        }
+      if (ledgerBadge) ledgerBadge.textContent = `${totalRaw} record(s) · ${qDate}`;
+      if (statusHead) {
+        statusHead.textContent = totalRaw > 0 ? `Synced · ${qDate}` : `No data for ${qDate}`;
       }
 
       const tiles = [
-        { k: 'STEPS', v: (sum.totalSteps || 0).toLocaleString(), sub: 'All-day reconciled' },
-        { k: 'ACTIVE BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active Energy' },
-        { k: 'SLEEP & SCORE', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `Score ${slp.sleep_score || 0} • D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced' },
-        { k: 'RESTING HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.hr_max ? `Range ${ext.hr_min || '--'}–${ext.hr_max} bpm` : (sum.avgHr ? `Avg ${sum.avgHr} bpm` : 'Watch telemetry') },
-        { k: 'HRV (SDNN)', v: ext.hrv_ms ? `${ext.hrv_ms} ms` : '—', sub: 'Autonomic recovery' },
+        { k: 'STEPS', v: (sum.totalSteps || 0).toLocaleString(), sub: 'Daily steps' },
+        { k: 'ACTIVE BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active burn' },
+        { k: 'SLEEP & SCORE', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `Score ${slp.sleep_score || 0} · D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced' },
+        { k: 'RESTING HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.hr_max ? `Range ${ext.hr_min || '--'}–${ext.hr_max} bpm` : (sum.avgHr ? `Avg ${sum.avgHr} bpm` : 'Garmin HR') },
+        { k: 'HRV (SDNN)', v: ext.hrv_ms ? `${ext.hrv_ms} ms` : '—', sub: 'Recovery' },
         { k: 'VO2 MAX', v: ext.vo2_max ? `${ext.vo2_max}` : '—', sub: 'Cardio fitness' },
-        { k: 'BLOOD OXYGEN (SpO2)', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: 'Oxygen saturation' },
-        { k: 'RESPIRATORY RATE', v: ext.respiratory_rate ? `${ext.respiratory_rate}/min` : '—', sub: 'Overnight breathing' },
-        { k: 'DISTANCE & FLIGHTS', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: `${ext.flights_climbed || 0} flights • ${ext.exercise_min || 0}m exercise` },
-        { k: 'SCALE WEIGHT', v: wt ? `${wt.weight_kg} kg` : '—', sub: wt?.body_fat_pct ? `BF ${wt.body_fat_pct}% • Muscle ${wt.muscle_mass_kg || '--'} kg` : 'Apple Health / Scale' }
+        { k: 'SpO2', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: 'Blood oxygen' },
+        { k: 'RESPIRATION', v: ext.respiratory_rate ? `${ext.respiratory_rate}/min` : '—', sub: 'Breathing rate' },
+        { k: 'DISTANCE & FLOORS', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: `${ext.flights_climbed || 0} floors · ${ext.exercise_min || 0}m active` },
+        { k: 'WEIGHT', v: wt ? `${wt.weight_kg} kg` : '—', sub: wt?.body_fat_pct ? `BF ${wt.body_fat_pct}% · Muscle ${wt.muscle_mass_kg || '--'} kg` : 'Scale' }
       ];
 
       gridEl.innerHTML = tiles.map(t => `
@@ -18906,17 +18925,15 @@ class FYNApp {
         </div>
       `).join('');
 
-      // Cache entries for 1-tap Edit Modal
       this._telemetryCache = this._telemetryCache || { fitness: {}, sleep: {}, weight: {} };
       rawFits.forEach(r => { this._telemetryCache.fitness[r.id] = r; });
       rawSlps.forEach(r => { this._telemetryCache.sleep[r.id] = r; });
       rawWts.forEach(r => { this._telemetryCache.weight[r.id] = r; });
 
       const statusBadge = (status) => {
-        if (status === 'active') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-weight:800;">✓ ACTIVE IN FYN</span>`;
-        if (status === 'superseded_by_garmin') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.15);color:#38bdf8;font-weight:700;">★ GARMIN STAGES KEPT</span>`;
-        if (status === 'ignored_zero') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.16);color:#f59e0b;font-weight:700;">⚠ IGNORED EMPTY</span>`;
-        return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(148,163,184,0.18);color:var(--text-muted);font-weight:700;">↺ DEDUPED</span>`;
+        if (status === 'active') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-weight:800;">ACTIVE</span>`;
+        if (status === 'superseded_by_garmin') return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.15);color:#38bdf8;font-weight:700;">GARMIN STAGES KEPT</span>`;
+        return `<span style="font-family:var(--font-mono);font-size:0.65rem;padding:2px 7px;border-radius:999px;background:rgba(148,163,184,0.18);color:var(--text-muted);font-weight:700;">REPLACED</span>`;
       };
 
       const renderLedgerRows = (rows, cat, fmtRow) => rows.map(r => `
@@ -18925,7 +18942,7 @@ class FYNApp {
             <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
               <strong>${fmtRow.title(r)}</strong>
               ${statusBadge(r.status)}
-              <span style="font-family:var(--font-mono);font-size:0.66rem;color:var(--text-muted);">#${r.id} · ${this.escapeHtmlSafe((r.created_at || r.logged_date || '').replace('T', ' ').slice(0, 16))}</span>
+              <span style="font-family:var(--font-mono);font-size:0.66rem;color:var(--text-muted);">${this.escapeHtmlSafe((r.created_at || r.logged_date || '').replace('T', ' ').slice(0, 16))}</span>
             </div>
             <div style="font-size:0.77rem;color:var(--text-secondary);margin-top:0.2rem;">${fmtRow.sub(r)}</div>
           </div>
@@ -18937,20 +18954,20 @@ class FYNApp {
       `).join('');
 
       if (totalRaw === 0) {
-        ledgerEl.innerHTML = `<div class="empty-state-box"><p>No raw Apple Health, Garmin, or Scale records found for ${this.escapeHtmlSafe(qDate)}.</p></div>`;
+        ledgerEl.innerHTML = `<div class="empty-state-box"><p>No Garmin records for ${this.escapeHtmlSafe(qDate)}.</p></div>`;
       } else {
         ledgerEl.innerHTML = [
-          rawFits.length ? `<div style="font-family:var(--font-mono);font-size:0.7rem;color:#38bdf8;font-weight:800;">ACTIVITY &amp; STEPS (${rawFits.length} RAW)</div>` + renderLedgerRows(rawFits, 'fitness', {
-            title: r => this.escapeHtmlSafe(r.activity_type || 'Activity'),
-            sub: r => `${Number(r.steps || 0).toLocaleString()} steps · ${r.calories_burned || 0} kcal · HR ${r.avg_hr || '--'} bpm · ${r.distance_km || 0} km${r.clean_notes ? ` · ${this.escapeHtmlSafe(r.clean_notes)}` : ''}`
+          rawFits.length ? renderLedgerRows(rawFits, 'fitness', {
+            title: r => this.escapeHtmlSafe(this._cleanTelemetryLabel(r.activity_type || 'Activity')),
+            sub: r => `${Number(r.steps || 0).toLocaleString()} steps · ${r.calories_burned || 0} kcal · HR ${r.avg_hr || '--'} bpm · ${r.distance_km || 0} km`
           }) : '',
-          rawSlps.length ? `<div style="font-family:var(--font-mono);font-size:0.7rem;color:#38bdf8;font-weight:800;margin-top:0.35rem;">SLEEP LOGS (${rawSlps.length} RAW)</div>` + renderLedgerRows(rawSlps, 'sleep', {
+          rawSlps.length ? renderLedgerRows(rawSlps, 'sleep', {
             title: r => `${this.formatSleepDuration(r.total_hours)} Sleep (Score ${r.sleep_score || 0})`,
-            sub: r => `Deep ${this.formatSleepDuration(r.deep_hours)} · REM ${this.formatSleepDuration(r.rem_hours)} · Light ${this.formatSleepDuration(r.light_hours)} · Rest HR ${r.resting_hr || '--'} bpm${r.clean_notes ? ` · ${this.escapeHtmlSafe(r.clean_notes)}` : ''}`
+            sub: r => `Deep ${this.formatSleepDuration(r.deep_hours)} · REM ${this.formatSleepDuration(r.rem_hours)} · Light ${this.formatSleepDuration(r.light_hours)} · Rest HR ${r.resting_hr || '--'} bpm`
           }) : '',
-          rawWts.length ? `<div style="font-family:var(--font-mono);font-size:0.7rem;color:#38bdf8;font-weight:800;margin-top:0.35rem;">SCALE / WEIGHT LOGS (${rawWts.length} RAW)</div>` + renderLedgerRows(rawWts, 'weight', {
+          rawWts.length ? renderLedgerRows(rawWts, 'weight', {
             title: r => `${r.weight_kg} kg`,
-            sub: r => `${r.body_fat_pct ? `BF ${r.body_fat_pct}% · ` : ''}${r.muscle_mass_kg ? `Muscle ${r.muscle_mass_kg} kg · ` : ''}${this.escapeHtmlSafe(r.clean_notes || 'Scale entry')}`
+            sub: r => `${r.body_fat_pct ? `BF ${r.body_fat_pct}% · ` : ''}${r.muscle_mass_kg ? `Muscle ${r.muscle_mass_kg} kg · ` : ''}${this.escapeHtmlSafe(this._cleanTelemetryLabel(r.clean_notes || 'Scale entry'))}`
           }) : ''
         ].filter(Boolean).join('');
       }
@@ -19011,9 +19028,9 @@ class FYNApp {
     if (!statusText || !actionsEl) return;
 
     if (!this._isLocalMacServer()) {
-      statusText.textContent = 'Garmin Direct Sync runs via your Mac server (http://localhost:3000)';
-      if (subText) subText.textContent = 'Synced Garmin metrics upload straight into FYN Cloud so they appear here on fynindia.shop too.';
-      actionsEl.innerHTML = `<button type="button" class="btn-secondary" onclick="app.openAppleHealthModal('import')"> Import Apple Health Export Instead</button>`;
+      statusText.textContent = 'Sync requires laptop server (http://localhost:3000)';
+      if (subText) subText.textContent = 'Run sync on your Mac once; data updates on fynindia.shop too.';
+      actionsEl.innerHTML = '';
       return;
     }
 
@@ -19021,22 +19038,22 @@ class FYNApp {
       const st = await this.apiFetch('/api/garmin/status');
       this._garminStatus = st;
       if (st.connected) {
-        statusText.innerHTML = `<span style="color:#10b981;">● Garmin Connect Linked</span>${st.full_name ? ` — ${this.escapeHtmlSafe(st.full_name)}` : ''}`;
-        if (subText) subText.textContent = 'Ready to pull Sleep Score, Deep/REM/Light, Steps, Burn, HRV, SpO2, VO2 Max & Workouts directly from Garmin Connect.';
+        statusText.innerHTML = `<span style="color:#10b981;">● Garmin Connected</span>${st.full_name ? ` — ${this.escapeHtmlSafe(st.full_name)}` : ''}`;
+        if (subText) subText.textContent = 'Laptop syncs Garmin → FYN Cloud cleanly.';
         actionsEl.innerHTML = `
           <select id="garminSyncDaysSelect" style="padding:0.42rem 0.65rem;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0f172a;color:#f8fafc;font-size:0.78rem;">
-            <option value="2" selected>Today + Yesterday (2 Days)</option>
+            <option value="2" selected>Today + Yesterday</option>
             <option value="7">Last 7 Days</option>
             <option value="14">Last 14 Days</option>
           </select>
-          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" id="garminPullNowBtn" onclick="app.syncGarminDirect()">⚡ Pull Garmin Data Now</button>
+          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" id="garminPullNowBtn" onclick="app.syncGarminDirect()">⚡ Sync Garmin</button>
           <button type="button" class="btn-secondary" style="font-size:0.75rem;" onclick="app.disconnectGarminDirect()">Disconnect</button>
         `;
       } else {
-        statusText.textContent = st.pending_mfa ? 'Waiting for Garmin 2FA Verification Code' : 'Garmin Connect Not Linked Yet';
-        if (subText) subText.textContent = 'Sign in once with your Garmin Connect email & password (tokens stay locally on your Mac in .fyn_garmin_tokens/).';
+        statusText.textContent = st.pending_mfa ? 'Enter Garmin 2FA Code' : 'Garmin Not Linked';
+        if (subText) subText.textContent = 'Connect once on your laptop to pull Sleep, Steps, Burn, HR & SpO2.';
         actionsEl.innerHTML = `
-          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(${!!st.pending_mfa})">${st.pending_mfa ? 'Enter 6-Digit MFA Code' : '⌚ Connect Garmin Connect'}</button>
+          <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(${!!st.pending_mfa})">${st.pending_mfa ? 'Enter 2FA Code' : '⌚ Connect Garmin'}</button>
         `;
       }
     } catch (err) {
@@ -19062,7 +19079,7 @@ class FYNApp {
         <div>
           <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>DIRECT GARMIN CONNECT SYNC</span></div>
           <h3 style="font-size:1.2rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">${mfaStep ? 'Enter Garmin 2FA Code' : (connected ? 'Garmin Connect Linked' : 'Connect Your Garmin Account')}</h3>
-          <div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Pulls Sleep Score, Stages, Steps, Burn, Resting HR, HRV, SpO2, VO2 Max &amp; Workouts without iPhone Shortcuts.</div>
+          <div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Sync Sleep, Steps, Burn, Resting HR, HRV, SpO2, VO2 Max &amp; Workouts from Garmin Connect.</div>
         </div>
         <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">✕ CLOSE</button>
       </div>
@@ -19071,11 +19088,11 @@ class FYNApp {
         <div style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
           <div style="padding:0.85rem;border-radius:12px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.08);font-size:0.82rem;color:#e2e8f0;">
             <strong style="color:#4ade80;">● Connected to Garmin Connect</strong><br>
-            Your local session tokens are cached securely on your Mac. Click below to pull fresh Garmin metrics and push them to FYN Cloud.
+            Session saved locally on this Mac. Click below to sync fresh Garmin metrics to FYN Cloud.
           </div>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:space-between;">
-            <button type="button" class="fyn-ob-ghost-pill" onclick="app.disconnectGarminDirect().then(() => app.openGarminConnectModal(false))">Switch / Disconnect Account</button>
-            <button type="button" class="fyn-blue-cta-btn" onclick="app.syncGarminDirect(2)">⚡ Pull Last 2 Days Now</button>
+            <button type="button" class="fyn-ob-ghost-pill" onclick="app.disconnectGarminDirect().then(() => app.openGarminConnectModal(false))">Switch / Disconnect</button>
+            <button type="button" class="fyn-blue-cta-btn" onclick="app.syncGarminDirect(2)">⚡ Sync Last 2 Days</button>
           </div>
         </div>
       ` : mfaStep ? `
@@ -19096,7 +19113,7 @@ class FYNApp {
       ` : `
         <form onsubmit="app.submitGarminConnect(event, false)" style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
           <div style="font-size:0.76rem;color:#cbd5e1;background:rgba(15,23,42,0.75);padding:0.65rem 0.8rem;border-radius:10px;border:1px solid rgba(56,189,248,0.25);">
-            Your password is only used once to mint Garmin OAuth tokens stored locally on your Mac (<code>.fyn_garmin_tokens/</code>) and never saved to Supabase or Git.
+            Encrypted Garmin session tokens stay locally on your Mac only — never saved to Supabase or Git.
           </div>
           <div>
             <label class="fyn-ob-label">GARMIN CONNECT EMAIL</label>
