@@ -174,7 +174,7 @@ function reconcileSleepLogs(rows) {
 }
 
 function stripAppleExtTag(notes) {
-  return String(notes || '').replace(/\s*\[AH_EXT:\{.*?\}\]/g, '').trim();
+  return String(notes || '').replace(/\s*\[AH_(?:EXT|SLP):\{.*?\}\]/g, '').trim();
 }
 
 function buildAppleExtNote(baseNote, ext = {}) {
@@ -2170,7 +2170,10 @@ window.FYN_SUPABASE = {
 
         if (totH > 0) {
           const score = Math.round(Number(slp.sleep_score || Math.min(98, Math.max(55, (Math.min(totH, 8) / 8) * 65 + Math.min(20, (deepH + remH) * 6) + 12))));
-          const note = buildAppleExtNote(`Apple Health Sync: ${totH.toFixed(2)}h total (Deep ${deepH.toFixed(2)}h, REM ${remH.toFixed(2)}h, Core/Light ${lightH.toFixed(2)}h)`, extBio);
+          let note = buildAppleExtNote(`Apple Health Sync: ${totH.toFixed(2)}h total (Deep ${deepH.toFixed(2)}h, REM ${remH.toFixed(2)}h, Core/Light ${lightH.toFixed(2)}h)`, extBio);
+          if (slp.sleep_chart && typeof slp.sleep_chart === 'object') {
+            note = `${note} [AH_SLP:${JSON.stringify(slp.sleep_chart)}]`;
+          }
           const { data: exSlp } = await sb.from('sleep_logs').select('id').in('user_id', userScope).eq('logged_date', dStr).ilike('notes', 'Apple Health%').order('created_at', { ascending: false }).order('id', { ascending: false });
           const payload = { user_id: activeUserId, total_hours: +totH.toFixed(2), sleep_score: score, deep_hours: +deepH.toFixed(2), rem_hours: +remH.toFixed(2), light_hours: +lightH.toFixed(2), resting_hr: rhr, notes: note, image_url: '', logged_date: dStr };
           await upsertLatestAppleSyncRow(sb, 'sleep_logs', exSlp, payload);

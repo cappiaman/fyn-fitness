@@ -540,7 +540,7 @@ class FYNApp {
   }
 
   stripAppleExtTag(notes) {
-    return String(notes || '').replace(/\s*\[AH_EXT:\{.*?\}\]/g, '').trim();
+    return String(notes || '').replace(/\s*\[AH_(?:EXT|SLP):\{.*?\}\]/g, '').trim();
   }
 
   // Format decimal hours to intuitive Hours & Minutes (e.g. 8.8 -> "8h 48m")
@@ -4747,20 +4747,323 @@ class FYNApp {
     }
   }
 
+  _parseSleepTags(notes) {
+    const raw = String(notes || '');
+    let ext = {};
+    let chart = null;
+    const extM = raw.match(/\[AH_EXT:(\{.*?\})\]/);
+    if (extM) { try { ext = JSON.parse(extM[1]); } catch {} }
+    const slpM = raw.match(/\[AH_SLP:(\{.*?\})\]/);
+    if (slpM) { try { chart = JSON.parse(slpM[1]); } catch {} }
+    return { ext, chart };
+  }
+
+  setSleepChartChannel(ch) {
+    this._activeSleepChannel = ch || 'respiration';
+    if (this._activeSleepRow) {
+      this.renderSleepStudio(this._activeSleepRow);
+    }
+  }
+
+  selectSleepHistoryNight(id) {
+    const row = this._telemetryCache?.sleep?.[id];
+    if (!row) return;
+    this._activeSleepRow = row;
+    this.renderSleepStudio(row);
+    const panel = document.getElementById('sleepStudioContainer');
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  _buildSyntheticSleepChart(s, ext) {
+    const deep = Number(s?.deep_hours || 0);
+    const light = Number(s?.light_hours || 0);
+    const rem = Number(s?.rem_hours || 0);
+    const awakeH = Math.max(0, Number(s?.total_hours || 0) - deep - light - rem);
+    const tot = Math.max(0.1, deep + light + rem + awakeH);
+    const dW = (deep / tot) * 35;
+    const lW = (light / tot) * 55;
+    const rW = (rem / tot) * 45;
+    const levels = [
+      [0, +(lW * 0.25).toFixed(1), 1],
+      [+(lW * 0.25).toFixed(1), +(lW * 0.25 + dW).toFixed(1), 0],
+      [+(lW * 0.25 + dW).toFixed(1), 50, 1],
+      [50, +(50 + rW * 0.45).toFixed(1), 2],
+      [+(50 + rW * 0.45).toFixed(1), 76, 1],
+      [76, 97, 2],
+      [97, 100, 1]
+    ];
+    const pts = (v0, v1, amp) => Array.from({ length: 17 }, (_, i) => {
+      const x = +(i * 6.25).toFixed(1);
+      const val = +(v0 + (v1 - v0) * (i / 16) + Math.sin(i * 1.1) * amp).toFixed(1);
+      return [x, val];
+    });
+    return {
+      levels,
+      hr: ext.hr_sleep_avg || s?.resting_hr ? pts(ext.sleep_hr_max || (s.resting_hr + 8), ext.sleep_hr_min || s.resting_hr, 3) : [],
+      bb: (ext.sleep_bb_start || ext.sleep_bb_end) ? pts(ext.sleep_bb_start || 15, ext.sleep_bb_end || 75, 1.5) : [],
+      spo2: ext.spo2_sleep_avg || ext.spo2_pct ? pts(ext.spo2_sleep_avg || ext.spo2_pct, ext.spo2_sleep_avg || ext.spo2_pct, 2.5) : [],
+      resp: ext.resp_sleep_avg || ext.respiratory_rate ? pts(ext.resp_sleep_avg || ext.respiratory_rate, ext.resp_sleep_avg || ext.respiratory_rate, 1.4) : [],
+      movement: ext.sleep_movement_avg ? pts(ext.sleep_movement_avg, ext.sleep_movement_avg, 0.5) : []
+    };
+  }
+
+  renderSleepStudio(s) {
+    const container = document.getElementById('sleepStudioContainer');
+    if (!container) return;
+    if (!s) {
+      container.innerHTML = `<div class="panel-box" style="text-align:center;padding:2rem;"><p style="color:var(--text-muted);margin:0;">No sleep telemetry for ${this.escapeHtmlSafe(this.selectedDate)}. Click <strong>⌚ Sync Garmin</strong> or <strong>Upload / Log Sleep</strong> above.</p></div>`;
+      return;
+    }
+
+    this._activeSleepRow = s;
+    const ch = this._activeSleepChannel || 'respiration';
+    const { ext, chart } = this._parseSleepTags(s.notes);
+    const data = chart || this._buildSyntheticSleepChart(s, ext);
+
+    const tot = Math.max(0.01, Number(s.total_hours || 0));
+    const deep = Number(s.deep_hours || 0);
+    const light = Number(s.light_hours || Math.max(0, tot - deep - Number(s.rem_hours || 0)));
+    const rem = Number(s.rem_hours || 0);
+    const awakeH = Math.max(0, Number(ext.awake_min || 0) / 60 || Math.max(0, tot - deep - light - rem));
+    const ringSum = Math.max(0.01, deep + light + rem + awakeH);
+
+    // Multi-segment donut ring (radius 68 => circumference 427.26)
+    const R = 68;
+    const C = 2 * Math.PI * R;
+    const segs = [
+      { key: 'deep', val: deep, color: '#4f46e5', label: 'Deep' },
+      { key: 'light', val: light, color: '#38bdf8', label: 'Light' },
+      { key: 'rem', val: rem, color: '#d946ef', label: 'REM' },
+      { key: 'awake', val: awakeH, color: '#f43f5e', label: 'Awake' }
+    ].filter(x => x.val > 0);
+    let offset = 0;
+    const gap = segs.length > 1 ? 3 : 0;
+    const ringPaths = segs.map(seg => {
+      const len = Math.max(2, (seg.val / ringSum) * C - gap);
+      const el = `<circle cx="90" cy="90" r="${R}" fill="none" stroke="${seg.color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"></circle>`;
+      offset += (seg.val / ringSum) * C;
+      return el;
+    }).join('');
+
+    // Channel config
+    const chMap = {
+      movement: { label: 'Movement', color: '#f59e0b', unit: '', series: data.movement || [], min: 0, max: 6 },
+      hr: { label: 'Resting Heart Rate', color: '#ef4444', unit: 'bpm', series: data.hr || [], min: 45, max: 95 },
+      bb: { label: 'Body Battery', color: '#10b981', unit: '', series: data.bb || [], min: 0, max: 100 },
+      spo2: { label: 'Pulse Ox', color: '#06b6d4', unit: '%', series: data.spo2 || [], min: 70, max: 100, ref: 90 },
+      respiration: { label: 'Respiration', color: '#e2e8f0', lightStroke: '#0f172a', unit: 'brpm', series: data.resp || [], min: 8, max: 20 }
+    };
+    const cfg = chMap[ch] || chMap.respiration;
+    const pts = cfg.series || [];
+    let yMin = cfg.min;
+    let yMax = cfg.max;
+    if (pts.length > 0) {
+      const ys = pts.map(p => Number(p[1]));
+      const dMin = Math.min(...ys);
+      const dMax = Math.max(...ys);
+      if (ch === 'hr') { yMin = Math.max(35, Math.floor((dMin - 5) / 5) * 5); yMax = Math.ceil((dMax + 5) / 5) * 5; }
+      else if (ch === 'spo2') { yMin = Math.min(72, Math.floor((dMin - 2) / 5) * 5); yMax = 100; }
+      else if (ch === 'respiration') { yMin = 8; yMax = Math.max(20, Math.ceil((dMax + 2) / 4) * 4); }
+      else if (ch === 'movement') { yMin = 0; yMax = Math.max(6, Math.ceil(dMax)); }
+    }
+    const ySpan = Math.max(1, yMax - yMin);
+
+    // SVG plot box: left=50, right=595, top=14, bottom=188
+    const X0 = 52;
+    const X1 = 594;
+    const W = X1 - X0;
+    const Y0 = 14;
+    const Y1 = 188;
+    const H = Y1 - Y0;
+    const rowH = H / 4; // 0=Awake(top row), 1=REM, 2=Light, 3=Deep(bottom)
+    const stageRow = { 3: 0, 2: 1, 1: 2, 0: 3 };
+    const stageFill = { 3: 'rgba(244,63,94,0.72)', 2: 'rgba(217,70,239,0.58)', 1: 'rgba(56,189,248,0.55)', 0: 'rgba(79,70,229,0.72)' };
+
+    const stageRects = (data.levels || []).map(([sPct, ePct, st]) => {
+      const rx = X0 + (Number(sPct) / 100) * W;
+      const rw = Math.max(2, ((Number(ePct) - Number(sPct)) / 100) * W);
+      const row = stageRow[st] ?? 2;
+      const ry = Y0 + row * rowH;
+      const rh = Y1 - ry;
+      return `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" fill="${stageFill[st] || stageFill[1]}" rx="1"></rect>`;
+    }).join('');
+
+    const isDark = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+    const lineColor = (ch === 'respiration' && !isDark) ? '#0f172a' : cfg.color;
+    const polyPts = pts.map(([xp, yv]) => {
+      const px = X0 + (Number(xp) / 100) * W;
+      const clamped = Math.max(yMin, Math.min(yMax, Number(yv)));
+      const py = Y1 - ((clamped - yMin) / ySpan) * H;
+      return `${px.toFixed(1)},${py.toFixed(1)}`;
+    }).join(' ');
+
+    const refLine = cfg.ref
+      ? (() => {
+          const ry = Y1 - ((cfg.ref - yMin) / ySpan) * H;
+          return `<line x1="${X0}" y1="${ry.toFixed(1)}" x2="${X1}" y2="${ry.toFixed(1)}" stroke="rgba(239,68,68,0.55)" stroke-dasharray="4 4" stroke-width="1.2"/>`;
+        })()
+      : '';
+
+    const yTicks = [yMax, Math.round(yMin + ySpan * 0.66), Math.round(yMin + ySpan * 0.33), yMin];
+    const cleanNote = this._cleanTelemetryLabel(this.stripAppleExtTag(s.notes || ''));
+    const goalMet = Number(s.total_hours || 0) >= 7.0;
+
+    container.innerHTML = `
+      <div class="panel-box" style="padding:1.25rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:1rem;">
+          <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+            <span style="font-size:1.05rem;font-weight:800;">${this.escapeHtmlSafe(this.formatDisplayDate(s.logged_date || this.selectedDate))}</span>
+            <span class="dt-pill" style="background:rgba(56,189,248,0.14);color:#38bdf8;font-weight:800;">Sleep Score ${s.sleep_score || 0}/100</span>
+            ${ext.sleep_stillness_pct ? `<span class="dt-pill" style="font-weight:700;">${ext.sleep_stillness_pct}% Stillness</span>` : ''}
+          </div>
+          <button type="button" class="btn-secondary" onclick="app.openTelemetryEditModal('sleep', ${s.id})" style="font-size:0.75rem;padding:0.32rem 0.7rem;">✏️ Edit Sleep Night</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:1.5rem;align-items:start;">
+          <!-- Left: Multi-color Sleep Donut Ring + Stage Breakdown -->
+          <div style="display:flex;flex-direction:column;align-items:center;gap:1rem;">
+            <div style="position:relative;width:180px;height:180px;">
+              <svg viewBox="0 0 180 180" style="width:180px;height:180px;transform:rotate(-90deg);">
+                <circle cx="90" cy="90" r="${R}" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="11"></circle>
+                ${ringPaths}
+              </svg>
+              <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">
+                <div style="font-size:1.55rem;font-weight:900;line-height:1.1;">${this.formatSleepDuration(s.total_hours)}</div>
+                <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px;">Total Sleep</div>
+                <div style="font-size:0.72rem;font-weight:700;color:${goalMet ? '#10b981' : '#f59e0b'};margin-top:5px;">${goalMet ? '✓ Recovery Goal' : '8h Goal'}</div>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;width:100%;max-width:300px;">
+              <div style="padding:0.55rem 0.7rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                <div style="font-size:0.98rem;font-weight:800;">${this.formatSleepDuration(deep)}</div>
+                <div style="font-size:0.74rem;color:var(--text-secondary);display:flex;align-items:center;gap:0.35rem;"><span style="width:8px;height:8px;border-radius:50%;background:#4f46e5;display:inline-block;"></span>Deep</div>
+              </div>
+              <div style="padding:0.55rem 0.7rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                <div style="font-size:0.98rem;font-weight:800;">${this.formatSleepDuration(light)}</div>
+                <div style="font-size:0.74rem;color:var(--text-secondary);display:flex;align-items:center;gap:0.35rem;"><span style="width:8px;height:8px;border-radius:50%;background:#38bdf8;display:inline-block;"></span>Light</div>
+              </div>
+              <div style="padding:0.55rem 0.7rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                <div style="font-size:0.98rem;font-weight:800;">${this.formatSleepDuration(rem)}</div>
+                <div style="font-size:0.74rem;color:var(--text-secondary);display:flex;align-items:center;gap:0.35rem;"><span style="width:8px;height:8px;border-radius:50%;background:#d946ef;display:inline-block;"></span>REM</div>
+              </div>
+              <div style="padding:0.55rem 0.7rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                <div style="font-size:0.98rem;font-weight:800;">${ext.awake_min ? `${ext.awake_min}m` : (awakeH > 0 ? this.formatSleepDuration(awakeH) : '0m')}</div>
+                <div style="font-size:0.74rem;color:var(--text-secondary);display:flex;align-items:center;gap:0.35rem;"><span style="width:8px;height:8px;border-radius:50%;background:#f43f5e;display:inline-block;"></span>Awake</div>
+              </div>
+            </div>
+
+            ${cleanNote ? `<div style="width:100%;max-width:300px;padding:0.65rem 0.8rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);font-size:0.75rem;color:var(--text-secondary);"><strong>NOTES:</strong> ${this.escapeHtmlSafe(cleanNote)}</div>` : ''}
+          </div>
+
+          <!-- Right: Bed/Wake + SVG Hypnogram + 5 Channel Tabs -->
+          <div style="min-width:0;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:0.5rem;">
+              <div>
+                <div style="font-size:1rem;font-weight:800;">${this.escapeHtmlSafe(ext.sleep_start || 'Bedtime')}</div>
+                <div style="font-size:0.7rem;color:var(--text-muted);">Bed Time</div>
+              </div>
+              <div style="font-size:0.74rem;font-weight:700;color:${lineColor};display:flex;align-items:center;gap:0.35rem;">
+                <span style="display:inline-block;width:14px;height:2.5px;background:${lineColor};"></span>
+                <span>${this.escapeHtmlSafe(cfg.label)}</span>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:1rem;font-weight:800;">${this.escapeHtmlSafe(ext.sleep_end || 'Wake Time')}</div>
+                <div style="font-size:0.7rem;color:var(--text-muted);">Wake Time</div>
+              </div>
+            </div>
+
+            <div style="background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:12px;padding:0.65rem 0.5rem 0.45rem;">
+              <svg viewBox="0 0 640 212" style="width:100%;height:auto;display:block;">
+                ${[0, 1, 2, 3, 4].map(i => `<line x1="${X0}" y1="${(Y0 + i * rowH).toFixed(1)}" x2="${X1}" y2="${(Y0 + i * rowH).toFixed(1)}" stroke="rgba(148,163,184,0.2)" stroke-width="1"/>`).join('')}
+                <text x="46" y="${Y0 + 11}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.65">Awake</text>
+                <text x="46" y="${Y0 + rowH + 14}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.65">REM</text>
+                <text x="46" y="${Y0 + rowH * 2 + 14}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.65">Light</text>
+                <text x="46" y="${Y0 + rowH * 3 + 14}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.65">Deep</text>
+
+                ${yTicks.map((val, i) => `<text x="602" y="${(Y0 + i * (H / 3) + 4).toFixed(1)}" font-size="11" fill="currentColor" opacity="0.6">${val}</text>`).join('')}
+
+                ${stageRects}
+                ${refLine}
+                ${polyPts ? `<polyline fill="none" stroke="${lineColor}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${polyPts}"/>` : ''}
+
+                <text x="${X0}" y="206" font-size="11" fill="currentColor" opacity="0.65">${this.escapeHtmlSafe(ext.sleep_start || 'Start')}</text>
+                <text x="${(X0 + W * 0.5).toFixed(1)}" y="206" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.55">Mid-Sleep</text>
+                <text x="${X1}" y="206" text-anchor="end" font-size="11" fill="currentColor" opacity="0.65">${this.escapeHtmlSafe(ext.sleep_end || 'Wake')}</text>
+              </svg>
+            </div>
+
+            <!-- 5 Interactive Garmin Channel Pills -->
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;justify-content:center;margin-top:0.8rem;" id="sleepChannelTabs">
+              ${[
+                ['movement', 'Movement'],
+                ['hr', 'Resting Heart Rate'],
+                ['bb', 'Body Battery'],
+                ['spo2', 'Pulse Ox'],
+                ['respiration', 'Respiration']
+              ].map(([k, lbl]) => {
+                const active = ch === k;
+                return `<button type="button" onclick="app.setSleepChartChannel('${k}')" style="padding:0.36rem 0.8rem;border-radius:999px;font-size:0.75rem;font-weight:700;cursor:pointer;border:1px solid ${active ? 'transparent' : 'var(--border-light)'};background:${active ? '#334155' : 'var(--bg-elevated)'};color:${active ? '#ffffff' : 'var(--text-primary)'};">${lbl}</button>`;
+              }).join('')}
+            </div>
+
+            <!-- Sleep Timeline Metrics Strip -->
+            <div style="margin-top:1.1rem;">
+              <div style="font-size:0.88rem;font-weight:800;margin-bottom:0.6rem;">Sleep Timeline Metrics</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:0.65rem;">
+                <div style="padding:0.65rem 0.75rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                  <div style="font-size:1.15rem;font-weight:800;">${ext.resting_hr || s.resting_hr ? `${ext.resting_hr || s.resting_hr} bpm` : '—'}</div>
+                  <div style="font-size:0.71rem;color:var(--text-muted);">Resting Heart Rate</div>
+                </div>
+                <div style="padding:0.65rem 0.75rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                  <div style="font-size:1.15rem;font-weight:800;color:#10b981;">${ext.bb_sleep || ext.bb_charged ? `+${ext.bb_sleep || ext.bb_charged}` : '—'}</div>
+                  <div style="font-size:0.71rem;color:var(--text-muted);">Body Battery (${ext.sleep_bb_start || '--'}→${ext.sleep_bb_end || '--'})</div>
+                </div>
+                <div style="padding:0.65rem 0.75rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                  <div style="font-size:1.15rem;font-weight:800;">${ext.spo2_sleep_avg || ext.spo2_pct ? `${ext.spo2_sleep_avg || ext.spo2_pct}%` : '—'}</div>
+                  <div style="font-size:0.71rem;color:var(--text-muted);">Avg SpO2</div>
+                </div>
+                <div style="padding:0.65rem 0.75rem;border-radius:10px;background:var(--bg-elevated);border:1px solid ${ext.spo2_lowest && ext.spo2_lowest < 88 ? 'rgba(239,68,68,0.45)' : 'var(--border-light)'};">
+                  <div style="font-size:1.15rem;font-weight:800;color:${ext.spo2_lowest && ext.spo2_lowest < 88 ? '#ef4444' : 'var(--text-primary)'};">${ext.spo2_lowest ? `${ext.spo2_lowest}%` : '—'}</div>
+                  <div style="font-size:0.71rem;color:var(--text-muted);">Lowest SpO2 (${ext.spo2_below_90_min || 0}m &lt;90%)</div>
+                </div>
+                <div style="padding:0.65rem 0.75rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                  <div style="font-size:1.15rem;font-weight:800;">${ext.resp_sleep_avg || ext.respiratory_rate ? `${ext.resp_sleep_avg || ext.respiratory_rate} brpm` : '—'}</div>
+                  <div style="font-size:0.71rem;color:var(--text-muted);">Avg Respiration</div>
+                </div>
+                <div style="padding:0.65rem 0.75rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-light);">
+                  <div style="font-size:1.15rem;font-weight:800;">${ext.resp_sleep_min || ext.resp_min ? `${ext.resp_sleep_min || ext.resp_min} brpm` : (ext.sleep_stillness_pct ? `${ext.sleep_stillness_pct}%` : '—')}</div>
+                  <div style="font-size:0.71rem;color:var(--text-muted);">Low Resp · ${ext.sleep_stillness_pct || '--'}% Still</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   async loadSleepList() {
     try {
+      const dateDisp = document.getElementById('sleepDateDisplay');
+      if (dateDisp) dateDisp.textContent = this.selectedDate === this.getTodayDateString() ? `Today (${this.selectedDate})` : this.formatDisplayDate(this.selectedDate);
       const data = await this.apiFetch('/api/sleep');
       const list = document.getElementById('sleepLogList');
-      if (!list) return;
       this._telemetryCache = this._telemetryCache || { fitness: {}, sleep: {}, weight: {} };
       this._telemetryCache.sleep = {};
-      if (!data.items || data.items.length === 0) {
+      const items = data?.items || [];
+      items.forEach(s => { this._telemetryCache.sleep[s.id] = s; });
+
+      const activeNight = items.find(s => String(s.logged_date || '').slice(0, 10) === this.selectedDate) || items[0] || null;
+      this.renderSleepStudio(activeNight);
+
+      if (!list) return;
+      if (items.length === 0) {
         list.innerHTML = `<div class="empty-state-box"><p>No sleep logs recorded yet.</p></div>`;
         return;
       }
-      data.items.forEach(s => { this._telemetryCache.sleep[s.id] = s; });
-      list.innerHTML = data.items.map(s => `
-        <div class="timeline-item">
+      list.innerHTML = items.map(s => `
+        <div class="timeline-item" style="cursor:pointer;" onclick="app.selectSleepHistoryNight(${s.id})">
           <div class="timeline-icon-badge"><i data-lucide="moon" style="width: 18px; height: 18px;"></i></div>
           <div class="timeline-content">
             <div class="timeline-title-row">
@@ -4773,22 +5076,18 @@ class FYNApp {
               <span>REM: ${this.formatSleepDuration(s.rem_hours)}</span>
               <span>Resting HR: ${s.resting_hr || 52} bpm</span>
               ${(() => {
-                const m = String(s.notes || '').match(/\[AH_EXT:(\{.*?\})\]/);
-                if (!m) return '';
-                try {
-                  const ex = JSON.parse(m[1]);
-                  return [
-                    ex.sleep_stillness_pct ? `<span>Move/Stillness: ${ex.sleep_stillness_pct}%</span>` : '',
-                    (ex.sleep_bb_start || ex.sleep_bb_end) ? `<span>BB: ${ex.sleep_bb_start || '--'}→${ex.sleep_bb_end || '--'}</span>` : '',
-                    ex.spo2_sleep_avg ? `<span>Pulse Ox: ${ex.spo2_sleep_avg}% (Low ${ex.spo2_lowest || '--'}%)</span>` : '',
-                    ex.resp_sleep_avg ? `<span>Resp: ${ex.resp_sleep_avg}/min</span>` : ''
-                  ].join('');
-                } catch { return ''; }
+                const { ext } = this._parseSleepTags(s.notes);
+                return [
+                  ext.sleep_stillness_pct ? `<span>Move/Stillness: ${ext.sleep_stillness_pct}%</span>` : '',
+                  (ext.sleep_bb_start || ext.sleep_bb_end) ? `<span>BB: ${ext.sleep_bb_start || '--'}→${ext.sleep_bb_end || '--'}</span>` : '',
+                  ext.spo2_sleep_avg ? `<span>Pulse Ox: ${ext.spo2_sleep_avg}% (Low ${ext.spo2_lowest || '--'}%)</span>` : '',
+                  ext.resp_sleep_avg ? `<span>Resp: ${ext.resp_sleep_avg}/min</span>` : ''
+                ].join('');
               })()}
             </div>
             ${s.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${this.escapeHtmlSafe(s.image_url)}" style="width: 100%; border-radius: 4px;" alt="Sleep screenshot"></div>` : ''}
           </div>
-          <div style="display:flex;align-items:flex-start;gap:0.2rem;">
+          <div style="display:flex;align-items:flex-start;gap:0.2rem;" onclick="event.stopPropagation()">
             <button type="button" class="timeline-delete-btn" title="Edit sleep log" onclick="app.openTelemetryEditModal('sleep', ${s.id})"><i data-lucide="pencil" style="width: 15px; height: 15px;"></i></button>
             <button type="button" class="timeline-delete-btn" title="Delete sleep log" onclick="app.deleteItem('sleep', ${s.id})"><i data-lucide="trash-2" style="width: 15px; height: 15px;"></i></button>
           </div>
@@ -4951,12 +5250,15 @@ class FYNApp {
   // -------------------------------------------------------------
   // HEADER QUICK UPDATE MODAL
   // -------------------------------------------------------------
-  openQuickUpdateModal() {
+  openQuickUpdateModal(defaultTab = null) {
     if (!this.currentUser) {
       this.openAuthModal('login');
       return;
     }
     this.resetQuickModalForms();
+    if (defaultTab && typeof this.switchQuickTab === 'function') {
+      this.switchQuickTab(defaultTab);
+    }
     const modal = document.getElementById('quickUpdateModal');
     if (modal) modal.classList.add('open');
   }

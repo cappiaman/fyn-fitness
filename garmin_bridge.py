@@ -287,6 +287,87 @@ def _safe_garmin_call(fn, *args, default=None):
         return default
 
 
+def _parse_gmt_ms(val):
+    if isinstance(val, (int, float)):
+        return float(val)
+    if not val:
+        return 0.0
+    try:
+        s = str(val).replace("Z", "").split(".")[0]
+        from datetime import timezone
+        return datetime.strptime(s, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp() * 1000.0
+    except Exception:
+        return 0.0
+
+
+def _downsample_xy(points, max_pts=48):
+    if not points:
+        return []
+    if len(points) <= max_pts:
+        return points
+    step = (len(points) - 1) / float(max_pts - 1)
+    out = [points[int(round(i * step))] for i in range(max_pts - 1)]
+    out.append(points[-1])
+    return out
+
+
+def _build_sleep_chart(slp_raw, sleep_start_ms, sleep_end_ms, sleep_levels):
+    if not isinstance(slp_raw, dict) or sleep_end_ms <= sleep_start_ms:
+        return None
+    span = float(sleep_end_ms - sleep_start_ms)
+
+    def to_pct(ts_ms):
+        return round(max(0.0, min(100.0, ((ts_ms - sleep_start_ms) / span) * 100.0)), 1)
+
+    levels = []
+    for lv in (sleep_levels or []):
+        if not isinstance(lv, dict):
+            continue
+        s_ms = _parse_gmt_ms(lv.get("startGMT"))
+        e_ms = _parse_gmt_ms(lv.get("endGMT"))
+        if e_ms > s_ms:
+            st = int(round(float(lv.get("activityLevel") if lv.get("activityLevel") is not None else 1)))
+            levels.append([to_pct(s_ms), to_pct(e_ms), st])
+
+    def extract_series(raw_list, ts_key, val_key, min_v=0.0, round_digits=1):
+        pts = []
+        for item in (raw_list or []):
+            if not isinstance(item, dict):
+                continue
+            v = item.get(val_key)
+            if v is None:
+                continue
+            try:
+                fv = float(v)
+            except Exception:
+                continue
+            if fv <= min_v:
+                continue
+            t = _parse_gmt_ms(item.get(ts_key))
+            if t <= 0:
+                continue
+            nv = int(round(fv)) if round_digits == 0 else round(fv, round_digits)
+            pts.append([to_pct(t), nv])
+        return _downsample_xy(pts, 46)
+
+    movement = extract_series(slp_raw.get("sleepMovement"), "startGMT", "activityLevel", min_v=-0.1, round_digits=2)
+    hr = extract_series(slp_raw.get("sleepHeartRate"), "startGMT", "value", min_v=25, round_digits=0)
+    bb = extract_series(slp_raw.get("sleepBodyBattery"), "startGMT", "value", min_v=-1, round_digits=0)
+    spo2 = extract_series(slp_raw.get("wellnessEpochSPO2DataDTOList"), "epochTimestamp", "spo2Reading", min_v=40, round_digits=0)
+    resp = extract_series(slp_raw.get("wellnessEpochRespirationDataDTOList"), "startTimeGMT", "respirationValue", min_v=2, round_digits=1)
+
+    if not levels and not hr and not bb and not spo2 and not resp and not movement:
+        return None
+    return {
+        "levels": levels,
+        "movement": movement,
+        "hr": hr,
+        "bb": bb,
+        "spo2": spo2,
+        "resp": resp,
+    }
+
+
 def _fmt_local_clock(ts_ms):
     try:
         v = float(ts_ms or 0)
@@ -619,6 +700,7 @@ def fetch_garmin_day(api, d_str):
             "light_hours": light_h,
             "awake_min": awake_m,
             "sleep_score": sleep_score,
+            "sleep_chart": _build_sleep_chart(slp_raw, sleep_start_ms, sleep_end_ms, sleep_levels),
         },
         "workouts": workouts,
     }
