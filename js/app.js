@@ -19597,10 +19597,12 @@ class FYNApp {
   }
 
   _getGarminCloudUrl() {
+    const defaultCloud = 'https://fyn-garmin-sync.onrender.com';
     try {
-      return String(localStorage.getItem('fyn_garmin_cloud_url') || this._garminCloudUrl || '').trim().replace(/\/+$/, '');
+      const saved = String(localStorage.getItem('fyn_garmin_cloud_url') || this._garminCloudUrl || '').trim().replace(/\/+$/, '');
+      return saved || defaultCloud;
     } catch {
-      return String(this._garminCloudUrl || '').trim().replace(/\/+$/, '');
+      return String(this._garminCloudUrl || defaultCloud).trim().replace(/\/+$/, '');
     }
   }
 
