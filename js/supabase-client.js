@@ -179,20 +179,25 @@ function stripAppleExtTag(notes) {
 
 function buildAppleExtNote(baseNote, ext = {}) {
   const clean = {};
-  const keys = [
+  const numKeys = [
     'hrv_ms', 'vo2_max', 'fitness_age', 'training_load',
-    'spo2_pct', 'spo2_lowest', 'spo2_latest', 'spo2_sleep_avg', 'spo2_7d_avg',
-    'respiratory_rate', 'resp_min', 'resp_max',
+    'spo2_pct', 'spo2_lowest', 'spo2_sleep_max', 'spo2_latest', 'spo2_sleep_avg', 'spo2_below_90_min', 'spo2_7d_avg',
+    'respiratory_rate', 'resp_min', 'resp_max', 'resp_sleep_avg', 'resp_sleep_min', 'resp_sleep_max',
     'basal_kcal', 'garmin_total_kcal', 'flights_climbed', 'exercise_min', 'active_min', 'sedentary_min',
-    'hr_avg', 'hr_day_avg', 'hr_sleep_avg', 'rhr_7d_avg', 'hr_max', 'hr_min', 'hr_elevated_min',
-    'bb_current', 'bb_high', 'bb_low', 'bb_charged', 'bb_drained', 'bb_sleep',
+    'hr_avg', 'hr_day_avg', 'hr_sleep_avg', 'sleep_hr_min', 'sleep_hr_max', 'rhr_7d_avg', 'hr_max', 'hr_min', 'hr_elevated_min',
+    'bb_current', 'bb_high', 'bb_low', 'bb_charged', 'bb_drained', 'bb_sleep', 'sleep_bb_start', 'sleep_bb_end',
     'stress_avg', 'stress_max', 'stress_rest_min', 'stress_low_min', 'stress_med_min', 'stress_high_min',
+    'sleep_stress_avg', 'sleep_stress_max', 'sleep_movement_avg', 'sleep_stillness_pct', 'sleep_restless_moments', 'nap_min',
     'hydration_ml', 'bp_systolic', 'bp_diastolic',
     'body_fat_pct', 'lean_mass_kg'
   ];
-  for (const k of keys) {
+  for (const k of numKeys) {
     const val = Number(ext[k] || 0);
-    if (val > 0) clean[k] = Number.isInteger(val) ? val : +val.toFixed(1);
+    if (val > 0) clean[k] = Number.isInteger(val) ? val : +val.toFixed(2);
+  }
+  for (const sk of ['sleep_start', 'sleep_end']) {
+    const sv = String(ext[sk] || '').trim();
+    if (sv) clean[sk] = sv;
   }
   const base = stripAppleExtTag(baseNote);
   return Object.keys(clean).length > 0 ? `${base} [AH_EXT:${JSON.stringify(clean)}]`.trim() : base;
@@ -201,13 +206,15 @@ function buildAppleExtNote(baseNote, ext = {}) {
 function extractAppleExtendedMetrics(fitRows = [], sleepRows = [], weightRows = []) {
   const out = {
     hrv_ms: 0, vo2_max: 0, fitness_age: 0, training_load: 0,
-    spo2_pct: 0, spo2_lowest: 0, spo2_latest: 0, spo2_sleep_avg: 0, spo2_7d_avg: 0,
-    respiratory_rate: 0, resp_min: 0, resp_max: 0,
+    spo2_pct: 0, spo2_lowest: 0, spo2_sleep_max: 0, spo2_latest: 0, spo2_sleep_avg: 0, spo2_below_90_min: 0, spo2_7d_avg: 0,
+    respiratory_rate: 0, resp_min: 0, resp_max: 0, resp_sleep_avg: 0, resp_sleep_min: 0, resp_sleep_max: 0,
     basal_kcal: 0, garmin_total_kcal: 0, flights_climbed: 0, exercise_min: 0, active_min: 0, sedentary_min: 0,
-    hr_avg: 0, hr_day_avg: 0, hr_sleep_avg: 0, rhr_7d_avg: 0, hr_max: 0, hr_min: 0, hr_elevated_min: 0,
+    hr_avg: 0, hr_day_avg: 0, hr_sleep_avg: 0, sleep_hr_min: 0, sleep_hr_max: 0, rhr_7d_avg: 0, hr_max: 0, hr_min: 0, hr_elevated_min: 0,
     distance_km: 0, resting_hr: 0,
-    bb_current: 0, bb_high: 0, bb_low: 0, bb_charged: 0, bb_drained: 0, bb_sleep: 0,
+    bb_current: 0, bb_high: 0, bb_low: 0, bb_charged: 0, bb_drained: 0, bb_sleep: 0, sleep_bb_start: 0, sleep_bb_end: 0,
     stress_avg: 0, stress_max: 0, stress_rest_min: 0, stress_low_min: 0, stress_med_min: 0, stress_high_min: 0,
+    sleep_stress_avg: 0, sleep_stress_max: 0, sleep_movement_avg: 0, sleep_stillness_pct: 0, sleep_restless_moments: 0, nap_min: 0,
+    sleep_start: '', sleep_end: '',
     hydration_ml: 0, bp_systolic: 0, bp_diastolic: 0,
     body_fat_pct: 0, lean_mass_kg: 0
   };
@@ -220,7 +227,11 @@ function extractAppleExtendedMetrics(fitRows = [], sleepRows = [], weightRows = 
       try {
         const parsed = JSON.parse(m[1]);
         for (const k of Object.keys(out)) {
-          if (!out[k] && Number(parsed[k] || 0) > 0) out[k] = Number(parsed[k]);
+          if (typeof out[k] === 'string') {
+            if (!out[k] && parsed[k]) out[k] = String(parsed[k]);
+          } else if (!out[k] && Number(parsed[k] || 0) > 0) {
+            out[k] = Number(parsed[k]);
+          }
         }
       } catch (_) {}
     }
@@ -282,7 +293,7 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
     const qDate = dateStr || new Date().toISOString().split('T')[0];
     const targetUid = (userId === 3 || userId === 5) ? 5 : (userId || 5);
 
-    const [foodRes, fitRes, sleepRes, weightRes, latestWtRes, userRes, setRes, protoRes, medRes] = await Promise.all([
+    const [foodRes, fitRes, sleepRes, weightRes, latestWtRes, userRes, setRes, protoRes, medRes, jourRes, wsRes] = await Promise.all([
       sb.from('food_logs').select('*').eq('user_id', targetUid).eq('logged_date', qDate).order('created_at', { ascending: true }),
       sb.from('fitness_logs').select('*').eq('user_id', targetUid).eq('logged_date', qDate).order('created_at', { ascending: true }),
       sb.from('sleep_logs').select('*').eq('user_id', targetUid).eq('logged_date', qDate).order('created_at', { ascending: false }).limit(25),
@@ -291,7 +302,9 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       sb.from('users').select('*').eq('id', targetUid).limit(1),
       sb.from('user_settings').select('*').eq('user_id', targetUid).limit(1),
       sb.from('daily_protocols').select('*').eq('user_id', targetUid).eq('protocol_date', qDate),
-      sb.from('medical_logs').select('*').eq('user_id', targetUid).order('start_date', { ascending: false })
+      sb.from('medical_logs').select('*').eq('user_id', targetUid).order('start_date', { ascending: false }),
+      sb.from('daily_journals').select('*').eq('user_id', targetUid).eq('journal_date', qDate).limit(1),
+      sb.from('workout_sessions').select('*').eq('user_id', targetUid).eq('session_date', qDate)
     ]);
 
     const foods = foodRes.data || [];
@@ -308,6 +321,8 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       : rawSettings;
     const protocols = protoRes.data || [];
     const medLogs = medRes.data || [];
+    const dayJournal = (jourRes.data && jourRes.data[0]) || null;
+    const workoutSessions = wsRes.data || [];
 
     const activeIllnesses = medLogs.filter(m => m.log_type === 'illness' && (m.status === 'active' || !m.end_date || m.end_date >= qDate) && m.start_date <= qDate);
     const activeMeds = medLogs.filter(m => (m.log_type === 'tablet' || m.log_type === 'injection' || m.log_type === 'medication') && m.status === 'active' && m.start_date <= qDate && (!m.end_date || m.end_date >= qDate));
@@ -406,15 +421,19 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
     if (foods.length > 0 && totalCal > 0) {
       strengthsList.push(`${foods.length} planned meals tracked (${totalCal} kcal, ${Math.round(totalProtein)}g protein)`);
     }
-    if (fits.length > 0 || totalBurn > 0) {
-      strengthsList.push(`Garmin movement logged: ${totalBurn} active kcal burned (${totalSteps.toLocaleString()} steps${appleExt.active_min ? `, ${appleExt.active_min} active mins` : ''})`);
+    if (fits.length > 0 || totalBurn > 0 || workoutSessions.length > 0) {
+      const wsVolume = workoutSessions.reduce((a, b) => a + Number(b.total_volume_kg || 0), 0);
+      strengthsList.push(`Movement & training logged: ${totalBurn} active kcal burned (${totalSteps.toLocaleString()} steps${appleExt.active_min ? `, ${appleExt.active_min} active mins` : ''}${workoutSessions.length ? ` · ${workoutSessions.length} gym session(s), ${Math.round(wsVolume)} kg volume` : ''})`);
     }
     if (sleep && parseFloat(sleep.total_hours || 0) > 0) {
       const totM = Math.round(parseFloat(sleep.total_hours) * 60);
       const sh = Math.floor(totM / 60);
       const sm = totM % 60;
       const sleepFmt = sh > 0 ? `${sh}h ${sm}m` : `${sm}m`;
-      strengthsList.push(`Sleep telemetry logged (${sleepFmt}, score ${sleepScore}${appleExt.bb_charged ? `, Body Battery +${appleExt.bb_charged}` : ''})`);
+      strengthsList.push(`Sleep telemetry logged (${sleepFmt}, score ${sleepScore}${appleExt.bb_sleep || appleExt.bb_charged ? `, BB +${appleExt.bb_sleep || appleExt.bb_charged}` : ''}${appleExt.sleep_stillness_pct ? `, ${appleExt.sleep_stillness_pct}% stillness` : ''}${appleExt.sleep_stress_avg ? `, sleep stress ${appleExt.sleep_stress_avg}` : ''})`);
+    }
+    if (dayJournal && (dayJournal.day_summary || dayJournal.energy_rating)) {
+      strengthsList.push(`Daily journal logged (Energy ${dayJournal.energy_rating || '--'}/10${dayJournal.day_summary ? `: ${String(dayJournal.day_summary).slice(0, 75)}` : ''})`);
     }
     if (appleExt.vo2_max >= 45) {
       strengthsList.push(`Strong aerobic engine: Garmin VO2 Max ${appleExt.vo2_max}${appleExt.fitness_age ? ` (Fitness Age ${appleExt.fitness_age})` : ''}`);
@@ -437,7 +456,13 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
       improvementsList.push(`Clinical Recovery Focus: Maintain 3.5-4L electrolyte hydration (ORS), light digestible nutrition, and adequate bed rest until ${activeIllnesses[0].title} resolves`);
     }
     if (appleExt.spo2_lowest > 0 && appleExt.spo2_lowest < 88) {
-      improvementsList.push(`Overnight SpO2 dip detected (${appleExt.spo2_lowest}% min, ${appleExt.spo2_sleep_avg || appleExt.spo2_pct}% sleep avg): sleep on your side, keep nasal passages clear, avoid heavy food 3h before bed, and monitor recurring drops <88% clinically`);
+      improvementsList.push(`Overnight SpO2 dip detected (${appleExt.spo2_lowest}% min, ${appleExt.spo2_sleep_avg || appleExt.spo2_pct}% sleep avg${appleExt.spo2_below_90_min ? `, ${appleExt.spo2_below_90_min}m below 90%` : ''}): sleep on your side, keep nasal passages clear, avoid heavy food 3h before bed, and monitor recurring drops <88% clinically`);
+    }
+    if (appleExt.sleep_stillness_pct > 0 && appleExt.sleep_stillness_pct < 70) {
+      improvementsList.push(`Restless sleep movement detected (${appleExt.sleep_stillness_pct}% stillness, ${appleExt.sleep_restless_moments || 0} wake bursts): keep room cool, take evening magnesium/ZMA + ashwagandha, and avoid late screens`);
+    }
+    if (dayJournal && dayJournal.what_went_wrong) {
+      improvementsList.push(`Journal self-note flagged: ${String(dayJournal.what_went_wrong).slice(0, 120)}`);
     }
     if (appleExt.rhr_7d_avg > 0 && appleExt.resting_hr > appleExt.rhr_7d_avg + 2) {
       improvementsList.push(`Resting HR slightly elevated (${appleExt.resting_hr} bpm vs ${appleExt.rhr_7d_avg} bpm 7d baseline): prioritize 3.5L hydration + electrolytes and aim for an earlier wind-down tonight`);
@@ -508,14 +533,16 @@ async function recalculateSupabaseAiAudit(sb, userId, dateStr) {
 async function generateMasterBrainResponse(sb, activeUser, activeUserId, question, history = []) {
   try {
     const todayStr = new Date().toISOString().split('T')[0];
-    const [foodRes, fitRes, sleepRes, wtRes, setRes, protoRes, medRes] = await Promise.all([
+    const [foodRes, fitRes, sleepRes, wtRes, setRes, protoRes, medRes, jourRes, wsRes] = await Promise.all([
       sb.from('food_logs').select('*').eq('user_id', activeUserId).eq('logged_date', todayStr),
       sb.from('fitness_logs').select('*').eq('user_id', activeUserId).eq('logged_date', todayStr),
       sb.from('sleep_logs').select('*').eq('user_id', activeUserId).eq('logged_date', todayStr).order('created_at', { ascending: false }).limit(25),
       sb.from('weight_logs').select('*').eq('user_id', activeUserId).order('logged_date', { ascending: false }).limit(15),
       sb.from('user_settings').select('*').eq('user_id', activeUserId).limit(1),
       sb.from('daily_protocols').select('*').eq('user_id', activeUserId).eq('protocol_date', todayStr),
-      sb.from('medical_logs').select('*').eq('user_id', activeUserId).order('start_date', { ascending: false }).limit(20)
+      sb.from('medical_logs').select('*').eq('user_id', activeUserId).order('start_date', { ascending: false }).limit(20),
+      sb.from('daily_journals').select('*').eq('user_id', activeUserId).order('journal_date', { ascending: false }).limit(3),
+      sb.from('workout_sessions').select('*').eq('user_id', activeUserId).order('session_date', { ascending: false }).limit(5)
     ]);
 
     const foods = foodRes.data || [];
@@ -530,6 +557,10 @@ async function generateMasterBrainResponse(sb, activeUser, activeUserId, questio
       : rawSettings;
     const protocols = protoRes.data || [];
     const medLogs = medRes.data || [];
+    const journals = jourRes.data || [];
+    const todayJournal = journals.find(j => String(j.journal_date).slice(0, 10) === todayStr) || journals[0] || null;
+    const allWorkouts = wsRes.data || [];
+    const todayWorkouts = allWorkouts.filter(w => String(w.session_date).slice(0, 10) === todayStr);
 
     const activeIllnesses = medLogs.filter(m => m.log_type === 'illness' && (m.status === 'active' || !m.end_date || m.end_date >= todayStr) && m.start_date <= todayStr);
     const activeMeds = medLogs.filter(m => (m.log_type === 'tablet' || m.log_type === 'injection' || m.log_type === 'medication') && m.status === 'active');
@@ -564,11 +595,12 @@ Patient Telemetry & Profile:
 - Current Body Weight: ${userWeight} kg (BF: ${latestWeightRow?.body_fat_pct || appleExt.body_fat_pct || '--'}%, Muscle: ${latestWeightRow?.muscle_mass_kg || appleExt.lean_mass_kg || '--'} kg), Height: ${userHeight} cm (BMI: ${(userWeight / Math.pow(userHeight/100, 2)).toFixed(1)})
 - Target Weight: ${settings.weight_target_kg || 74.0} kg
 - Daily Targets: Caloric Target: ${calorieTarget} kcal, Protein Target: ${proteinTarget}g, Steps Target: ${settings.step_target || 10000}
-- Today's Consumed: ${totalCalIn} kcal (${foods.length} meals logged), P: ${totalProtein}g, C: ${totalCarbs}g, F: ${totalFat}g, Fiber: ${totalFiber}g
-- Today's Output (Garmin): ${totalBurn} kcal active burn${appleExt.garmin_total_kcal ? ` (${appleExt.garmin_total_kcal} kcal total daily burn, BMR ${appleExt.basal_kcal || '--'} kcal)` : ''}, ${totalSteps} steps, ${totalDistance.toFixed(1)} km, Active ${appleExt.active_min || appleExt.exercise_min || 0} min vs Sedentary ${appleExt.sedentary_min ? `${Math.round(appleExt.sedentary_min / 60 * 10) / 10}h` : '--'}, ${fits.length} activity record(s)
-- Cardiopulmonary, Stress & Recovery: Resting HR ${appleExt.resting_hr || '--'} bpm (7d Avg: ${appleExt.rhr_7d_avg || '--'} bpm), All-Day Avg HR ${appleExt.hr_avg || avgHr || '--'} bpm (Awake ${appleExt.hr_day_avg || '--'}, Sleep ${appleExt.hr_sleep_avg || '--'}, Range ${appleExt.hr_min || '--'}–${appleExt.hr_max || '--'} bpm, Elevated >=100bpm: ${appleExt.hr_elevated_min || 0} min), SpO2 Avg ${appleExt.spo2_pct || '--'}% (Sleep ${appleExt.spo2_sleep_avg || '--'}%, Low ${appleExt.spo2_lowest || '--'}%, Latest ${appleExt.spo2_latest || '--'}%), Body Battery ${appleExt.bb_current || '--'}/100 (Peak ${appleExt.bb_high || '--'}, +${appleExt.bb_charged || 0}/-${appleExt.bb_drained || 0}), Stress Avg ${appleExt.stress_avg || '--'}/100 (Max ${appleExt.stress_max || '--'}, Rest ${appleExt.stress_rest_min || 0}m, High ${appleExt.stress_high_min || 0}m), VO2 Max ${appleExt.vo2_max || '--'} (Fitness Age ${appleExt.fitness_age || '--'}), Respiratory Rate ${appleExt.respiratory_rate ? `${appleExt.respiratory_rate}/min` : '--'} (Range ${appleExt.resp_min || '--'}–${appleExt.resp_max || '--'})
-- Today's Sleep: ${sleep ? `${sleep.total_hours}h (score ${sleep.sleep_score}, Deep ${sleep.deep_hours}h, REM ${sleep.rem_hours}h, Light ${sleep.light_hours}h)` : 'Not yet logged'}
-- Protocols Executed: ${habitsDone}/${protocols.length} habits completed today
+- Today's Consumed: ${totalCalIn} kcal (${foods.length} meals: ${foods.map(f => `${f.dish_name} (${f.calories}kcal, ${f.protein}g P)`).join('; ') || 'none yet'}), Totals P: ${totalProtein}g, C: ${totalCarbs}g, F: ${totalFat}g, Fiber: ${totalFiber}g
+- Today's Output (Garmin) & Strength Sessions: ${totalBurn} kcal active burn${appleExt.garmin_total_kcal ? ` (${appleExt.garmin_total_kcal} kcal total daily burn, BMR ${appleExt.basal_kcal || '--'} kcal)` : ''}, ${totalSteps} steps, ${totalDistance.toFixed(1)} km, Active ${appleExt.active_min || appleExt.exercise_min || 0} min vs Sedentary ${appleExt.sedentary_min ? `${Math.round(appleExt.sedentary_min / 60 * 10) / 10}h` : '--'} | Gym Sessions (${todayWorkouts.length}): ${todayWorkouts.map(w => `${w.title} (${w.completed_sets || 0}/${w.total_sets || 0} sets, ${Math.round(w.total_volume_kg || 0)} kg volume, RPE ${w.overall_rpe || '--'})`).join('; ') || 'none logged yet'}
+- Cardiopulmonary, Stress & Recovery: Resting HR ${appleExt.resting_hr || '--'} bpm (7d Avg: ${appleExt.rhr_7d_avg || '--'} bpm), All-Day Avg HR ${appleExt.hr_avg || avgHr || '--'} bpm (Awake ${appleExt.hr_day_avg || '--'}, Range ${appleExt.hr_min || '--'}–${appleExt.hr_max || '--'} bpm, Elevated >=100bpm: ${appleExt.hr_elevated_min || 0} min), SpO2 Avg ${appleExt.spo2_pct || '--'}% (Latest ${appleExt.spo2_latest || '--'}%), Body Battery ${appleExt.bb_current || '--'}/100 (Peak ${appleExt.bb_high || '--'}, Low ${appleExt.bb_low || '--'}, +${appleExt.bb_charged || 0}/-${appleExt.bb_drained || 0}), Stress Avg ${appleExt.stress_avg || '--'}/100 (Max ${appleExt.stress_max || '--'}, Rest ${appleExt.stress_rest_min || 0}m, High ${appleExt.stress_high_min || 0}m), VO2 Max ${appleExt.vo2_max || '--'} (Fitness Age ${appleExt.fitness_age || '--'})
+- Today's Sleep & All Channels: ${sleep ? `${sleep.total_hours}h (${appleExt.sleep_start || '--'} to ${appleExt.sleep_end || '--'}, Score ${sleep.sleep_score}, Deep ${sleep.deep_hours}h, REM ${sleep.rem_hours}h, Light ${sleep.light_hours}h) | Movement Avg: ${appleExt.sleep_movement_avg || '--'} (${appleExt.sleep_stillness_pct || '--'}% stillness, ${appleExt.sleep_restless_moments || 0} restless bursts) | Sleep HR: Avg ${appleExt.hr_sleep_avg || '--'} bpm (Min ${appleExt.sleep_hr_min || '--'}, Max ${appleExt.sleep_hr_max || '--'}, Rest ${appleExt.resting_hr || '--'}) | Sleep Body Battery: ${appleExt.sleep_bb_start || '--'}->${appleExt.sleep_bb_end || '--'} (+${appleExt.bb_sleep || '--'}) | Sleep Stress: Avg ${appleExt.sleep_stress_avg || '--'} (Max ${appleExt.sleep_stress_max || '--'}) | Sleep Pulse Ox: Avg ${appleExt.spo2_sleep_avg || '--'}%, Low ${appleExt.spo2_lowest || '--'}%, <90% Mins: ${appleExt.spo2_below_90_min || 0}m | Sleep Respiration: ${appleExt.resp_sleep_avg || appleExt.respiratory_rate || '--'}/min (${appleExt.resp_sleep_min || appleExt.resp_min || '--'}–${appleExt.resp_sleep_max || appleExt.resp_max || '--'})` : 'Not yet logged'}
+- Daily Habits (${habitsDone}/${protocols.length}): Done: [${protocols.filter(p => p.completed).map(p => p.habit_name).join(', ') || 'None'}] | Pending: [${protocols.filter(p => !p.completed).map(p => p.habit_name).join(', ') || 'None'}]
+- Daily Journal (${todayJournal ? todayJournal.journal_date : 'none'}): Energy ${todayJournal?.energy_rating || '--'}/10 | Summary: ${todayJournal?.day_summary || 'Not written'} | Issues: ${todayJournal?.what_went_wrong || 'None'} | Planned Improvements: ${todayJournal?.actionable_improvements || 'None'}
 - Active Illness / Medications / Blood Tests: Illnesses: ${activeIllnesses.map(x => x.title).join(', ') || 'None'} | Meds: ${activeMeds.map(x => x.title).join(', ') || 'None'} | Latest Lab: ${latestBlood ? `${latestBlood.start_date} ${latestBlood.title} (${latestBlood.notes || ''})` : bloodReports}
 - Supplement Protocol: Apple Cider Vinegar (before Meal 1 & 3), Calcium Citrate + Mg + D3 (with Meal 1), Multivitamin (with Meal 2), ZMA (with Meal 3), Isabgol + Chia + Ashwagandha (Before Bed)
 
@@ -637,19 +669,28 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
         `  - **Lunch (before 4 PM):** Double-Chicken Quinoa Power Bowl (567 kcal, 62.2g P) / Chicken, Rajma & Brown Rice Skillet (683 kcal, 64.6g P) / Tandoori Chicken & Hummus Besan Wrap (592 kcal, 70.1g P)\n` +
         `  - **Dinner (light, grain-free):** Air-Fried Chicken, Lauki & Broccoli Bowl (424 kcal, 61.8g P) / Chicken, Egg White & Mushroom Skyr Curry (463 kcal, 67.6g P) / Chicken, Homemade Paneer & Soya Lauki Kebabs (542 kcal, 60.7g P)\n` +
         `  - **Before Bed:** 1/2 spoon isabgol + 1/2 spoon chia seeds + ashwagandha in 300ml water for bowel motility & recovery.`;
-    } else if (qLower.includes('apple') || qLower.includes('garmin') || qLower.includes('hrv') || qLower.includes('spo2') || qLower.includes('vo2') || qLower.includes('sleep') || qLower.includes('recovery') || qLower.includes('heart') || qLower.includes('stress') || qLower.includes('battery')) {
-      reply = `**FYN Coach — Garmin Telemetry & Cardiopulmonary Recovery:**\n\n` +
-        `• **Sleep Architecture:** ${sleep ? `${sleep.total_hours}h (Score ${sleep.sleep_score}/100 · Deep ${sleep.deep_hours}h · REM ${sleep.rem_hours}h · Light ${sleep.light_hours}h)` : 'Not logged today'}\n` +
-        `• **All-Day & Resting Heart Rate:** Resting HR **${appleExt.resting_hr || '--'} bpm** (7d avg: ${appleExt.rhr_7d_avg || '--'}) · All-Day Avg **${appleExt.hr_avg || avgHr || '--'} bpm** (Awake ${appleExt.hr_day_avg || '--'}, Sleep ${appleExt.hr_sleep_avg || '--'}, Range ${appleExt.hr_min || '--'}–${appleExt.hr_max || '--'} bpm)\n` +
-        `• **Blood Oxygen & Breathing:** SpO2 Avg **${appleExt.spo2_pct ? `${appleExt.spo2_pct}%` : '--'}** (Sleep Avg **${appleExt.spo2_sleep_avg || '--'}%** · Lowest **${appleExt.spo2_lowest || '--'}%**) · Respiration **${appleExt.respiratory_rate ? `${appleExt.respiratory_rate}/min` : '--'}** · VO2 Max **${appleExt.vo2_max || '--'}**${appleExt.fitness_age ? ` (Fitness Age **${appleExt.fitness_age}**)` : ''}\n` +
-        `• **Body Battery & Stress:** Body Battery **${appleExt.bb_current || '--'}/100** (Peak **${appleExt.bb_high || '--'}** · Charged **+${appleExt.bb_charged || 0}** · Drained **-${appleExt.bb_drained || 0}**) · Stress Avg **${appleExt.stress_avg || '--'}/100** (Rest **${appleExt.stress_rest_min || 0}m** vs High **${appleExt.stress_high_min || 0}m**)\n` +
-        `• **Daily Movement:** **${totalSteps.toLocaleString()} steps** · **${totalBurn} kcal** active burn${appleExt.garmin_total_kcal ? ` (${appleExt.garmin_total_kcal} total kcal)` : ''} · **${appleExt.active_min || 0}m active** / **${appleExt.sedentary_min ? `${(appleExt.sedentary_min / 60).toFixed(1)}h sedentary` : '--'}**`;
+    } else if (qLower.includes('apple') || qLower.includes('garmin') || qLower.includes('hrv') || qLower.includes('spo2') || qLower.includes('pulse ox') || qLower.includes('vo2') || qLower.includes('sleep') || qLower.includes('recovery') || qLower.includes('heart') || qLower.includes('stress') || qLower.includes('battery') || qLower.includes('respiration') || qLower.includes('movement')) {
+      reply = `**FYN Brain — Garmin Sleep & Cardiopulmonary Telemetry:**\n\n` +
+        `• **Sleep Stages & Timing:** ${sleep ? `${sleep.total_hours}h (${appleExt.sleep_start || '--'} → ${appleExt.sleep_end || '--'} · Score ${sleep.sleep_score}/100 · Deep ${sleep.deep_hours}h · REM ${sleep.rem_hours}h · Light ${sleep.light_hours}h)` : 'Not logged today'}\n` +
+        `• **Sleep Movement & Stress:** Stillness **${appleExt.sleep_stillness_pct || '--'}%** (${appleExt.sleep_restless_moments || 0} restless bursts, avg move ${appleExt.sleep_movement_avg || '--'}) · Sleep Stress **${appleExt.sleep_stress_avg || '--'}/100** (Max ${appleExt.sleep_stress_max || '--'})\n` +
+        `• **Sleep Body Battery & Heart Rate:** Sleep BB **${appleExt.sleep_bb_start || '--'} → ${appleExt.sleep_bb_end || '--'} (+${appleExt.bb_sleep || appleExt.bb_charged || 0})** · Resting HR **${appleExt.resting_hr || '--'} bpm** (7d ${appleExt.rhr_7d_avg || '--'}) · Sleep HR **${appleExt.hr_sleep_avg || '--'} bpm** (Min ${appleExt.sleep_hr_min || '--'}, Max ${appleExt.sleep_hr_max || '--'})\n` +
+        `• **Pulse Ox & Respiration:** Sleep SpO2 **${appleExt.spo2_sleep_avg || appleExt.spo2_pct || '--'}%** (Lowest **${appleExt.spo2_lowest || '--'}%**, **${appleExt.spo2_below_90_min || 0} mins < 90%**) · Respiration **${appleExt.resp_sleep_avg || appleExt.respiratory_rate || '--'}/min** (${appleExt.resp_sleep_min || appleExt.resp_min || '--'}–${appleExt.resp_sleep_max || appleExt.resp_max || '--'})\n` +
+        `• **All-Day Balance:** All-Day Avg HR **${appleExt.hr_avg || avgHr || '--'} bpm** · Body Battery **${appleExt.bb_current || '--'}/100** (Peak ${appleExt.bb_high || '--'}) · Stress **${appleExt.stress_avg || '--'}/100** · **${totalSteps.toLocaleString()} steps** · **${totalBurn} active kcal** (${appleExt.garmin_total_kcal || '--'} total) · VO2 Max **${appleExt.vo2_max || '--'}**`;
     } else if (qLower.includes('workout') || qLower.includes('training') || qLower.includes('exercise') || qLower.includes('gym') || qLower.includes('steps')) {
-      reply = `**FYN Coach — Training & Cardiovascular Load:**\n\n` +
-        `• **Sessions Today:** ${fits.length} workout sessions (${totalBurn.toLocaleString()} kcal active burn)\n` +
-        `• **Step Count:** **${totalSteps.toLocaleString()}** / ${(settings.step_target || 10000).toLocaleString()} steps\n` +
-        `• **Baseline Resting HR:** Your resting profile is **50–52 bpm** with blood pressure **118/76 mmHg**.\n` +
-        `• **Hypertrophy Structure:** Maintain 3 sets with 15, 12, 10 pyramid loading on multi-joint compound lifts to maximize mechanical tension without excessive systemic joint strain at ${userWeight} kg.`;
+      reply = `**FYN Brain — Exercise & Cardiovascular Output:**\n\n` +
+        `• **Strength Sessions:** ${todayWorkouts.length ? todayWorkouts.map(w => `${w.title} (${w.completed_sets || 0}/${w.total_sets || 0} sets, ${Math.round(w.total_volume_kg || 0)} kg volume)`).join(' · ') : `${fits.length} activity log(s)`}\n` +
+        `• **Daily Movement:** **${totalSteps.toLocaleString()}** / ${(settings.step_target || 10000).toLocaleString()} steps · **${totalBurn.toLocaleString()} active kcal** · **${appleExt.active_min || 0}m active** vs **${appleExt.sedentary_min ? `${(appleExt.sedentary_min / 60).toFixed(1)}h sedentary` : '--'}**\n` +
+        `• **Cardio Fitness:** VO2 Max **${appleExt.vo2_max || '--'}** (Fitness Age **${appleExt.fitness_age || '--'}**) · Resting HR **${appleExt.resting_hr || '--'} bpm** · All-Day Peak **${appleExt.hr_max || '--'} bpm**`;
+    } else if (qLower.includes('journal') || qLower.includes('habit') || qLower.includes('day') || qLower.includes('all') || qLower.includes('improve') || qLower.includes('overview')) {
+      const kcalRem = Math.max(0, calorieTarget - totalCalIn);
+      const protRem = Math.max(0, proteinTarget - totalProtein);
+      const stepRem = Math.max(0, (settings.step_target || 10000) - totalSteps);
+      reply = `**FYN Brain — Complete 360° Day Brief (${userName}):**\n\n` +
+        `• **Diet & Protein:** **${totalCalIn} / ${calorieTarget} kcal** (${kcalRem} left) · **${totalProtein}g / ${proteinTarget}g protein** · Fiber **${totalFiber}g** (${foods.length} meals)\n` +
+        `• **Sleep & Overnight Channels:** ${sleep ? `${sleep.total_hours}h (Score ${sleep.sleep_score}, Deep ${sleep.deep_hours}h, REM ${sleep.rem_hours}h) · Stillness **${appleExt.sleep_stillness_pct || '--'}%** · Rest HR **${appleExt.resting_hr || '--'} bpm** · BB **${appleExt.sleep_bb_start || '--'}→${appleExt.sleep_bb_end || '--'}** · SpO2 **${appleExt.spo2_sleep_avg || '--'}%** (Low **${appleExt.spo2_lowest || '--'}%**, ${appleExt.spo2_below_90_min || 0}m <90%) · Resp **${appleExt.resp_sleep_avg || '--'}/min**` : 'Not logged'}\n` +
+        `• **Exercise & Activity:** **${totalSteps.toLocaleString()} steps** (${totalBurn} active kcal / ${appleExt.garmin_total_kcal || '--'} total) · Body Battery **${appleExt.bb_current || '--'}/100** · Stress **${appleExt.stress_avg || '--'}/100** · Gym: ${todayWorkouts.length ? todayWorkouts[0].title : 'None logged today'}\n` +
+        `• **Habits & Journal:** **${habitsDone}/${protocols.length}** habits done · Journal: ${todayJournal ? `Energy ${todayJournal.energy_rating}/10 — "${todayJournal.day_summary || todayJournal.what_went_wrong || 'Logged'}"` : 'Not written yet today'}\n` +
+        `• **Top Actions:** ${protRem > 0 ? `Hit **+${protRem}g protein**; ` : ''}${stepRem > 500 ? `walk **${Math.round(stepRem / 110)} min** (${stepRem.toLocaleString()} steps); ` : ''}${appleExt.spo2_lowest && appleExt.spo2_lowest < 88 ? `side-sleep tonight for Pulse Ox (${appleExt.spo2_lowest}% low); ` : ''}log evening journal & bedtime Isabgol + Chia.`;
     } else if (qLower.includes('blood') || qLower.includes('report') || qLower.includes('sugar') || qLower.includes('lipid') || qLower.includes('cholesterol') || qLower.includes('vitamin')) {
       reply = `**FYN Coach — Blood Markers & Clinical Overview:**\n\n` +
         `• **Glycemic Profile:** Fasting Blood Sugar 88 mg/dL (Normal) · HbA1c 5.2% (Optimal)\n` +
@@ -662,8 +703,9 @@ Answer concisely, authoritatively, and professionally as an elite physiological 
         `• **Body Weight:** ${userWeight.toFixed(1)} kg · Target: ${(settings.weight_target_kg || 74.0).toFixed(1)} kg\n` +
         `• **Nutrition:** ${totalCalIn} / ${calorieTarget} kcal consumed · Protein: ${totalProtein} / ${proteinTarget}g (${foods.length} meals logged)\n` +
         `• **Activity:** ${totalBurn} kcal burned · ${totalSteps.toLocaleString()} steps logged\n` +
-        `• **Clinical Habits:** ${habitsDone}/${protocols.length} completed for today\n\n` +
-        `How can I assist your protocol right now? You can ask about meals, workouts, blood biomarkers, or weight loss trajectory.`;
+        `• **Clinical Habits:** ${habitsDone}/${protocols.length} completed for today · Journal: ${todayJournal ? `Logged (${todayJournal.energy_rating}/10)` : 'Pending'}\n` +
+        `• **Sleep & Garmin Recovery:** ${sleep ? `${sleep.total_hours}h (Score ${sleep.sleep_score}) · Rest HR ${appleExt.resting_hr || '--'} bpm · BB ${appleExt.bb_current || '--'}/100 · SpO2 ${appleExt.spo2_pct || '--'}% (Low ${appleExt.spo2_lowest || '--'}%)` : 'Not synced yet'}\n\n` +
+        `Ask me about your meals, workouts, sleep channels (Movement, Heart Rate, Body Battery, Pulse Ox, Respiration), habits, or journal!`;
     }
 
     return { reply };
@@ -1636,6 +1678,24 @@ window.FYN_SUPABASE = {
       }
     }
 
+    // 9c. Cloud Garmin URL Bridge Config (/api/cloud-garmin-url)
+    if (path === '/api/cloud-garmin-url') {
+      if (method === 'GET') {
+        const { data: sRows } = await sb.from('user_settings').select('garmin_cloud_url').eq('user_id', targetUid).limit(1);
+        return { garmin_cloud_url: (sRows && sRows[0] && sRows[0].garmin_cloud_url) || '' };
+      }
+      if (method === 'POST') {
+        const cleanUrl = String(body.garmin_cloud_url || '').trim().replace(/\/+$/, '');
+        const { error: uErr } = await sb.from('user_settings').upsert({
+          user_id: targetUid,
+          garmin_cloud_url: cleanUrl,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+        if (uErr) throw uErr;
+        return { success: true, garmin_cloud_url: cleanUrl, message: cleanUrl ? 'Cloud Garmin Sync URL saved to Supabase!' : 'Cleared Cloud Garmin URL.' };
+      }
+    }
+
     // 10. FYN MASTER DASHBOARD ENGINE (/api/dashboard)
     if (path === '/api/dashboard') {
       const qDate = params.date || new Date().toISOString().split('T')[0];
@@ -2066,22 +2126,39 @@ window.FYN_SUPABASE = {
           hr_avg: rec.hr_avg || 0,
           hr_day_avg: rec.hr_day_avg || 0,
           hr_sleep_avg: rec.hr_sleep_avg || 0,
+          sleep_hr_min: rec.sleep_hr_min || 0,
+          sleep_hr_max: rec.sleep_hr_max || 0,
           rhr_7d_avg: rec.rhr_7d_avg || 0,
           hr_max: rec.hr_max || 0,
           hr_min: rec.hr_min || 0,
           hr_elevated_min: rec.hr_elevated_min || 0,
+          spo2_sleep_max: rec.spo2_sleep_max || 0,
+          spo2_below_90_min: rec.spo2_below_90_min || 0,
+          resp_sleep_avg: rec.resp_sleep_avg || 0,
+          resp_sleep_min: rec.resp_sleep_min || 0,
+          resp_sleep_max: rec.resp_sleep_max || 0,
           bb_current: rec.bb_current || 0,
           bb_high: rec.bb_high || 0,
           bb_low: rec.bb_low || 0,
           bb_charged: rec.bb_charged || 0,
           bb_drained: rec.bb_drained || 0,
           bb_sleep: rec.bb_sleep || 0,
+          sleep_bb_start: rec.sleep_bb_start || 0,
+          sleep_bb_end: rec.sleep_bb_end || 0,
           stress_avg: rec.stress_avg || 0,
           stress_max: rec.stress_max || 0,
           stress_rest_min: rec.stress_rest_min || 0,
           stress_low_min: rec.stress_low_min || 0,
           stress_med_min: rec.stress_med_min || 0,
           stress_high_min: rec.stress_high_min || 0,
+          sleep_stress_avg: rec.sleep_stress_avg || 0,
+          sleep_stress_max: rec.sleep_stress_max || 0,
+          sleep_movement_avg: rec.sleep_movement_avg || 0,
+          sleep_stillness_pct: rec.sleep_stillness_pct || 0,
+          sleep_restless_moments: rec.sleep_restless_moments || 0,
+          nap_min: rec.nap_min || 0,
+          sleep_start: rec.sleep_start || '',
+          sleep_end: rec.sleep_end || '',
           hydration_ml: rec.hydration_ml || 0,
           bp_systolic: rec.bp_systolic || 0,
           bp_diastolic: rec.bp_diastolic || 0,
@@ -2438,6 +2515,7 @@ window.FYN_SUPABASE = {
         };
         const { data, error } = await sb.from('daily_journals').upsert(payload, { onConflict: 'user_id,journal_date' }).select();
         if (error) throw error;
+        await recalculateSupabaseAiAudit(sb, activeUserId, payload.journal_date);
         return { message: 'Journal entry saved to Supabase!', journal: data[0] };
       }
     }
@@ -2542,6 +2620,7 @@ window.FYN_SUPABASE = {
         };
         const { data, error } = await sb.from('workout_sessions').insert([payload]).select();
         if (error) throw error;
+        await recalculateSupabaseAiAudit(sb, activeUserId, payload.session_date);
         return { message: 'Workout session saved to Supabase cloud!', session: data[0] };
       }
     }

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: fyn-garmin-sync
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python garmin_cloud_server.py
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: GARMIN_TOKEN_BASE
+        value: /tmp/.fyn_garmin_tokens

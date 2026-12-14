@@ -31,19 +31,8 @@ try:
 except Exception:
     _requests = None
 
-try:
-    from garminconnect import Garmin as _GarminClient
-    import garth as _garth_mod
-    _GARMIN_AVAILABLE = True
-except Exception:
-    _GarminClient = None
-    _garth_mod = None
-    _GARMIN_AVAILABLE = False
+import garmin_bridge
 
-GARMIN_TOKEN_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".fyn_garmin_tokens")
-os.makedirs(GARMIN_TOKEN_BASE, exist_ok=True)
-_GARMIN_MFA_WAITERS = {}
-_GARMIN_MFA_LOCK = threading.Lock()
 _SUPABASE_SESSION_CACHE = {}
 
 PORT = 3000
@@ -77,377 +66,8 @@ def push_to_supabase(table, data):
         print(f"[Supabase Sync Error ({table})]: {e}")
 
 
-def _garmin_uid(user_id):
-    uid = int(user_id or 5)
-    return 5 if uid in (3, 5) else uid
+# Garmin integration lives in shared garmin_bridge.py (used by both server.py and garmin_cloud_server.py)
 
-
-def _garmin_token_dir(user_id):
-    return os.path.join(GARMIN_TOKEN_BASE, f"user_{_garmin_uid(user_id)}")
-
-
-def _garmin_has_tokens(user_id):
-    d = _garmin_token_dir(user_id)
-    return os.path.isfile(os.path.join(d, "oauth1_token.json")) and os.path.isfile(os.path.join(d, "oauth2_token.json"))
-
-
-def _garmin_load_client(user_id):
-    if not _GARMIN_AVAILABLE:
-        raise RuntimeError("garminconnect package is not installed on this server.")
-    d = _garmin_token_dir(user_id)
-    if not _garmin_has_tokens(user_id):
-        raise RuntimeError("Garmin Connect is not connected yet.")
-    api = _GarminClient()
-    api.login(d)
-    return api
-
-
-def _garmin_connect_start(user_id, email, password, is_cn=False):
-    if not _GARMIN_AVAILABLE:
-        raise RuntimeError("garminconnect package is not installed.")
-    uid = _garmin_uid(user_id)
-    state = {
-        "mfa_prompted": threading.Event(),
-        "mfa_ready": threading.Event(),
-        "done": threading.Event(),
-        "mfa_code": None,
-        "error": None,
-        "result": None,
-    }
-
-    def prompt_mfa_cb():
-        state["mfa_prompted"].set()
-        if not state["mfa_ready"].wait(timeout=300):
-            raise RuntimeError("Garmin MFA confirmation timed out.")
-        return str(state["mfa_code"] or "").strip()
-
-    def worker():
-        try:
-            api = _GarminClient(email, password, is_cn=is_cn)
-            api.garth.login(email, password, prompt_mfa=prompt_mfa_cb)
-            tdir = _garmin_token_dir(uid)
-            os.makedirs(tdir, exist_ok=True)
-            api.garth.dump(tdir)
-            api.display_name = api.garth.profile.get("displayName")
-            api.full_name = api.garth.profile.get("fullName")
-            state["result"] = {
-                "connected": True,
-                "display_name": api.display_name or "",
-                "full_name": api.full_name or email,
-            }
-        except Exception as exc:
-            state["error"] = str(exc)
-        finally:
-            state["done"].set()
-
-    with _GARMIN_MFA_LOCK:
-        _GARMIN_MFA_WAITERS[uid] = state
-
-    threading.Thread(target=worker, daemon=True).start()
-
-    while not state["done"].is_set() and not state["mfa_prompted"].is_set():
-        state["done"].wait(timeout=0.1)
-
-    if state["mfa_prompted"].is_set() and not state["done"].is_set():
-        return {"mfa_required": True, "message": "Garmin Connect sent a 2FA/MFA code to your email or authenticator. Enter it below."}
-
-    with _GARMIN_MFA_LOCK:
-        _GARMIN_MFA_WAITERS.pop(uid, None)
-    if state["error"]:
-        raise RuntimeError(state["error"])
-    return state["result"] or {"connected": True}
-
-
-def _garmin_submit_mfa(user_id, mfa_code):
-    uid = _garmin_uid(user_id)
-    with _GARMIN_MFA_LOCK:
-        state = _GARMIN_MFA_WAITERS.get(uid)
-    if not state or state["done"].is_set():
-        raise RuntimeError("No active Garmin MFA prompt found. Please enter your Garmin email & password again.")
-    state["mfa_code"] = str(mfa_code or "").strip()
-    state["mfa_ready"].set()
-    state["done"].wait(timeout=45)
-    with _GARMIN_MFA_LOCK:
-        _GARMIN_MFA_WAITERS.pop(uid, None)
-    if state["error"]:
-        raise RuntimeError(state["error"])
-    return state["result"] or {"connected": True}
-
-
-def _safe_garmin_call(fn, *args, default=None):
-    try:
-        res = fn(*args)
-        return res if res is not None else default
-    except Exception:
-        return default
-
-
-def _fetch_garmin_day(api, d_str):
-    summary = _safe_garmin_call(api.get_stats, d_str, default={}) or {}
-    hr_raw = _safe_garmin_call(api.get_heart_rates, d_str, default={}) or {}
-    slp_raw = _safe_garmin_call(api.get_sleep_data, d_str, default={}) or {}
-    hrv_raw = _safe_garmin_call(api.get_hrv_data, d_str, default={}) or {}
-    spo2_raw = _safe_garmin_call(api.get_spo2_data, d_str, default={}) or {}
-    resp_raw = _safe_garmin_call(api.get_respiration_data, d_str, default={}) or {}
-    bb_raw = _safe_garmin_call(api.get_body_battery, d_str, d_str, default=[]) or []
-    max_raw = _safe_garmin_call(api.get_max_metrics, d_str, default=[])
-    ts_raw = _safe_garmin_call(api.get_training_status, d_str, default={}) or {}
-    hyd_raw = _safe_garmin_call(api.get_hydration_data, d_str, default={}) or {}
-    bp_raw = _safe_garmin_call(api.get_blood_pressure, d_str, d_str, default={}) or {}
-    body_raw = _safe_garmin_call(api.get_body_composition, d_str, d_str, default={}) or {}
-    acts_raw = _safe_garmin_call(api.get_activities_by_date, d_str, d_str, default=[]) or []
-
-    steps = int(summary.get("totalSteps") or 0)
-    active_kcal = int(round(float(summary.get("activeKilocalories") or 0)))
-    basal_kcal = int(round(float(summary.get("bmrKilocalories") or 0)))
-    garmin_total_kcal = int(round(float(summary.get("totalKilocalories") or (active_kcal + basal_kcal) or 0)))
-    distance_km = round(float(summary.get("totalDistanceMeters") or 0) / 1000.0, 2)
-    flights_climbed = int(round(float(summary.get("floorsAscended") or 0)))
-    intensity_min = int(round(float(summary.get("moderateIntensityMinutes") or 0) + float(summary.get("vigorousIntensityMinutes") or 0)))
-    active_min = int(round((float(summary.get("activeSeconds") or 0) + float(summary.get("highlyActiveSeconds") or 0)) / 60.0))
-    sedentary_min = int(round(float(summary.get("sedentarySeconds") or 0) / 60.0))
-    exercise_min = intensity_min if intensity_min > 0 else active_min
-
-    dto = slp_raw.get("dailySleepDTO") if isinstance(slp_raw, dict) else {}
-    dto = dto or {}
-    sleep_start_ms = float(dto.get("sleepStartTimestampGMT") or 0)
-    sleep_end_ms = float(dto.get("sleepEndTimestampGMT") or 0)
-
-    resting_hr = int(round(float(
-        summary.get("restingHeartRate")
-        or (hr_raw.get("restingHeartRate") if isinstance(hr_raw, dict) else 0)
-        or (slp_raw.get("restingHeartRate") if isinstance(slp_raw, dict) else 0)
-        or 0
-    )))
-    rhr_7d_avg = int(round(float(
-        summary.get("lastSevenDaysAvgRestingHeartRate")
-        or (hr_raw.get("lastSevenDaysAvgRestingHeartRate") if isinstance(hr_raw, dict) else 0)
-        or 0
-    )))
-    hr_min = int(round(float(
-        summary.get("minAvgHeartRate")
-        or summary.get("minHeartRate")
-        or (hr_raw.get("minHeartRate") if isinstance(hr_raw, dict) else 0)
-        or 0
-    )))
-    hr_max = int(round(float(
-        summary.get("maxAvgHeartRate")
-        or summary.get("maxHeartRate")
-        or (hr_raw.get("maxHeartRate") if isinstance(hr_raw, dict) else 0)
-        or 0
-    )))
-
-    # Compute exact all-day average HR, daytime awake avg HR, sleep avg HR & elevated HR minutes (~2-min epochs)
-    hr_vals_raw = (hr_raw.get("heartRateValues") or []) if isinstance(hr_raw, dict) else []
-    all_hr_nums = []
-    day_hr_nums = []
-    slp_hr_nums = []
-    elevated_samples = 0
-    for pair in hr_vals_raw:
-        if not isinstance(pair, (list, tuple)) or len(pair) < 2 or pair[1] is None:
-            continue
-        try:
-            bpm = int(pair[1])
-            ts = float(pair[0] or 0)
-        except Exception:
-            continue
-        if bpm <= 25 or bpm >= 240:
-            continue
-        all_hr_nums.append(bpm)
-        if bpm >= 100:
-            elevated_samples += 1
-        if sleep_start_ms > 0 and sleep_end_ms > sleep_start_ms and sleep_start_ms <= ts <= sleep_end_ms:
-            slp_hr_nums.append(bpm)
-        else:
-            day_hr_nums.append(bpm)
-
-    hr_avg = int(round(sum(all_hr_nums) / len(all_hr_nums))) if all_hr_nums else 0
-    hr_day_avg = int(round(sum(day_hr_nums) / len(day_hr_nums))) if day_hr_nums else 0
-    hr_sleep_avg = int(round(
-        float(dto.get("averageSpO2HRSleep") or 0)
-        or (sum(slp_hr_nums) / len(slp_hr_nums) if slp_hr_nums else 0)
-    ))
-    hr_elevated_min = elevated_samples * 2 if all_hr_nums else 0
-
-    deep_h = round(float(dto.get("deepSleepSeconds") or 0) / 3600.0, 2)
-    rem_h = round(float(dto.get("remSleepSeconds") or 0) / 3600.0, 2)
-    light_h = round(float(dto.get("lightSleepSeconds") or 0) / 3600.0, 2)
-    tot_h = round(float(dto.get("sleepTimeSeconds") or 0) / 3600.0, 2)
-    if tot_h <= 0 and (deep_h + rem_h + light_h) > 0:
-        tot_h = round(deep_h + rem_h + light_h, 2)
-    awake_m = int(round(float(dto.get("awakeSleepSeconds") or 0) / 60.0))
-    sleep_score = int(round(float((((dto.get("sleepScores") or {}).get("overall") or {}).get("value")) or 0)))
-
-    hrv_summary = (hrv_raw.get("hrvSummary") or {}) if isinstance(hrv_raw, dict) else {}
-    hrv_ms = int(round(float(
-        (slp_raw.get("avgOvernightHrv") if isinstance(slp_raw, dict) else 0)
-        or hrv_summary.get("lastNightAvg")
-        or hrv_summary.get("weeklyAvg")
-        or 0
-    )))
-    spo2_pct = round(float(
-        (spo2_raw.get("averageSpO2") if isinstance(spo2_raw, dict) else 0)
-        or summary.get("averageSpo2")
-        or (dto.get("averageSpO2Value") or 0)
-        or 0
-    ), 1)
-    spo2_lowest = int(round(float(
-        (spo2_raw.get("lowestSpO2") if isinstance(spo2_raw, dict) else 0)
-        or summary.get("lowestSpo2")
-        or (dto.get("lowestSpO2Value") or 0)
-        or 0
-    )))
-    spo2_latest = int(round(float(
-        (spo2_raw.get("latestSpO2") if isinstance(spo2_raw, dict) else 0)
-        or summary.get("latestSpo2")
-        or 0
-    )))
-    spo2_sleep_avg = round(float(
-        (spo2_raw.get("avgSleepSpO2") if isinstance(spo2_raw, dict) else 0)
-        or (dto.get("averageSpO2Value") or 0)
-        or 0
-    ), 1)
-    spo2_7d_avg = round(float((spo2_raw.get("lastSevenDaysAvgSpO2") if isinstance(spo2_raw, dict) else 0) or 0), 1)
-
-    resp_rate = round(float(
-        (resp_raw.get("avgWakingRespirationValue") if isinstance(resp_raw, dict) else 0)
-        or (resp_raw.get("avgSleepRespirationValue") if isinstance(resp_raw, dict) else 0)
-        or summary.get("avgWakingRespirationValue")
-        or (dto.get("averageRespirationValue") or 0)
-        or 0
-    ), 1)
-    resp_min = round(float((resp_raw.get("lowestRespirationValue") if isinstance(resp_raw, dict) else 0) or summary.get("lowestRespirationValue") or (dto.get("lowestRespirationValue") or 0) or 0), 1)
-    resp_max = round(float((resp_raw.get("highestRespirationValue") if isinstance(resp_raw, dict) else 0) or summary.get("highestRespirationValue") or (dto.get("highestRespirationValue") or 0) or 0), 1)
-
-    # Body Battery (prefer summary fields, fall back to bb_raw array)
-    bb_item = bb_raw[0] if isinstance(bb_raw, list) and bb_raw else {}
-    bb_vals = [int(p[1]) for p in (bb_item.get("bodyBatteryValuesArray") or []) if isinstance(p, (list, tuple)) and len(p) >= 2 and p[1] is not None]
-    bb_current = int(round(float(summary.get("bodyBatteryMostRecentValue") or (bb_vals[-1] if bb_vals else 0) or 0)))
-    bb_high = int(round(float(summary.get("bodyBatteryHighestValue") or (max(bb_vals) if bb_vals else 0) or 0)))
-    bb_low = int(round(float(summary.get("bodyBatteryLowestValue") or (min(bb_vals) if bb_vals else 0) or 0)))
-    bb_charged = int(round(float(summary.get("bodyBatteryChargedValue") or (bb_item.get("charged") if isinstance(bb_item, dict) else 0) or 0)))
-    bb_drained = int(round(float(summary.get("bodyBatteryDrainedValue") or (bb_item.get("drained") if isinstance(bb_item, dict) else 0) or 0)))
-    bb_sleep = int(round(float(summary.get("bodyBatteryDuringSleep") or (slp_raw.get("bodyBatteryChange") if isinstance(slp_raw, dict) else 0) or 0)))
-
-    # All-Day Stress
-    stress_avg = int(round(float(summary.get("averageStressLevel") or 0)))
-    stress_max = int(round(float(summary.get("maxStressLevel") or 0)))
-    stress_rest_min = int(round(float(summary.get("restStressDuration") or 0) / 60.0))
-    stress_low_min = int(round(float(summary.get("lowStressDuration") or 0) / 60.0))
-    stress_med_min = int(round(float(summary.get("mediumStressDuration") or 0) / 60.0))
-    stress_high_min = int(round(float(summary.get("highStressDuration") or 0) / 60.0))
-
-    # VO2 Max, Fitness Age & Training Load (check get_max_metrics, then fallback to get_training_status)
-    vo2_max = 0.0
-    fitness_age = 0
-    training_load = 0
-    max_item = max_raw[0] if isinstance(max_raw, list) and max_raw else (max_raw if isinstance(max_raw, dict) else {})
-    if isinstance(max_item, dict):
-        gen = max_item.get("generic") or {}
-        vo2_max = round(float(gen.get("vo2MaxPreciseValue") or gen.get("vo2MaxValue") or 0), 1)
-        fitness_age = int(round(float(gen.get("fitnessAge") or 0)))
-    if isinstance(ts_raw, dict):
-        ts_vo2 = (ts_raw.get("mostRecentVO2Max") or {}).get("generic") or {}
-        if vo2_max <= 0:
-            vo2_max = round(float(ts_vo2.get("vo2MaxPreciseValue") or ts_vo2.get("vo2MaxValue") or 0), 1)
-        if fitness_age <= 0:
-            fitness_age = int(round(float(ts_vo2.get("fitnessAge") or 0)))
-        lt_map = ((ts_raw.get("mostRecentTrainingStatus") or {}).get("latestTrainingStatusData") or {})
-        if isinstance(lt_map, dict):
-            for _dev, dev_obj in lt_map.items():
-                if isinstance(dev_obj, dict) and dev_obj.get("weeklyTrainingLoad"):
-                    training_load = int(round(float(dev_obj.get("weeklyTrainingLoad") or 0)))
-                    break
-
-    hydration_ml = int(round(float((hyd_raw.get("valueInML") if isinstance(hyd_raw, dict) else 0) or 0)))
-
-    bp_systolic = 0
-    bp_diastolic = 0
-    if isinstance(bp_raw, dict):
-        bp_list = bp_raw.get("measurementSummaries") or bp_raw.get("measurements") or []
-        if isinstance(bp_list, list) and bp_list:
-            last_bp = bp_list[-1] if isinstance(bp_list[-1], dict) else {}
-            bp_systolic = int(round(float(last_bp.get("systolic") or last_bp.get("high") or 0)))
-            bp_diastolic = int(round(float(last_bp.get("diastolic") or last_bp.get("low") or 0)))
-
-    tot_avg = (body_raw.get("totalAverage") or {}) if isinstance(body_raw, dict) else {}
-    wt_g = float(tot_avg.get("weight") or 0)
-    weight_kg = round(wt_g / 1000.0, 1) if wt_g > 300 else round(wt_g, 1)
-    body_fat_pct = round(float(tot_avg.get("bodyFat") or 0), 1)
-    mm_g = float(tot_avg.get("muscleMass") or 0)
-    lean_mass_kg = round(mm_g / 1000.0, 1) if mm_g > 300 else round(mm_g, 1)
-
-    workouts = []
-    for act in (acts_raw if isinstance(acts_raw, list) else []):
-        if not isinstance(act, dict):
-            continue
-        workouts.append({
-            "activity_type": str(act.get("activityName") or (act.get("activityType") or {}).get("typeKey") or "Garmin Workout").replace("_", " ").title(),
-            "duration_min": max(1, int(round(float(act.get("duration") or 1800) / 60.0))),
-            "calories_burned": int(round(float(act.get("calories") or 0))),
-            "avg_hr": int(round(float(act.get("averageHR") or 0))),
-            "distance_km": round(float(act.get("distance") or 0) / 1000.0, 2),
-        })
-
-    return {
-        "date": d_str,
-        "steps": steps,
-        "active_kcal": active_kcal,
-        "basal_kcal": basal_kcal,
-        "garmin_total_kcal": garmin_total_kcal,
-        "distance_km": distance_km,
-        "flights_climbed": flights_climbed,
-        "exercise_min": exercise_min,
-        "active_min": active_min,
-        "sedentary_min": sedentary_min,
-        "resting_hr": resting_hr,
-        "rhr_7d_avg": rhr_7d_avg,
-        "hr_avg": hr_avg,
-        "hr_day_avg": hr_day_avg,
-        "hr_sleep_avg": hr_sleep_avg,
-        "hr_min": hr_min,
-        "hr_max": hr_max,
-        "hr_elevated_min": hr_elevated_min,
-        "hrv_ms": hrv_ms,
-        "vo2_max": vo2_max,
-        "fitness_age": fitness_age,
-        "training_load": training_load,
-        "spo2_pct": spo2_pct,
-        "spo2_lowest": spo2_lowest,
-        "spo2_latest": spo2_latest,
-        "spo2_sleep_avg": spo2_sleep_avg,
-        "spo2_7d_avg": spo2_7d_avg,
-        "respiratory_rate": resp_rate,
-        "resp_min": resp_min,
-        "resp_max": resp_max,
-        "bb_current": bb_current,
-        "bb_high": bb_high,
-        "bb_low": bb_low,
-        "bb_charged": bb_charged,
-        "bb_drained": bb_drained,
-        "bb_sleep": bb_sleep,
-        "stress_avg": stress_avg,
-        "stress_max": stress_max,
-        "stress_rest_min": stress_rest_min,
-        "stress_low_min": stress_low_min,
-        "stress_med_min": stress_med_min,
-        "stress_high_min": stress_high_min,
-        "hydration_ml": hydration_ml,
-        "bp_systolic": bp_systolic,
-        "bp_diastolic": bp_diastolic,
-        "weight_kg": weight_kg if weight_kg > 20 else 0,
-        "body_fat_pct": body_fat_pct if body_fat_pct > 2 else 0,
-        "lean_mass_kg": lean_mass_kg if lean_mass_kg > 15 else 0,
-        "sleep": {
-            "total_hours": tot_h,
-            "deep_hours": deep_h,
-            "rem_hours": rem_h,
-            "light_hours": light_h,
-            "awake_min": awake_m,
-            "sleep_score": sleep_score,
-        },
-        "workouts": workouts,
-    }
 
 # -------------------------------------------------------------
 # Database Management & Schema
@@ -4326,26 +3946,9 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
         # 1b. Direct Garmin Connect Status (/api/garmin/status)
         if path == '/api/garmin/status':
             conn.close()
-            uid = _garmin_uid(user_id)
-            connected = _garmin_has_tokens(uid)
-            display_name = ""
-            full_name = ""
-            if connected and _GARMIN_AVAILABLE and query.get('verify', [''])[0] == '1':
-                try:
-                    api = _garmin_load_client(uid)
-                    display_name = api.display_name or ""
-                    full_name = api.full_name or ""
-                except Exception:
-                    connected = False
-            with _GARMIN_MFA_LOCK:
-                pending_mfa = uid in _GARMIN_MFA_WAITERS and not _GARMIN_MFA_WAITERS[uid]["done"].is_set()
-            return self.send_json({
-                "garminconnect_installed": _GARMIN_AVAILABLE,
-                "connected": connected,
-                "pending_mfa": pending_mfa,
-                "display_name": display_name,
-                "full_name": full_name,
-            })
+            tok = (self.headers.get('Authorization', '') or '').replace('Bearer ', '', 1).strip()
+            verify = query.get('verify', [''])[0] == '1'
+            return self.send_json(garmin_bridge.garmin_status(user_id, session_token=tok, verify=verify))
 
         # 2. List All Clients (ONLY ACCESSIBLE TO ADMIN)
         if path == '/api/auth/clients':
@@ -6415,15 +6018,16 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
         # 33. Direct Garmin Connect Auth & Sync (/api/garmin/connect, /api/garmin/disconnect, /api/garmin/sync)
         if path == '/api/garmin/connect':
             conn.close()
+            tok = (self.headers.get('Authorization', '') or '').replace('Bearer ', '', 1).strip()
             mfa_code = (body.get('mfa_code') or '').strip()
             email = (body.get('email') or '').strip()
             password = body.get('password') or ''
             is_cn = bool(body.get('is_cn', False))
             try:
                 if mfa_code:
-                    res = _garmin_submit_mfa(user_id, mfa_code)
+                    res = garmin_bridge.garmin_submit_mfa(user_id, mfa_code, session_token=tok)
                 elif email and password:
-                    res = _garmin_connect_start(user_id, email, password, is_cn=is_cn)
+                    res = garmin_bridge.garmin_connect_start(user_id, email, password, is_cn=is_cn, session_token=tok)
                 else:
                     return self.send_json({"error": "Garmin Connect email & password (or MFA code) required."}, status=400)
                 return self.send_json(res)
@@ -6432,52 +6036,24 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == '/api/garmin/disconnect':
             conn.close()
-            uid = _garmin_uid(user_id)
-            tdir = _garmin_token_dir(uid)
-            if os.path.isdir(tdir):
-                shutil.rmtree(tdir, ignore_errors=True)
-            with _GARMIN_MFA_LOCK:
-                _GARMIN_MFA_WAITERS.pop(uid, None)
-            return self.send_json({"connected": False, "message": "Garmin Connect disconnected."})
+            tok = (self.headers.get('Authorization', '') or '').replace('Bearer ', '', 1).strip()
+            return self.send_json(garmin_bridge.garmin_disconnect(user_id, session_token=tok))
 
         if path == '/api/garmin/sync':
             conn.close()
+            tok = (self.headers.get('Authorization', '') or '').replace('Bearer ', '', 1).strip()
             base_date_str = str(body.get('date') or today_str)[:10]
             try:
                 num_days = max(1, min(14, int(body.get('days') or 2)))
             except Exception:
                 num_days = 2
             try:
-                api = _garmin_load_client(user_id)
+                res = garmin_bridge.sync_garmin_days(user_id, base_date_str, num_days=num_days, session_token=tok)
+                return self.send_json(res)
             except Exception as exc:
-                return self.send_json({"error": str(exc), "needs_connect": True}, status=401)
-            try:
-                base_dt = datetime.strptime(base_date_str, "%Y-%m-%d").date()
-                pulled_days = []
-                for offset in range(num_days):
-                    d_str = (base_dt - timedelta(days=offset)).isoformat()
-                    day_obj = _fetch_garmin_day(api, d_str)
-                    has_any = (
-                        day_obj["steps"] > 0
-                        or day_obj["active_kcal"] > 0
-                        or day_obj["sleep"]["total_hours"] > 0
-                        or day_obj["weight_kg"] > 20
-                        or day_obj["hrv_ms"] > 0
-                        or day_obj["hr_avg"] > 0
-                        or day_obj["spo2_pct"] > 0
-                        or day_obj["stress_avg"] > 0
-                        or len(day_obj["workouts"]) > 0
-                    )
-                    if has_any:
-                        pulled_days.append(day_obj)
-                return self.send_json({
-                    "success": True,
-                    "full_name": api.full_name or api.display_name or "",
-                    "days": pulled_days,
-                    "message": f"Pulled {len(pulled_days)} day(s) directly from Garmin Connect."
-                })
-            except Exception as exc:
-                return self.send_json({"error": f"Garmin sync failed: {exc}"}, status=502)
+                msg = str(exc)
+                status = 401 if "not connected" in msg.lower() else 502
+                return self.send_json({"error": msg, "needs_connect": status == 401}, status=status)
 
         conn.close()
         self.send_error(404, "Endpoint not found")

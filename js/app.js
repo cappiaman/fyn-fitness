@@ -197,16 +197,31 @@ class FYNApp {
       }
     }
 
-    // On localhost, attempt local server with seamless Supabase fallback
+    // Route /api/garmin/* to local server OR configured Render Cloud Bridge URL
+    const isGarminRoute = typeof url === 'string' && url.startsWith('/api/garmin/');
+    const resolvedUrl = isGarminRoute && typeof this._resolveGarminBridgeUrl === 'function'
+      ? this._resolveGarminBridgeUrl(url)
+      : url;
+    const isRemoteCloud = resolvedUrl !== url;
+
+    // On localhost OR remote Render Cloud Bridge, fetch with timeout support
     try {
-      const res = await fetch(url, options);
+      let fetchOpts = options;
+      let timerId = null;
+      if (isRemoteCloud && typeof AbortController !== 'undefined' && !options.signal) {
+        const ctrl = new AbortController();
+        timerId = setTimeout(() => ctrl.abort(), 90000);
+        fetchOpts = { ...options, signal: ctrl.signal };
+      }
+      const res = await fetch(resolvedUrl, fetchOpts);
+      if (timerId) clearTimeout(timerId);
       if (!res.ok) {
         if (window.FYN_SUPABASE && window.FYN_SUPABASE.canHandle(url)) {
           console.warn('[FYN] Local server returned ' + res.status + ', routing through Supabase Cloud...');
           return await window.FYN_SUPABASE.handleApiRequest(url, options, this.token);
         }
         const data = await res.json().catch(() => ({}));
-        if (res.status === 401 && !url.includes('/api/auth/')) {
+        if (res.status === 401 && !url.includes('/api/auth/') && !isGarminRoute) {
           this.renderUnauthenticatedState();
         }
         throw new Error(data.error || 'Request failed');
@@ -2186,7 +2201,7 @@ class FYNApp {
     }
   }
 
-  _collectDetailedReportSnapshot(data, rawFoods, rawWorkouts, allMeds, hrStats) {
+  _collectDetailedReportSnapshot(data, rawFoods, rawWorkouts, allMeds, hrStats, dayJournal = null, workoutSessions = []) {
     const targets = data.targets || this.latestDashTargets || { calories: 1800, protein: 165, carbs: 180, fat: 60 };
     const clinical = typeof this.getClinicalTargetsProfile === 'function'
       ? this.getClinicalTargetsProfile(targets)
@@ -2276,6 +2291,8 @@ class FYNApp {
       apple_biometrics: data.apple_biometrics || {},
       waterMl,
       protocol: data.protocol || {},
+      journal: dayJournal || null,
+      workoutSessions: Array.isArray(workoutSessions) ? workoutSessions : [],
       medical: { active_illnesses: activeIllnesses, active_medications: activeMeds, latest_blood_test: latestBlood }
     };
   }
@@ -2445,11 +2462,25 @@ class FYNApp {
     if (ab.garmin_total_kcal || ab.basal_kcal) bioExtras.push(`Garmin Burn: ${ab.garmin_total_kcal || ((fit.total_active_burn || 0) + (ab.basal_kcal || 0))} total kcal (Basal: ${ab.basal_kcal || '--'} kcal)`);
     if (ab.active_min || ab.sedentary_min) bioExtras.push(`Day Split: ${ab.active_min || 0}m active vs ${ab.sedentary_min ? `${(ab.sedentary_min / 60).toFixed(1)}h` : '--'} sedentary`);
     if (bioExtras.length) lines.push(`- Extended Watch Telemetry: ${bioExtras.join(' | ')}`);
-    lines.push(`- Sleep: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
+    const sleepChannels = [];
+    if (ab.sleep_start || ab.sleep_end) sleepChannels.push(`Window: ${ab.sleep_start || '--'} -> ${ab.sleep_end || '--'}`);
+    if (ab.sleep_stillness_pct || ab.sleep_movement_avg) sleepChannels.push(`Movement: ${ab.sleep_movement_avg || '--'} avg (${ab.sleep_stillness_pct || '--'}% stillness, ${ab.sleep_restless_moments || 0} restless bursts)`);
+    if (ab.sleep_bb_start || ab.sleep_bb_end) sleepChannels.push(`Sleep Body Battery: ${ab.sleep_bb_start || '--'} -> ${ab.sleep_bb_end || '--'} (+${ab.bb_sleep || ab.bb_charged || 0})`);
+    if (ab.sleep_hr_min || ab.sleep_hr_max) sleepChannels.push(`Sleep HR: Avg ${ab.hr_sleep_avg || '--'} bpm (Min ${ab.sleep_hr_min || '--'}, Max ${ab.sleep_hr_max || '--'})`);
+    if (ab.sleep_stress_avg) sleepChannels.push(`Sleep Stress: Avg ${ab.sleep_stress_avg}/100 (Max ${ab.sleep_stress_max || '--'})`);
+    if (ab.spo2_below_90_min) sleepChannels.push(`Pulse Ox <90%: ${ab.spo2_below_90_min}m overnight`);
+    if (ab.resp_sleep_avg) sleepChannels.push(`Sleep Respiration: ${ab.resp_sleep_avg}/min (${ab.resp_sleep_min || '--'}–${ab.resp_sleep_max || '--'})`);
+    lines.push(`- Sleep Architecture: ${s && s.total_hours ? `${this.formatSleepDuration(s.total_hours)} (Score: ${s.sleep_score || '--'}/100 | Deep: ${this.formatSleepDuration(s.deep_hours || 0)}, REM: ${this.formatSleepDuration(s.rem_hours || 0)}, Light: ${this.formatSleepDuration(s.light_hours || 0)})` : 'Not logged today'}`);
+    if (sleepChannels.length) lines.push(`- Overnight Sleep Channels: ${sleepChannels.join(' | ')}`);
     lines.push(`- Activity & Burn: ${fit.total_active_burn || 0} / ${snap.targets?.burn_goal || snap.targets?.burn_kcal || 600} kcal active | ${fit.total_steps || 0} / ${snap.targets?.steps || 10000} steps | ${(fit.total_distance || 0).toFixed(1)} km`);
     if (snap.workouts.length > 0) {
       snap.workouts.forEach((wo, i) => {
         lines.push(`  Workout ${i + 1}: ${wo.activity_type || 'Training'} (${wo.duration_mins || 0} min, ${wo.calories_burned || 0} kcal, Avg HR ${wo.avg_hr || '--'} bpm, ${wo.steps || 0} steps)`);
+      });
+    }
+    if ((snap.workoutSessions || []).length > 0) {
+      snap.workoutSessions.forEach((ws, i) => {
+        lines.push(`  Gym Session ${i + 1}: ${ws.title || 'Strength'} (${ws.completed_sets || 0}/${ws.total_sets || 0} sets, ${Math.round(ws.total_volume_kg || 0)} kg volume, RPE ${ws.overall_rpe || '--'})`);
       });
     }
     lines.push('');
@@ -2458,8 +2489,19 @@ class FYNApp {
     lines.push(`- Medications/Injections: ${med.active_medications?.length ? med.active_medications.map(x => `${x.title} ${x.dosage || ''} (${x.timing || 'Daily'})`).join(', ') : 'None'}`);
     lines.push(`- Latest Blood Work: ${med.latest_blood_test ? `${med.latest_blood_test.start_date} - ${med.latest_blood_test.title}: ${med.latest_blood_test.notes || ''}` : 'None recorded'}`);
     lines.push('');
+    const protItems = snap.protocol?.items || [];
+    const doneHabits = protItems.filter(p => p.completed).map(p => p.habit_name);
+    const pendingHabits = protItems.filter(p => !p.completed).map(p => p.habit_name);
+    lines.push(`6. DAILY HABITS & JOURNAL REFLECTION:`);
+    lines.push(`- Habits (${snap.protocol?.completed || 0}/${snap.protocol?.total || protItems.length}): Done [${doneHabits.join(', ') || 'None'}] | Pending [${pendingHabits.join(', ') || 'None'}]`);
+    if (snap.journal) {
+      lines.push(`- Journal (Energy ${snap.journal.energy_rating || '--'}/10): Summary: "${snap.journal.day_summary || '--'}" | Issues: "${snap.journal.what_went_wrong || 'None'}" | Plan: "${snap.journal.actionable_improvements || '--'}"`);
+    } else {
+      lines.push(`- Daily Journal: Not written yet for ${snap.date}.`);
+    }
+    lines.push('');
     lines.push(`=== REQUEST FOR GEMINI CLINICAL COACH ===`);
-    lines.push(`Please analyze my full day above: (1) Audit every meal & ingredient for true calorie/protein density, digestion/fiber timing, and micronutrient gaps; (2) Give concrete ingredient quantity tweaks so I hit high protein without sacrificing taste; (3) Evaluate my Garmin All-Day HR, Resting HR vs 7d baseline, SpO2 (including any overnight nadir dips), Body Battery, Stress, Sedentary vs Active hours, and Sleep Stages; and (4) Design my exact next-day meal & movement improvement plan tailored to my Indian diet & fat-loss goal.`);
+    lines.push(`Please analyze my full day above: (1) Audit every meal & ingredient for true calorie/protein density, digestion/fiber timing, and micronutrient gaps; (2) Audit all overnight Sleep channels (Movement/Stillness, Resting & Overnight HR, Sleep Body Battery gain, Pulse Ox <90% minutes, Sleep Stress, Respiration); (3) Evaluate Garmin All-Day HR, Body Battery, Stress, Sedentary vs Active hours, Gym volume, Habits & Journal reflection; and (4) Design my exact next-day meal, workout & recovery improvement plan tailored to my Indian diet & fat-loss goal.`);
     return lines.join('\n');
   }
 
@@ -2469,21 +2511,26 @@ class FYNApp {
     if (!container) return;
 
     try {
-      const [data, foodRes, fitRes, medRes] = await Promise.all([
+      const [data, foodRes, fitRes, medRes, jourRes, wsRes] = await Promise.all([
         this.apiFetch(`/api/dashboard?date=${this.selectedDate}`),
         this.apiFetch(`/api/food?date=${this.selectedDate}`).catch(() => ({ items: [] })),
         this.apiFetch('/api/fitness').catch(() => ({ items: [] })),
-        this.apiFetch('/api/medical').catch(() => ({ items: [] }))
+        this.apiFetch('/api/medical').catch(() => ({ items: [] })),
+        this.apiFetch(`/api/daily-journal?date=${this.selectedDate}`).catch(() => ({ journal: null })),
+        this.apiFetch('/api/workout-sessions').catch(() => ({ sessions: [] }))
       ]);
 
       const hrStats = this.loadReportAllDayHr(data.sleep || {}, data.fitness || {}, data.apple_biometrics || {});
       const allMeds = medRes?.items || [];
+      const daySessions = (wsRes?.sessions || []).filter(ws => String(ws.session_date || '').slice(0, 10) === this.selectedDate);
       const snap = this._collectDetailedReportSnapshot(
         data,
         foodRes?.items || [],
         fitRes?.items || [],
         allMeds,
-        hrStats
+        hrStats,
+        jourRes?.journal || null,
+        daySessions
       );
       this.latestReportSnapshot = snap;
 
@@ -2726,7 +2773,7 @@ class FYNApp {
             <div style="display: flex; flex-direction: column; gap: 0.6rem;">
               ${workoutRowsHtml}
               <div style="font-size: 0.79rem; color: var(--text-secondary); padding: 0.65rem 0.85rem; background: var(--bg-elevated); border-radius: 10px; border: 1px solid var(--border-light);">
-                <strong>Recovery & Medical Context:</strong> Sleep Resting HR: <strong>${hrStats.resting_hr || s?.resting_hr || '--'} bpm</strong> · All-Day Avg HR: <strong>${hrStats.all_day_avg_hr || snap.apple_biometrics?.hr_avg || Math.round(fit.avg_workout_hr || 0) || '--'} bpm</strong> · All-Day Max HR: <strong>${hrStats.all_day_max_hr || snap.apple_biometrics?.hr_max || '--'} bpm</strong>${snap.apple_biometrics?.spo2_pct ? ` · SpO2: <strong>${snap.apple_biometrics.spo2_pct}%</strong> (Low ${snap.apple_biometrics.spo2_lowest || '--'}%)` : ''}${snap.apple_biometrics?.bb_current ? ` · Body Battery: <strong>${snap.apple_biometrics.bb_current}/100</strong>` : ''}${snap.apple_biometrics?.stress_avg ? ` · Stress: <strong>${snap.apple_biometrics.stress_avg}/100</strong>` : ''} · Meds Active: <strong>${activeMeds.length}</strong>${latestBlood ? ` · Blood Test (${esc(latestBlood.start_date)}): <strong>${esc(latestBlood.title)}</strong>` : ''}
+                <strong>360° Recovery, Habits &amp; Journal Context:</strong> Sleep Resting HR: <strong>${hrStats.resting_hr || s?.resting_hr || '--'} bpm</strong> · All-Day Avg HR: <strong>${hrStats.all_day_avg_hr || snap.apple_biometrics?.hr_avg || Math.round(fit.avg_workout_hr || 0) || '--'} bpm</strong> · Sleep Stillness: <strong>${snap.apple_biometrics?.sleep_stillness_pct || '--'}%</strong> · Pulse Ox &lt;90%: <strong>${snap.apple_biometrics?.spo2_below_90_min || 0}m</strong> · Habits: <strong>${snap.protocol?.completed || 0}/${snap.protocol?.total || 0}</strong> · Gym Sessions: <strong>${(snap.workoutSessions || []).length}</strong> · Journal: <strong>${snap.journal ? `Energy ${snap.journal.energy_rating || '--'}/10` : 'Pending'}</strong>${latestBlood ? ` · Blood Test (${esc(latestBlood.start_date)}): <strong>${esc(latestBlood.title)}</strong>` : ''}
               </div>
             </div>
           </div>
@@ -2822,25 +2869,25 @@ class FYNApp {
         label: 'BLOOD OXYGEN (SpO2) & BREATH',
         value: spo2Avg ? `${spo2Avg}% avg${spo2Low ? ` · ${spo2Low}% low` : ''}` : 'Not synced',
         sub: spo2Avg
-          ? `Sleep Avg ${spo2Sleep || spo2Avg}% · Latest ${spo2Latest || '--'}% · Resp ${ab.respiratory_rate || '--'}/min (${ab.resp_min || '--'}–${ab.resp_max || '--'})`
+          ? `Sleep ${spo2Sleep || spo2Avg}% · <90%: ${ab.spo2_below_90_min || 0}m · Resp ${ab.resp_sleep_avg || ab.respiratory_rate || '--'}/min (${ab.resp_sleep_min || ab.resp_min || '--'}–${ab.resp_sleep_max || ab.resp_max || '--'})`
           : 'Enable overnight Pulse Ox on Garmin',
-        alert: spo2Low > 0 && spo2Low < 88
+        alert: (spo2Low > 0 && spo2Low < 88) || Number(ab.spo2_below_90_min || 0) >= 60
       },
       {
-        label: 'BODY BATTERY (ENERGY)',
+        label: 'BODY BATTERY (DAY & SLEEP)',
         value: bbCurr || bbHigh ? `${bbCurr || '--'} / 100${bbHigh ? ` (Peak ${bbHigh})` : ''}` : 'Not synced',
         sub: bbCurr || bbHigh
-          ? `Charged +${bbChg} · Drained -${bbDrn} · Floor ${bbLow || '--'}`
+          ? `Sleep ${ab.sleep_bb_start || '--'}→${ab.sleep_bb_end || '--'} (+${ab.bb_sleep || bbChg}) · Day -${bbDrn} · Floor ${bbLow || '--'}`
           : 'Sync Garmin for Body Battery',
         alert: bbCurr > 0 && bbCurr < 20
       },
       {
-        label: 'ALL-DAY STRESS BALANCE',
-        value: stressAvg ? `Avg ${stressAvg} / 100${stressMax ? ` (Max ${stressMax})` : ''}` : 'Not synced',
-        sub: stressAvg
-          ? `Rest ${stressRest}m · Low ${ab.stress_low_min || 0}m · Med ${ab.stress_med_min || 0}m · High ${stressHigh}m`
-          : 'Sync Garmin for stress telemetry',
-        alert: stressAvg >= 35 || stressHigh >= 60
+        label: 'SLEEP MOVEMENT & STRESS',
+        value: ab.sleep_stillness_pct ? `${ab.sleep_stillness_pct}% still · ${ab.sleep_stress_avg || '--'} slp stress` : (stressAvg ? `Day Stress ${stressAvg}/100` : 'Not synced'),
+        sub: ab.sleep_stillness_pct || stressAvg
+          ? `Move ${ab.sleep_movement_avg || '--'} · ${ab.sleep_restless_moments || 0} bursts · Day Stress ${stressAvg}/100 (Rest ${stressRest}m / High ${stressHigh}m)`
+          : 'Sync Garmin sleep channels',
+        alert: stressAvg >= 35 || stressHigh >= 60 || (ab.sleep_stillness_pct > 0 && ab.sleep_stillness_pct < 68)
       },
       {
         label: 'ACTIVE VS SEDENTARY DAY',
@@ -2861,10 +2908,16 @@ class FYNApp {
       narrative.push(`Heart Rate tracked at ${restHr || '--'} bpm resting (7d baseline ${rhr7 || '--'} bpm), ${dayAvgHr || '--'} bpm all-day average, peaking at ${maxHr || '--'} bpm with ${ab.hr_elevated_min || 0} mins >=100 bpm.`);
     }
     if (spo2Avg) {
-      narrative.push(`SpO2 averaged ${spo2Avg}% overall and ${spo2Sleep || spo2Avg}% during sleep (lowest reading ${spo2Low || '--'}%, respiratory rate ${ab.respiratory_rate || '--'} br/min).`);
+      narrative.push(`Pulse Ox averaged ${spo2Avg}% overall and ${spo2Sleep || spo2Avg}% during sleep (lowest ${spo2Low || '--'}%, ${ab.spo2_below_90_min || 0} mins below 90%), with sleep respiration at ${ab.resp_sleep_avg || ab.respiratory_rate || '--'}/min.`);
+    }
+    if (ab.sleep_stillness_pct || s?.total_hours) {
+      narrative.push(`Sleep (${ab.sleep_start || '--'}–${ab.sleep_end || '--'}): ${ab.sleep_stillness_pct || '--'}% stillness (${ab.sleep_restless_moments || 0} restless bursts), overnight HR ${sleepHr || '--'} bpm (${ab.sleep_hr_min || '--'}–${ab.sleep_hr_max || '--'}), sleep stress ${ab.sleep_stress_avg || '--'}/100, and Body Battery ${ab.sleep_bb_start || '--'}→${ab.sleep_bb_end || '--'} (+${ab.bb_sleep || bbChg}).`);
     }
     if (bbHigh || stressAvg) {
-      narrative.push(`Body Battery charged +${bbChg} overnight to peak ${bbHigh || '--'}/100 (currently ${bbCurr || '--'}/100, drained -${bbDrn}) under an average stress score of ${stressAvg || '--'}/100 (${stressRest}m restful vs ${stressHigh}m high stress).`);
+      narrative.push(`Daytime Stress averaged ${stressAvg || '--'}/100 (Peak ${stressMax || '--'}, ${stressRest}m restful vs ${stressHigh}m high stress), leaving Body Battery at ${bbCurr || '--'}/100.`);
+    }
+    if (snap.journal || (snap.workoutSessions || []).length > 0 || (snap.protocol?.total || 0) > 0) {
+      narrative.push(`Protocol Integration: Habits ${snap.protocol?.completed || 0}/${snap.protocol?.total || 0} · Gym Sessions ${(snap.workoutSessions || []).length} · Journal ${snap.journal ? `Energy ${snap.journal.energy_rating || '--'}/10` : 'not written yet'}.`);
     }
     if (totBurn || steps) {
       const calDiff = totBurn && f.totalCalories ? Math.round(totBurn - f.totalCalories) : null;
@@ -3059,10 +3112,18 @@ class FYNApp {
     bubble.className = `chat-bubble ${sender}`;
 
     if (sender === 'agent') {
-      const formatted = text
+      const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const formatted = escHtml(text)
+        .replace(/\$\\ge\$/g, '&gt;=')
+        .replace(/\$\\le\$/g, '&lt;=')
+        .replace(/\$\\times\$/g, '×')
+        .replace(/^####\s+(.*)$/gm, '<div style="font-weight:800;font-size:0.88rem;margin:0.6rem 0 0.25rem;color:var(--text-primary);">$1</div>')
+        .replace(/^###\s+(.*)$/gm, '<div style="font-weight:800;font-size:0.95rem;margin:0.75rem 0 0.3rem;color:var(--gold-dark);">$1</div>')
+        .replace(/^---$/gm, '<hr style="border:none;border-top:1px solid var(--border-light);margin:0.55rem 0;">')
         .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\n\n/g, '<br><br>')
-        .replace(/• (.*?)(?=(•|<br>|$))/g, '<li>$1</li>');
+        .replace(/_(.*?)_/g, '<em style="opacity:0.8;">$1</em>')
+        .replace(/^\s*[•*-]\s+(.*)$/gm, '<li style="margin:0.2rem 0;">$1</li>')
+        .replace(/\n/g, '<br>');
       
       bubble.innerHTML = `
         <div style="display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.4rem;">
@@ -4711,6 +4772,19 @@ class FYNApp {
               <span>Deep: ${this.formatSleepDuration(s.deep_hours)}</span>
               <span>REM: ${this.formatSleepDuration(s.rem_hours)}</span>
               <span>Resting HR: ${s.resting_hr || 52} bpm</span>
+              ${(() => {
+                const m = String(s.notes || '').match(/\[AH_EXT:(\{.*?\})\]/);
+                if (!m) return '';
+                try {
+                  const ex = JSON.parse(m[1]);
+                  return [
+                    ex.sleep_stillness_pct ? `<span>Move/Stillness: ${ex.sleep_stillness_pct}%</span>` : '',
+                    (ex.sleep_bb_start || ex.sleep_bb_end) ? `<span>BB: ${ex.sleep_bb_start || '--'}→${ex.sleep_bb_end || '--'}</span>` : '',
+                    ex.spo2_sleep_avg ? `<span>Pulse Ox: ${ex.spo2_sleep_avg}% (Low ${ex.spo2_lowest || '--'}%)</span>` : '',
+                    ex.resp_sleep_avg ? `<span>Resp: ${ex.resp_sleep_avg}/min</span>` : ''
+                  ].join('');
+                } catch { return ''; }
+              })()}
             </div>
             ${s.image_url ? `<div style="margin-top: 0.5rem; max-width: 120px;"><img src="${this.escapeHtmlSafe(s.image_url)}" style="width: 100%; border-radius: 4px;" alt="Sleep screenshot"></div>` : ''}
           </div>
@@ -19034,12 +19108,18 @@ class FYNApp {
 
   askBrainAboutAppleHealth() {
     this.navigate('ai-coach');
-    this.sendSuggestedPrompt('Analyze all my Garmin telemetry (Steps, Active & Total Burn, Sleep Stages, Resting HR vs 7d baseline, All-Day Avg/Max HR, SpO2 Avg & Lowest, Body Battery, All-Day Stress, Sedentary vs Active hours, VO2 Max, Fitness Age, Respiration & Weight) together with my meals and tell me how my day is going and exact improvements for tonight & tomorrow.');
+    this.sendSuggestedPrompt('Analyze my complete day in FYN Brain: all Garmin stats & sleep channels (Movement/Stillness, Resting & Overnight HR, Sleep Body Battery gain, Pulse Ox <90% minutes, Sleep Stress, Respiration), exercise & gym sessions, diet & micros, daily habits, and journal — tell me how my day is going and exact improvements.');
   }
 
   async syncGarminFromPage() {
-    if (!this._isLocalMacServer()) {
-      alert('Garmin sync runs when connected on your Mac (http://localhost:3000/). Once synced there, all data updates in FYN Cloud automatically.');
+    if (!this._isLocalMacServer() && !this._getGarminCloudUrl()) {
+      try {
+        const cfg = await this.apiFetch('/api/cloud-garmin-url');
+        if (cfg?.garmin_cloud_url) this._garminCloudUrl = cfg.garmin_cloud_url;
+      } catch {}
+    }
+    if (!this._hasGarminBridgeTarget()) {
+      this.openGarminConnectModal(false);
       return;
     }
     try {
@@ -19096,16 +19176,16 @@ class FYNApp {
       const tiles = [
         { k: 'STEPS & ACTIVE TIME', v: (sum.totalSteps || 0).toLocaleString(), sub: `${ext.active_min || ext.exercise_min || 0}m active · ${ext.sedentary_min ? `${(ext.sedentary_min / 60).toFixed(1)}h sedentary` : 'Daily steps'}` },
         { k: 'ACTIVE & TOTAL BURN', v: `${sum.totalOut || 0} kcal`, sub: ext.garmin_total_kcal ? `Total: ${ext.garmin_total_kcal} kcal (Basal ${ext.basal_kcal || '--'})` : (ext.basal_kcal ? `Basal: ${ext.basal_kcal} kcal` : 'Active burn') },
-        { k: 'SLEEP & SCORE', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `Score ${slp.sleep_score || 0} · D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced' },
-        { k: 'ALL-DAY AVG HR', v: ext.hr_avg ? `${ext.hr_avg} bpm` : (sum.avgHr ? `${sum.avgHr} bpm` : '—'), sub: ext.hr_day_avg || ext.hr_sleep_avg ? `Awake ${ext.hr_day_avg || '--'} · Sleep ${ext.hr_sleep_avg || '--'} bpm · ${ext.hr_elevated_min || 0}m >=100` : '24h Watch HR' },
-        { k: 'RESTING HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.hr_max ? `Range ${ext.hr_min || '--'}–${ext.hr_max} bpm${ext.rhr_7d_avg ? ` · 7d ${ext.rhr_7d_avg}` : ''}` : 'Garmin RHR' },
-        { k: 'SpO2 (OXYGEN)', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: ext.spo2_lowest ? `Low ${ext.spo2_lowest}% · Sleep ${ext.spo2_sleep_avg || ext.spo2_pct}% · Latest ${ext.spo2_latest || '--'}%` : 'Blood oxygen' },
-        { k: 'BODY BATTERY', v: ext.bb_current || ext.bb_high ? `${ext.bb_current || '--'} / 100` : '—', sub: ext.bb_high ? `Peak ${ext.bb_high} · Low ${ext.bb_low || '--'} · +${ext.bb_charged || 0} / -${ext.bb_drained || 0}` : 'Energy reserve' },
-        { k: 'ALL-DAY STRESS', v: ext.stress_avg ? `${ext.stress_avg} / 100` : '—', sub: ext.stress_avg ? `Max ${ext.stress_max || '--'} · Rest ${ext.stress_rest_min || 0}m · High ${ext.stress_high_min || 0}m` : 'Autonomic load' },
+        { k: 'SLEEP & WINDOW', v: slp ? this.formatSleepDuration(slp.total_hours) : '—', sub: slp ? `${ext.sleep_start || '--'}–${ext.sleep_end || '--'} · D:${this.formatSleepDuration(slp.deep_hours)} R:${this.formatSleepDuration(slp.rem_hours)}` : 'Not synced' },
+        { k: 'SLEEP MOVEMENT', v: ext.sleep_stillness_pct ? `${ext.sleep_stillness_pct}% Still` : '—', sub: ext.sleep_stillness_pct ? `Move ${ext.sleep_movement_avg || '--'} · ${ext.sleep_restless_moments || 0} restless bursts` : 'Overnight movement' },
+        { k: 'RESTING & SLEEP HR', v: ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '—', sub: ext.sleep_hr_min ? `Sleep ${ext.hr_sleep_avg || '--'} (${ext.sleep_hr_min}–${ext.sleep_hr_max}) · 7d ${ext.rhr_7d_avg || '--'}` : 'Garmin RHR' },
+        { k: 'ALL-DAY AVG HR', v: ext.hr_avg ? `${ext.hr_avg} bpm` : (sum.avgHr ? `${sum.avgHr} bpm` : '—'), sub: `Awake ${ext.hr_day_avg || '--'} · Max ${ext.hr_max || '--'} · ${ext.hr_elevated_min || 0}m >=100` },
+        { k: 'SLEEP & DAY PULSE OX', v: ext.spo2_pct ? `${ext.spo2_pct}%` : '—', sub: ext.spo2_lowest ? `Sleep ${ext.spo2_sleep_avg || ext.spo2_pct}% · Low ${ext.spo2_lowest}% · ${ext.spo2_below_90_min || 0}m <90%` : 'Blood oxygen' },
+        { k: 'SLEEP & DAY BODY BATTERY', v: ext.bb_current || ext.bb_high ? `${ext.bb_current || '--'} / 100` : '—', sub: ext.sleep_bb_start || ext.bb_high ? `Sleep ${ext.sleep_bb_start || '--'}→${ext.sleep_bb_end || '--'} (+${ext.bb_sleep || ext.bb_charged || 0}) · Pk ${ext.bb_high || '--'}` : 'Energy reserve' },
+        { k: 'SLEEP & DAY STRESS', v: ext.stress_avg ? `${ext.stress_avg} / 100` : '—', sub: ext.stress_avg ? `Sleep ${ext.sleep_stress_avg || '--'} (Pk ${ext.sleep_stress_max || '--'}) · Day High ${ext.stress_high_min || 0}m` : 'Autonomic load' },
+        { k: 'SLEEP RESPIRATION', v: ext.resp_sleep_avg || ext.respiratory_rate ? `${ext.resp_sleep_avg || ext.respiratory_rate}/min` : '—', sub: ext.resp_sleep_min || ext.resp_min ? `Sleep ${ext.resp_sleep_min || ext.resp_min}–${ext.resp_sleep_max || ext.resp_max}/min` : 'Breathing rate' },
         { k: 'VO2 MAX & AGE', v: ext.vo2_max ? `${ext.vo2_max}` : '—', sub: ext.fitness_age ? `Fitness Age ${ext.fitness_age}${ext.training_load ? ` · Load ${ext.training_load}` : ''}` : 'Cardio fitness' },
-        { k: 'RESPIRATION', v: ext.respiratory_rate ? `${ext.respiratory_rate}/min` : '—', sub: ext.resp_min || ext.resp_max ? `Range ${ext.resp_min || '--'}–${ext.resp_max || '--'}/min` : 'Breathing rate' },
-        { k: 'DISTANCE & WEIGHT', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: wt ? `Weight: ${wt.weight_kg} kg${wt.body_fat_pct ? ` (${wt.body_fat_pct}% BF)` : ''}` : 'Garmin distance' },
-        { k: 'HRV (SDNN)', v: ext.hrv_ms ? `${ext.hrv_ms} ms` : '—', sub: ext.bp_systolic ? `BP ${ext.bp_systolic}/${ext.bp_diastolic}` : 'Overnight HRV' }
+        { k: 'DISTANCE & WEIGHT', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: wt ? `Weight: ${wt.weight_kg} kg${wt.body_fat_pct ? ` (${wt.body_fat_pct}% BF)` : ''}` : 'Garmin distance' }
       ];
 
       gridEl.innerHTML = tiles.map(t => `
@@ -19214,25 +19294,76 @@ class FYNApp {
     return h === 'localhost' || h === '127.0.0.1';
   }
 
+  _getGarminCloudUrl() {
+    try {
+      return String(localStorage.getItem('fyn_garmin_cloud_url') || this._garminCloudUrl || '').trim().replace(/\/+$/, '');
+    } catch {
+      return String(this._garminCloudUrl || '').trim().replace(/\/+$/, '');
+    }
+  }
+
+  _resolveGarminBridgeUrl(path) {
+    if (this._isLocalMacServer()) return path;
+    const cloud = this._getGarminCloudUrl();
+    return cloud ? `${cloud}${path}` : path;
+  }
+
+  _hasGarminBridgeTarget() {
+    return this._isLocalMacServer() || !!this._getGarminCloudUrl();
+  }
+
+  async saveGarminCloudUrl(urlVal) {
+    const cleaned = String(urlVal || '').trim().replace(/\/+$/, '');
+    if (cleaned && !/^https:\/\/[a-z0-9.-]+/i.test(cleaned)) {
+      alert('Please enter a valid https:// Render URL (e.g. https://fyn-garmin-sync.onrender.com)');
+      return false;
+    }
+    this._garminCloudUrl = cleaned;
+    try { localStorage.setItem('fyn_garmin_cloud_url', cleaned); } catch {}
+    try {
+      await this.apiFetch('/api/cloud-garmin-url', { method: 'POST', body: { garmin_cloud_url: cleaned } });
+    } catch {}
+    this.showToast(cleaned ? 'Cloud Garmin Sync URL saved across devices!' : 'Cloud Garmin Sync URL cleared.');
+    await this.loadGarminBridgeStatus();
+    return true;
+  }
+
   async loadGarminBridgeStatus() {
     const statusText = document.getElementById('garminBridgeStatusText');
     const subText = document.getElementById('garminBridgeSubText');
     const actionsEl = document.getElementById('garminBridgeActions');
     if (!statusText || !actionsEl) return;
 
-    if (!this._isLocalMacServer()) {
-      statusText.textContent = 'Sync requires laptop server (http://localhost:3000)';
-      if (subText) subText.textContent = 'Run sync on your Mac once; data updates on fynindia.shop too.';
-      actionsEl.innerHTML = '';
+    if (!this._isLocalMacServer() && !this._garminCloudLoaded) {
+      this._garminCloudLoaded = true;
+      try {
+        const cfg = await this.apiFetch('/api/cloud-garmin-url');
+        if (cfg && cfg.garmin_cloud_url) {
+          this._garminCloudUrl = cfg.garmin_cloud_url;
+          try { localStorage.setItem('fyn_garmin_cloud_url', cfg.garmin_cloud_url); } catch {}
+        }
+      } catch {}
+    }
+
+    if (!this._hasGarminBridgeTarget()) {
+      statusText.textContent = '1-Tap Cloud Garmin Sync Not Linked Yet';
+      if (subText) subText.textContent = 'Add your free $0/mo Render sync URL once (or run on your Mac) to sync directly from iPhone.';
+      actionsEl.innerHTML = `<button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(false)">☁️ Set Cloud Sync URL</button>`;
       return;
     }
 
     try {
+      if (!this._isLocalMacServer()) {
+        statusText.textContent = 'Connecting to Render Garmin Cloud Sync...';
+        if (subText) subText.textContent = 'Free Render servers take ~35–50s to wake up when idle.';
+      }
       const st = await this.apiFetch('/api/garmin/status');
       this._garminStatus = st;
       if (st.connected) {
         statusText.innerHTML = `<span style="color:#10b981;">● Garmin Connected</span>${st.full_name ? ` — ${this.escapeHtmlSafe(st.full_name)}` : ''}`;
-        if (subText) subText.textContent = 'Laptop syncs Garmin → FYN Cloud cleanly.';
+        if (subText) subText.textContent = this._isLocalMacServer()
+          ? 'Laptop syncs Garmin → FYN Cloud cleanly (tokens saved for iPhone too).'
+          : `1-Tap Cloud Sync active (${this.escapeHtmlSafe(this._getGarminCloudUrl())}).`;
         actionsEl.innerHTML = `
           <select id="garminSyncDaysSelect" style="padding:0.42rem 0.65rem;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0f172a;color:#f8fafc;font-size:0.78rem;">
             <option value="2" selected>Today + Yesterday</option>
@@ -19244,15 +19375,15 @@ class FYNApp {
         `;
       } else {
         statusText.textContent = st.pending_mfa ? 'Enter Garmin 2FA Code' : 'Garmin Not Linked';
-        if (subText) subText.textContent = 'Connect once on your laptop to pull Sleep, Steps, Burn, HR & SpO2.';
+        if (subText) subText.textContent = 'Link Garmin once to pull Sleep channels, HR, SpO2, Body Battery & Stress.';
         actionsEl.innerHTML = `
           <button type="button" class="fyn-blue-cta-btn" style="padding:0.55rem 0.95rem;" onclick="app.openGarminConnectModal(${!!st.pending_mfa})">${st.pending_mfa ? 'Enter 2FA Code' : '⌚ Connect Garmin'}</button>
         `;
       }
     } catch (err) {
-      statusText.textContent = 'Garmin Connect bridge offline';
-      if (subText) subText.textContent = err?.message || 'Ensure server.py is running on your Mac.';
-      actionsEl.innerHTML = `<button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">Retry</button>`;
+      statusText.textContent = 'Garmin bridge waking up or offline';
+      if (subText) subText.textContent = err?.message || 'Ensure server.py or Render Cloud Sync URL is reachable.';
+      actionsEl.innerHTML = `<button type="button" class="btn-secondary" onclick="app.loadGarminBridgeStatus()">🔄 Retry</button><button type="button" class="btn-secondary" onclick="app.openGarminConnectModal()">⚙️ Cloud Settings</button>`;
     }
   }
 
@@ -19261,27 +19392,44 @@ class FYNApp {
     const card = document.getElementById('fynAppleHealthCard');
     if (!overlay || !card) return;
 
-    if (!this._isLocalMacServer()) {
-      alert('Direct Garmin Connect login runs on your Mac server (http://localhost:3000/). Synced data automatically saves to FYN Cloud so it also appears on fynindia.shop.');
-      return;
-    }
-
     const connected = !!this._garminStatus?.connected;
+    const savedCloudUrl = this._getGarminCloudUrl();
+    const isLocal = this._isLocalMacServer();
+    const hasBridge = this._hasGarminBridgeTarget();
+
     card.innerHTML = `
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
         <div>
-          <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>DIRECT GARMIN CONNECT SYNC</span></div>
-          <h3 style="font-size:1.2rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">${mfaStep ? 'Enter Garmin 2FA Code' : (connected ? 'Garmin Connect Linked' : 'Connect Your Garmin Account')}</h3>
-          <div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Sync Sleep, Steps, Burn, Resting HR, HRV, SpO2, VO2 Max &amp; Workouts from Garmin Connect.</div>
+          <div class="fyn-blue-eyebrow"><span class="fyn-blue-pulse-dot"></span><span>GARMIN CONNECT + CLOUD BRIDGE</span></div>
+          <h3 style="font-size:1.2rem;font-weight:800;margin:0.25rem 0 0;color:#f8fafc;">${mfaStep ? 'Enter Garmin 2FA Code' : (connected ? 'Garmin Connect Linked' : (!hasBridge ? 'Set Free Cloud Sync URL' : 'Connect Your Garmin Account'))}</h3>
+          <div style="font-size:0.76rem;color:#94a3b8;margin-top:2px;">Syncs all Garmin Sleep channels, HR, Pulse Ox, Body Battery, Stress, VO2 Max &amp; Workouts.</div>
         </div>
         <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">✕ CLOSE</button>
       </div>
 
-      ${connected && !mfaStep ? `
+      ${!isLocal ? `
+        <div style="margin-top:0.6rem;padding:0.75rem 0.85rem;border-radius:10px;border:1px solid rgba(56,189,248,0.3);background:rgba(15,23,42,0.75);">
+          <label class="fyn-ob-label">CLOUD GARMIN SYNC URL (RENDER FREE $0/MO)</label>
+          <div style="display:flex;gap:0.45rem;margin-top:0.25rem;flex-wrap:wrap;">
+            <input type="url" id="garminCloudUrlInput" class="fyn-ob-input" style="flex:1;min-width:210px;" value="${this.escapeHtmlSafe(savedCloudUrl)}" placeholder="https://fyn-garmin-sync.onrender.com">
+            <button type="button" class="fyn-blue-cta-btn" style="padding:0.45rem 0.85rem;" onclick="app.saveGarminCloudUrl(document.getElementById('garminCloudUrlInput').value).then(ok => { if (ok) app.closeAppleHealthModal(); })">Save URL</button>
+          </div>
+          <div style="font-size:0.72rem;color:#94a3b8;margin-top:0.3rem;">First tap after 15m idle takes ~45s to wake Render Free server; OAuth session stays saved in Supabase.</div>
+        </div>
+      ` : `
+        <div style="margin-top:0.55rem;padding:0.6rem 0.8rem;border-radius:10px;border:1px solid rgba(56,189,248,0.2);background:rgba(15,23,42,0.55);font-size:0.73rem;color:#cbd5e1;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <span>Optional iPhone Cloud URL: <strong>${this.escapeHtmlSafe(savedCloudUrl || 'Not set')}</strong></span>
+            <button type="button" class="fyn-ob-ghost-pill" style="font-size:0.68rem;padding:0.2rem 0.55rem;" onclick="const u = prompt('Paste your Render Free URL (https://...onrender.com):', app._getGarminCloudUrl()); if (u !== null) app.saveGarminCloudUrl(u).then(() => app.openGarminConnectModal(false));">Edit Cloud URL</button>
+          </div>
+        </div>
+      `}
+
+      ${!hasBridge ? '' : connected && !mfaStep ? `
         <div style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
           <div style="padding:0.85rem;border-radius:12px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.08);font-size:0.82rem;color:#e2e8f0;">
             <strong style="color:#4ade80;">● Connected to Garmin Connect</strong><br>
-            Session saved locally on this Mac. Click below to sync fresh Garmin metrics to FYN Cloud.
+            Session synced cleanly across local + Supabase cloud persistence. Click below to pull fresh telemetry.
           </div>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:space-between;">
             <button type="button" class="fyn-ob-ghost-pill" onclick="app.disconnectGarminDirect().then(() => app.openGarminConnectModal(false))">Switch / Disconnect</button>
@@ -19306,7 +19454,7 @@ class FYNApp {
       ` : `
         <form onsubmit="app.submitGarminConnect(event, false)" style="display:flex;flex-direction:column;gap:0.75rem;margin-top:0.5rem;">
           <div style="font-size:0.76rem;color:#cbd5e1;background:rgba(15,23,42,0.75);padding:0.65rem 0.8rem;border-radius:10px;border:1px solid rgba(56,189,248,0.25);">
-            Encrypted Garmin session tokens stay locally on your Mac only — never saved to Supabase or Git.
+            Your password is only used once to obtain Garmin OAuth tokens; never stored in plaintext.
           </div>
           <div>
             <label class="fyn-ob-label">GARMIN CONNECT EMAIL</label>

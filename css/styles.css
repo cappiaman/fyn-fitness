@@ -1149,7 +1149,8 @@ body.light-theme .btn-primary {
 }
 
 .chat-bubble.agent strong {
-  color: #ffffff;
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .chat-bubble.agent ul, .chat-bubble.agent ol {
