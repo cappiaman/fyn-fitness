@@ -19109,8 +19109,9 @@ class FYNApp {
               <button type="button" class="fyn-ob-ghost-pill" onclick="const el=document.getElementById('garminPasswordInput'); el.type = el.type==='password'?'text':'password'; this.textContent = el.type==='password'?'Show':'Hide';">Show</button>
             </div>
           </div>
-          <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.75rem;color:#94a3b8;cursor:pointer;">
-            <input type="checkbox" id="garminIsCnInput"> Garmin China account (garmin.cn)
+          <label style="display:flex;align-items:center;gap:0.55rem;font-size:0.76rem;color:#94a3b8;cursor:pointer;margin-top:0.15rem;">
+            <input type="checkbox" id="garminIsCnInput" style="width:16px;height:16px;min-width:16px;flex:0 0 auto;margin:0;">
+            <span>Garmin China account (garmin.cn)</span>
           </label>
           <div id="garminConnectErrBox" style="display:none;font-size:0.78rem;color:#f87171;"></div>
           <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
