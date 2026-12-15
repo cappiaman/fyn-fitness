@@ -176,6 +176,11 @@
           <span>Update Data</span>
         </button>
 
+        <!-- Share Read-Only Progress Link Button -->
+        <button class="btn-icon-minimal" onclick="app.openShareProgressModal()" title="Share Read-Only Daily Progress Link (Friends & Family)">
+          <i data-lucide="share-2" style="width: 16px; height: 16px;"></i>
+        </button>
+
         <!-- User Profile Pill -->
         <button class="user-pill-btn" onclick="app.openProfileModal()" id="headerUserBtn" title="Account / Profile">
           <div class="user-avatar-circle" id="headerUserAvatar">A</div>
@@ -5279,6 +5284,13 @@
        =================================================================== -->
   <div id="fynSwapExerciseOverlay" class="fyn-demo-modal-overlay" role="dialog" aria-modal="true" aria-label="Swap Exercise" style="display: none;" onclick="if (event.target === this) app.closeSwapExerciseModal()">
     <div id="fynSwapExerciseCard" class="fyn-demo-modal-card" style="max-width: 760px;"></div>
+  </div>
+
+  <!-- ===================================================================
+       SHARE READ-ONLY DAILY PROGRESS MODAL (NO LOGIN REQUIRED)
+       =================================================================== -->
+  <div id="fynShareProgressOverlay" class="fyn-demo-modal-overlay" role="dialog" aria-modal="true" aria-label="Share Daily Progress" style="display: none;" onclick="if (event.target === this) app.closeShareProgressModal()">
+    <div id="fynShareProgressCard" class="fyn-demo-modal-card" style="max-width: 520px;"></div>
   </div>
 
   <!-- JSZip for Client-Side Apple Health export.zip Parsing -->

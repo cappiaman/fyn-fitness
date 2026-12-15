@@ -21175,6 +21175,61 @@ Return ONLY valid JSON:
     }
   }
 
+  getShareProgressUrl() {
+    const uid = this.currentUser?.id || 5;
+    const host = window.location.hostname || '';
+    const isLocal = !host || /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/i.test(host) || window.location.protocol === 'file:';
+    const origin = isLocal ? 'https://fynindia.shop' : window.location.origin;
+    return `${origin}/share.html?u=${encodeURIComponent(uid)}`;
+  }
+
+  openShareProgressModal() {
+    const overlay = document.getElementById('fynShareProgressOverlay');
+    const card = document.getElementById('fynShareProgressCard');
+    if (!overlay || !card) return;
+
+    const shareUrl = this.getShareProgressUrl();
+    const waText = encodeURIComponent(`Check out my live daily fitness & health progress (read-only, no login needed): ${shareUrl}`);
+
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+        <div>
+          <h3 style="margin:0;font-size:1.05rem;font-weight:800;">Share Daily Progress</h3>
+          <p style="margin:0.2rem 0 0;font-size:0.78rem;color:var(--text-secondary);">Read-only live page for friends &amp; family — no login required.</p>
+        </div>
+        <button class="btn-icon-minimal" onclick="app.closeShareProgressModal()" aria-label="Close">✕</button>
+      </div>
+      <div style="background:var(--bg-secondary, rgba(255,255,255,0.04));border:1px solid var(--border-color, rgba(255,255,255,0.12));border-radius:10px;padding:0.65rem 0.75rem;margin-bottom:0.9rem;display:flex;align-items:center;gap:0.5rem;">
+        <input id="fynShareUrlInput" type="text" readonly value="${this.escapeHtmlSafe(shareUrl)}" onclick="this.select()" style="flex:1;background:transparent;border:none;color:inherit;font-family:var(--font-mono);font-size:0.76rem;outline:none;">
+      </div>
+      <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+        <button class="btn-primary" onclick="app.copyShareProgressUrl()" style="flex:1;min-width:130px;font-weight:700;">Copy Link</button>
+        <a href="${this.escapeHtmlSafe(shareUrl)}" target="_blank" rel="noopener" class="btn-secondary" style="flex:1;min-width:130px;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;font-weight:700;">Open Page ↗</a>
+        <a href="https://wa.me/?text=${waText}" target="_blank" rel="noopener" class="btn-secondary" style="flex:1;min-width:130px;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;font-weight:700;">WhatsApp</a>
+      </div>
+    `;
+    overlay.style.display = 'flex';
+  }
+
+  closeShareProgressModal() {
+    const overlay = document.getElementById('fynShareProgressOverlay');
+    if (overlay) overlay.style.display = 'none';
+  }
+
+  copyShareProgressUrl() {
+    const url = this.getShareProgressUrl();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => this.showToast('Shareable progress link copied!'));
+    } else {
+      const inp = document.getElementById('fynShareUrlInput');
+      if (inp) {
+        inp.select();
+        document.execCommand('copy');
+      }
+      this.showToast('Shareable progress link copied!');
+    }
+  }
+
   showToast(message) {
     const toast = document.getElementById('toastNotice');
     const toastText = document.getElementById('toastNoticeText');
