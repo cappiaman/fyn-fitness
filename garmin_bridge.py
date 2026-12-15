@@ -871,14 +871,23 @@ def upload_strength_workout(user_id, title: str, exercises: list, schedule_date:
         ],
     }
 
-    resp = api.garth.post("connectapi", "/workout-service/workout", json=payload, api=True)
-    created = resp.json() if hasattr(resp, "json") else resp
+    try:
+        created = api.connectapi("/workout-service/workout", method="POST", json=payload)
+    except Exception as exc:
+        resp = api.garth.post("connectapi", "/workout-service/workout", json=payload, api=True)
+        status_code = getattr(resp, "status_code", 0)
+        raw_txt = getattr(resp, "text", "") or ""
+        if status_code in (401, 403):
+            raise RuntimeError("Garmin Connect session expired — please click Disconnect and reconnect Garmin Connect.")
+        if status_code >= 400:
+            raise RuntimeError(f"Garmin returned HTTP {status_code}: {raw_txt[:200] or str(exc)}")
+        created = json.loads(raw_txt) if raw_txt.strip() else {}
     workout_id = created.get("workoutId") if isinstance(created, dict) else None
 
     scheduled = False
     if workout_id and schedule_date:
         try:
-            api.garth.post("connectapi", f"/workout-service/schedule/{workout_id}", json={"date": str(schedule_date)[:10]}, api=True)
+            api.connectapi(f"/workout-service/schedule/{workout_id}", method="POST", json={"date": str(schedule_date)[:10]})
             scheduled = True
         except Exception:
             scheduled = False
