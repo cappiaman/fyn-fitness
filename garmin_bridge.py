@@ -165,6 +165,17 @@ def load_garmin_client(user_id, session_token=None):
     try:
         api.login(d)
     except Exception as login_err:
+        # Try direct garth.load(d) if oauth2 token is still valid (avoids extra profile/settings calls)
+        try:
+            api = _GarminClient()
+            api.garth.load(d)
+            if not getattr(api.garth.oauth2_token, "expired", True):
+                if restored_meta and not getattr(api, "full_name", ""):
+                    api.full_name = restored_meta.get("full_name") or ""
+                    api.display_name = restored_meta.get("display_name") or ""
+                return api
+        except Exception:
+            pass
         # Bad/expired local token on Render /tmp: clear & retry from Supabase once, else require reconnect
         for fn in ("oauth1_token.json", "oauth2_token.json"):
             try:
