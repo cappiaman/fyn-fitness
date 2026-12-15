@@ -6081,6 +6081,9 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
             api_key = (body.get("api_key") or stored_key or os.environ.get("GEMINI_API_KEY", "")).strip()
             ctx = body.get("telemetry") or {}
             focus_pref = str(body.get("focus") or "auto").strip()
+            time_slot = str(body.get("time_of_day") or ctx.get("time_of_day") or "morning").strip().lower()
+            if time_slot not in ("morning", "afternoon", "evening"):
+                time_slot = "morning"
             catalog = body.get("exercise_catalog") or []
 
             rec = ctx.get("recovery_pct", 65)
@@ -6100,6 +6103,25 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
 
             def _fallback_prescription(reason_note=""):
                 low_rec = (rec and float(rec) < 55) or (sleep_h and float(sleep_h) < 6.5) or (rhr7 and rhr and float(rhr) >= float(rhr7) + 3)
+                expected_hyd = 500 if time_slot == "morning" else (round(water_tgt * 0.5) if time_slot == "afternoon" else round(water_tgt * 0.8))
+                time_lbl = time_slot.capitalize()
+                time_note = (
+                    "Morning physiology: core body temperature & synovial fluid are lower on waking — do a 6-min dynamic warm-up + 2 feeder sets before working weight."
+                    if time_slot == "morning" else
+                    ("Afternoon physiology: core temperature and neuromuscular drive peak now — prime window for progressive overload."
+                     if time_slot == "afternoon" else
+                     "Evening physiology: strength is high, but cap session at 45–50 min and skip stimulants so heart rate drops for Deep/REM sleep.")
+                )
+                hyd_sync = (
+                    f"Morning hydration pace ({water_ml} ml logged vs ~{expected_hyd} ml morning baseline): drink 450–500 ml water + a pinch of salt/electrolytes 20 min pre-workout, sip 150–200 ml every 15 min during sets, and space the remaining ~2.5L across afternoon/evening. Hit {max(30, round(prot_tgt * 0.25))}g protein post-workout."
+                    if time_slot == "morning" else
+                    f"Pace check ({water_ml}/{water_tgt} ml, expected ~{expected_hyd} ml by {time_lbl}): {'on track — sip 200 ml every 15 min' if water_ml >= expected_hyd else 'drink 500 ml + electrolytes 20 min pre-workout'}; hit {max(30, round(prot_tgt * 0.25))}g protein post-workout."
+                )
+                hyd_con = (
+                    "Morning plasma volume is naturally lower after overnight sleep — drink 450–500 ml + electrolytes before starting rather than training dry."
+                    if time_slot == "morning" else
+                    (f"Hydration is behind {time_lbl} pace ({water_ml} vs ~{expected_hyd} ml) — training dry raises HR drift." if water_ml < expected_hyd else "Do not push past RPE 8.5 on compounds if sleep was under 7 hours.")
+                )
                 if focus_pref.lower() in ("chest", "push"):
                     picked_title = "Recovery-Calibrated Chest & Shoulder Hypertrophy" if low_rec else "Precision Chest, Front Delt & Triceps Strength"
                     f_tag = "JOINT-SAFE PUSH" if low_rec else "HYPERTROPHY PUSH"
@@ -6145,18 +6167,18 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                     "source": reason_note or "fyn-physiological-engine",
                     "title": picked_title,
                     "focus_tag": f_tag,
-                    "readiness_verdict": f"Recovery {rec}% · Sleep {sleep_h}h · RHR {rhr} bpm · Hydration {water_ml}/{water_tgt}ml · Protein {prot}/{prot_tgt}g",
-                    "why_this_workout": f"Calibrated for {weight_kg}kg bodyweight, {rec}% recovery, {water_ml}ml hydration, and {cals}/{cal_tgt} kcal intake. Keeps total session volume crisp (45 min) to avoid cortisol spikes while maximizing muscle retention.",
+                    "readiness_verdict": f"{time_lbl} Session · Recovery {rec}% · Sleep {sleep_h}h · RHR {rhr} bpm · Hydration {water_ml}/{water_tgt}ml · Protein {prot}/{prot_tgt}g",
+                    "why_this_workout": f"Calibrated for {time_lbl} training at {weight_kg}kg bodyweight, {rec}% recovery, and {cals}/{cal_tgt} kcal intake. {time_note}",
                     "pros": [
                         f"Stimulates lean muscle retention & strength at {weight_kg}kg without overtaxing your {rec}% recovery budget.",
                         "Controlled 3-set hypertrophy volume (~45 min) improves insulin sensitivity and post-meal glucose disposal.",
                         "Balances joint angles and posture to offset daily sitting time."
                     ],
                     "cons": [
-                        f"Hydration is currently {water_ml}/{water_tgt}ml — skipping pre-workout electrolytes can raise heart rate drift." if water_ml < 2000 else "Do not push past RPE 8.5 on compounds if sleep was under 7 hours.",
+                        hyd_con,
                         "Lifting beyond 60 minutes or adding extra junk sets may elevate cortisol and hurt tonight's Deep/REM sleep."
                     ],
-                    "recovery_nutrition_sync": f"Drink 500ml water + electrolytes before starting; hit {max(30, round(prot_tgt * 0.25))}g protein post-workout." + (f" ({carbs}g carbs logged — keep rests at 75–90s.)" if carbs < 60 else ""),
+                    "recovery_nutrition_sync": hyd_sync,
                     "exercises": exs
                 }
 
@@ -6167,6 +6189,8 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "You are FYN Workout Brain, an elite sports physiologist and strength coach.\n"
                 f"USER TELEMETRY TODAY:\n{json.dumps(ctx, indent=2)}\n\n"
                 f"USER REQUESTED FOCUS: {focus_pref}\n"
+                f"TRAINING TIME OF DAY: {time_slot}\n"
+                "HYDRATION SCIENCE RULE: Evaluate hydration relative to time_of_day (morning baseline is ~500ml pre-workout, NOT 3500ml!).\n"
                 f"AVAILABLE EXERCISE LIBRARY (prefer exact names from this list so video demos match):\n"
                 f"{', '.join([str(x) for x in catalog[:180]])}\n\n"
                 "Design the BEST possible 5-exercise workout for THIS user right now based on their recovery %, sleep, RHR vs baseline, "

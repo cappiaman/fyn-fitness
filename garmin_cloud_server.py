@@ -109,6 +109,25 @@ class GarminCloudHandler(http.server.BaseHTTPRequestHandler):
                 status = 401 if "not connected" in msg.lower() else 502
                 return self.send_json({"error": msg, "needs_connect": status == 401}, status=status)
 
+        if path == "/api/garmin/upload-workout":
+            from datetime import date
+            title = str(body.get("title") or "FYN Strength Session").strip()
+            exercises = body.get("exercises") or []
+            schedule_date = str(body.get("schedule_date") or date.today().isoformat())[:10] if body.get("schedule", True) else None
+            description = str(body.get("description") or "Synced from FYN Health & Performance OS").strip()
+            if not exercises:
+                return self.send_json({"error": "At least 1 exercise is required to send to Garmin."}, status=400)
+            try:
+                res = garmin_bridge.upload_strength_workout(
+                    uid, title=title, exercises=exercises,
+                    schedule_date=schedule_date, description=description, session_token=tok
+                )
+                return self.send_json(res)
+            except Exception as exc:
+                msg = str(exc)
+                status = 401 if "not connected" in msg.lower() else 502
+                return self.send_json({"error": msg, "needs_connect": status == 401}, status=status)
+
         return self.send_json({"error": "Endpoint not found"}, status=404)
 
 

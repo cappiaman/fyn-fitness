@@ -19750,6 +19750,24 @@ class FYNApp {
     if (btn) btn.classList.add('active');
   }
 
+  setWorkoutBrainTime(timeSlot, btn) {
+    this._workoutBrainTime = timeSlot || 'auto';
+    const row = document.getElementById('workoutBrainTimePills');
+    if (row) {
+      row.querySelectorAll('.ex-lib-pill').forEach(b => b.classList.remove('active'));
+    }
+    if (btn) btn.classList.add('active');
+  }
+
+  _resolveWorkoutTimeOfDay() {
+    const raw = String(this._workoutBrainTime || 'auto').toLowerCase();
+    if (raw === 'morning' || raw === 'afternoon' || raw === 'evening') return raw;
+    const hr = new Date().getHours();
+    if (hr < 12) return 'morning';
+    if (hr < 17) return 'afternoon';
+    return 'evening';
+  }
+
   async runGeminiWorkoutBrain() {
     const out = document.getElementById('fynWorkoutBrainOutput');
     const btn = document.getElementById('btnRunWorkoutBrain');
@@ -19772,10 +19790,13 @@ class FYNApp {
       const recentWorkouts = (dash.fitness?.logs || []).slice(0, 5).map(l => l.activity_type || l.title || '').filter(Boolean);
       const catalog = this.getExerciseVideoDb().map(x => x.name);
 
+      const timeOfDay = this._resolveWorkoutTimeOfDay();
       const payload = {
         focus: this._workoutBrainFocus || 'auto',
+        time_of_day: timeOfDay,
         telemetry: {
           date: this.selectedDate || this.getTodayDateString(),
+          time_of_day: timeOfDay,
           recovery_pct: w.rec,
           sleep_hours: Number(slp.total_hours || 0),
           sleep_score: Number(slp.sleep_score || 0),
@@ -19829,12 +19850,15 @@ class FYNApp {
   async _runClientGeminiOrPhysioBrain(payload) {
     const ctx = payload.telemetry || {};
     const focusPref = String(payload.focus || 'auto').toLowerCase();
+    const timeSlot = String(payload.time_of_day || ctx.time_of_day || this._resolveWorkoutTimeOfDay()).toLowerCase();
     const storedKey = (this.latestDashData?.targets?.gemini_api_key || localStorage.getItem('fyn_gemini_api_key') || '').trim();
 
     if (storedKey) {
       const prompt = `You are FYN Workout Brain, an elite sports physiologist and strength coach.
 USER TELEMETRY TODAY:\n${JSON.stringify(ctx, null, 2)}
 REQUESTED FOCUS: ${focusPref}
+TRAINING TIME OF DAY: ${timeSlot}
+IMPORTANT HYDRATION RULE: Evaluate hydration relative to time_of_day! In the morning, 500-750 ml pre-workout is on-pace (do NOT expect 3,500 ml in the morning; instead give ACSM/GSSI pre-workout 500ml + electrolytes + intra-workout sip pacing).
 AVAILABLE EXERCISE LIBRARY (prefer exact names): ${(payload.exercise_catalog || []).slice(0, 160).join(', ')}
 
 Design the BEST possible 5-exercise workout for THIS user right now based on recovery %, sleep, RHR, weight, calories, protein, carbs, hydration, and recent workouts.
@@ -19888,6 +19912,20 @@ Return ONLY valid JSON:
     const waterMl = Number(ctx.water_ml || 0);
     const waterTgt = Number(ctx.water_target_ml || 3500);
     const lowRec = rec < 55 || (sleepH > 0 && sleepH < 6.5) || (rhr7 > 0 && rhr >= rhr7 + 3);
+    const expectedHydrationByNow = timeSlot === 'morning' ? 500 : (timeSlot === 'afternoon' ? Math.round(waterTgt * 0.5) : Math.round(waterTgt * 0.8));
+    const hydrationAhead = waterMl >= expectedHydrationByNow;
+    const timeLabel = timeSlot.charAt(0).toUpperCase() + timeSlot.slice(1);
+    const timeGuidance = timeSlot === 'morning'
+      ? 'Morning physiology: core body temperature & synovial fluid are lower on waking — do a 6-min dynamic warm-up + 2 feeder sets before working weight.'
+      : (timeSlot === 'afternoon'
+        ? 'Afternoon physiology: core temperature and neuromuscular drive peak now — ideal window for progressive overload.'
+        : 'Evening physiology: strength is high, but cap session at 45–50 min and skip stimulants so heart rate drops for Deep/REM sleep.');
+    const hydrationSyncText = timeSlot === 'morning'
+      ? `Morning hydration pace (${waterMl} ml logged vs ~${expectedHydrationByNow} ml morning baseline): drink 450–500 ml water + a pinch of salt/electrolytes 20 min pre-workout, sip 150–200 ml every 15 min during sets, and space the remaining ~2.5L across afternoon/evening. Hit ${Math.max(30, Math.round(protTgt * 0.25))}g protein post-workout.`
+      : `Pace check (${waterMl}/${waterTgt} ml, expected ~${expectedHydrationByNow} ml by ${timeLabel}): ${hydrationAhead ? 'on track — sip 200 ml every 15 min during sets' : `drink 500 ml + electrolytes 20 min before lifting`}, and hit ${Math.max(30, Math.round(protTgt * 0.25))}g protein post-workout.`;
+    const hydrationCon = timeSlot === 'morning'
+      ? (waterMl < 300 ? 'Morning plasma volume is naturally lower after overnight sleep — take 450–500 ml + electrolytes before starting rather than training dry.' : 'Morning joint stiffness is higher — do not jump straight into heavy top sets without 2 warm-up feeder sets.')
+      : (!hydrationAhead ? `Hydration is behind ${timeLabel} pace (${waterMl} vs ~${expectedHydrationByNow} ml) — training dry raises HR drift.` : 'Avoid pushing to failure (RPE 10) if sleep was under 7 hours.');
 
     const presets = {
       push: {
@@ -19930,18 +19968,18 @@ Return ONLY valid JSON:
       source: 'fyn-physiological-engine',
       title: chosen.title,
       focus_tag: chosen.focus_tag,
-      readiness_verdict: `Recovery ${rec}% · Sleep ${sleepH ? sleepH.toFixed(1) + 'h' : '--'} · RHR ${rhr || '--'} bpm · Hydration ${waterMl}/${waterTgt}ml · Protein ${prot}/${protTgt}g`,
-      why_this_workout: `Calibrated for ${weightKg}kg bodyweight, ${rec}% recovery, ${waterMl}ml hydration, and ${cals}/${calTgt} kcal intake. Keeps total session duration ~45 min so you preserve lean muscle during fat loss without spiking cortisol.`,
+      readiness_verdict: `${timeLabel} Session · Recovery ${rec}% · Sleep ${sleepH ? sleepH.toFixed(1) + 'h' : '--'} · RHR ${rhr || '--'} bpm · Hydration ${waterMl}/${waterTgt}ml · Protein ${prot}/${protTgt}g`,
+      why_this_workout: `Calibrated for ${timeLabel} training at ${weightKg}kg bodyweight, ${rec}% recovery, and ${cals}/${calTgt} kcal intake. ${timeGuidance}`,
       pros: [
         `Preserves & builds lean muscle at ${weightKg}kg while matching your ${rec}% recovery capacity.`,
         '45-minute 3-set hypertrophy structure improves insulin sensitivity and post-workout fat oxidation.',
         'Joint-friendly exercise angles reduce elbow, shoulder, and lower-back wear.'
       ],
       cons: [
-        waterMl < 2000 ? `Hydration is low (${waterMl}/${waterTgt}ml) — training dehydrated raises RHR and perceived effort.` : 'Avoid pushing to failure (RPE 10) if sleep was under 7 hours.',
-        carbs < 60 ? `Carbs are low (${carbs}g logged) — top-end explosive strength may feel slightly flatter; keep rests at 75–90s.` : 'Going past 60 minutes can elevate cortisol and impair tonight’s Deep/REM sleep.'
+        hydrationCon,
+        carbs < 60 && timeSlot !== 'morning' ? `Carbs are low (${carbs}g logged) — top-end explosive strength may feel slightly flatter; keep rests at 75–90s.` : 'Going past 60 minutes can elevate cortisol and impair tonight’s Deep/REM sleep.'
       ],
-      recovery_nutrition_sync: `Drink 500ml water + electrolytes before your first set; hit ${Math.max(30, Math.round(protTgt * 0.25))}g protein post-workout.`,
+      recovery_nutrition_sync: hydrationSyncText,
       exercises: chosen.exercises
     };
   }

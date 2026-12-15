@@ -35,7 +35,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   
   <!-- Monochrome Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=5.9.67-brain-pros-cons">
+  <link rel="stylesheet" href="css/styles.css?v=5.9.68-time-hydration">
 </head>
 <body class="unauth-mode">
 
@@ -930,6 +930,13 @@
                 <button type="button" class="ex-lib-pill" data-focus="push" onclick="app.setWorkoutBrainFocus('push', this)">Push / Chest &amp; Shoulders</button>
                 <button type="button" class="ex-lib-pill" data-focus="pull" onclick="app.setWorkoutBrainFocus('pull', this)">Pull / Back &amp; Biceps</button>
                 <button type="button" class="ex-lib-pill" data-focus="legs" onclick="app.setWorkoutBrainFocus('legs', this)">Legs / Glutes &amp; Calves</button>
+              </div>
+              <div class="ex-lib-pills-row" id="workoutBrainTimePills" style="margin-top:0.45rem;align-items:center;">
+                <span style="font-size:0.72rem;font-weight:700;color:var(--text-muted);margin-right:0.25rem;">When are you training?</span>
+                <button type="button" class="ex-lib-pill active" data-time="auto" onclick="app.setWorkoutBrainTime('auto', this)">Auto (Current Time)</button>
+                <button type="button" class="ex-lib-pill" data-time="morning" onclick="app.setWorkoutBrainTime('morning', this)">Morning</button>
+                <button type="button" class="ex-lib-pill" data-time="afternoon" onclick="app.setWorkoutBrainTime('afternoon', this)">Afternoon</button>
+                <button type="button" class="ex-lib-pill" data-time="evening" onclick="app.setWorkoutBrainTime('evening', this)">Evening</button>
               </div>
               <div id="fynWorkoutBrainOutput" style="margin-top:0.85rem;"></div>
             </div>
@@ -5281,10 +5288,10 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- SheetJS Full Library for Multi-Sheet Client Excel (.xlsx) Exports -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="js/nutrition-engine.js?v=5.9.67-brain-pros-cons"></script>
-  <script src="js/outing-menu-db.js?v=5.9.67-brain-pros-cons"></script>
-  <script src="js/exercise-video-db.js?v=5.9.67-brain-pros-cons"></script>
-  <script src="js/supabase-client.js?v=5.9.67-brain-pros-cons"></script>
-  <script src="js/app.js?v=5.9.67-brain-pros-cons"></script>
+  <script src="js/nutrition-engine.js?v=5.9.68-time-hydration"></script>
+  <script src="js/outing-menu-db.js?v=5.9.68-time-hydration"></script>
+  <script src="js/exercise-video-db.js?v=5.9.68-time-hydration"></script>
+  <script src="js/supabase-client.js?v=5.9.68-time-hydration"></script>
+  <script src="js/app.js?v=5.9.68-time-hydration"></script>
 </body>
 </html>
