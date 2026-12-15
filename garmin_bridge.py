@@ -57,7 +57,20 @@ def _token_dir(user_id):
 
 def has_local_tokens(user_id):
     d = _token_dir(user_id)
-    return os.path.isfile(os.path.join(d, "oauth1_token.json")) and os.path.isfile(os.path.join(d, "oauth2_token.json"))
+    p1 = os.path.join(d, "oauth1_token.json")
+    p2 = os.path.join(d, "oauth2_token.json")
+    if not (os.path.isfile(p1) and os.path.isfile(p2)):
+        return False
+    try:
+        if os.path.getsize(p1) < 10 or os.path.getsize(p2) < 10:
+            return False
+        with open(p1, "r", encoding="utf-8") as f1:
+            json.load(f1)
+        with open(p2, "r", encoding="utf-8") as f2:
+            json.load(f2)
+        return True
+    except Exception:
+        return False
 
 
 def _supabase_rpc(fn_name, payload, timeout=8):
@@ -149,7 +162,27 @@ def load_garmin_client(user_id, session_token=None):
     if not has_local_tokens(uid):
         raise RuntimeError("Garmin Connect is not connected yet.")
     api = _GarminClient()
-    api.login(d)
+    try:
+        api.login(d)
+    except Exception as login_err:
+        # Bad/expired local token on Render /tmp: clear & retry from Supabase once, else require reconnect
+        for fn in ("oauth1_token.json", "oauth2_token.json"):
+            try:
+                os.remove(os.path.join(d, fn))
+            except Exception:
+                pass
+        if session_token:
+            restored_meta = _restore_tokens_from_supabase(uid, session_token)
+            if has_local_tokens(uid):
+                try:
+                    api = _GarminClient()
+                    api.login(d)
+                except Exception as retry_err:
+                    raise RuntimeError(f"Garmin Connect is not connected / session expired ({retry_err}). Please reconnect Garmin.")
+            else:
+                raise RuntimeError(f"Garmin Connect is not connected / session expired ({login_err}). Please reconnect Garmin.")
+        else:
+            raise RuntimeError(f"Garmin Connect is not connected / session expired ({login_err}). Please reconnect Garmin.")
     if restored_meta and not getattr(api, "full_name", ""):
         api.full_name = restored_meta.get("full_name") or ""
         api.display_name = restored_meta.get("display_name") or ""
