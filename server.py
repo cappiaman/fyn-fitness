@@ -6147,6 +6147,15 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                     "focus_tag": f_tag,
                     "readiness_verdict": f"Recovery {rec}% · Sleep {sleep_h}h · RHR {rhr} bpm · Hydration {water_ml}/{water_tgt}ml · Protein {prot}/{prot_tgt}g",
                     "why_this_workout": f"Calibrated for {weight_kg}kg bodyweight, {rec}% recovery, {water_ml}ml hydration, and {cals}/{cal_tgt} kcal intake. Keeps total session volume crisp (45 min) to avoid cortisol spikes while maximizing muscle retention.",
+                    "pros": [
+                        f"Stimulates lean muscle retention & strength at {weight_kg}kg without overtaxing your {rec}% recovery budget.",
+                        "Controlled 3-set hypertrophy volume (~45 min) improves insulin sensitivity and post-meal glucose disposal.",
+                        "Balances joint angles and posture to offset daily sitting time."
+                    ],
+                    "cons": [
+                        f"Hydration is currently {water_ml}/{water_tgt}ml — skipping pre-workout electrolytes can raise heart rate drift." if water_ml < 2000 else "Do not push past RPE 8.5 on compounds if sleep was under 7 hours.",
+                        "Lifting beyond 60 minutes or adding extra junk sets may elevate cortisol and hurt tonight's Deep/REM sleep."
+                    ],
                     "recovery_nutrition_sync": f"Drink 500ml water + electrolytes before starting; hit {max(30, round(prot_tgt * 0.25))}g protein post-workout." + (f" ({carbs}g carbs logged — keep rests at 75–90s.)" if carbs < 60 else ""),
                     "exercises": exs
                 }
@@ -6168,6 +6177,8 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 '  "focus_tag": "2-3 WORD TAG",\n'
                 '  "readiness_verdict": "1-sentence summary of how recovery + hydration + nutrition shape today\'s intensity",\n'
                 '  "why_this_workout": "2-3 sentences explaining WHY this exact workout split, volume, and intensity fit their current recovery, weight, nutrition, and hydration",\n'
+                '  "pros": ["3 concise bullet pros of doing this workout today for their physique, metabolism, and recovery"],\n'
+                '  "cons": ["2 concise bullet cons/risks to watch out for today based on their sleep, RHR, carbs, or hydration"],\n'
                 '  "recovery_nutrition_sync": "1-2 sentences on pre/post hydration, electrolytes, and protein/carb timing",\n'
                 '  "exercises": [\n'
                 '    {\n'

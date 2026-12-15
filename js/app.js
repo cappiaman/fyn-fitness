@@ -19772,32 +19772,46 @@ class FYNApp {
       const recentWorkouts = (dash.fitness?.logs || []).slice(0, 5).map(l => l.activity_type || l.title || '').filter(Boolean);
       const catalog = this.getExerciseVideoDb().map(x => x.name);
 
-      const res = await this.apiFetch('/api/workout/ai-brain', {
-        method: 'POST',
-        body: JSON.stringify({
-          focus: this._workoutBrainFocus || 'auto',
-          telemetry: {
-            date: this.selectedDate || this.getTodayDateString(),
-            recovery_pct: w.rec,
-            sleep_hours: Number(slp.total_hours || 0),
-            sleep_score: Number(slp.sleep_score || 0),
-            resting_hr: Number(ext.resting_hr || slp.resting_hr || 0),
-            rhr_7d_avg: Number(ext.rhr_7d_avg || 0),
-            body_battery: Number(ext.body_battery_current || 0),
-            stress_avg: Number(ext.stress_avg || 0),
-            weight_kg: weightKg,
-            calories: Math.round(Number(food.total_calories || 0)),
-            calorie_target: Number(t.calories || 1800),
-            protein_g: Math.round(Number(food.total_protein || 0)),
-            protein_target_g: Number(t.protein || 150),
-            carbs_g: Math.round(Number(food.total_carbs || 0)),
-            water_ml: waterMl,
-            water_target_ml: Number(t.water_ml || 3500),
-            recent_workouts: recentWorkouts
-          },
-          exercise_catalog: catalog
-        })
-      });
+      const payload = {
+        focus: this._workoutBrainFocus || 'auto',
+        telemetry: {
+          date: this.selectedDate || this.getTodayDateString(),
+          recovery_pct: w.rec,
+          sleep_hours: Number(slp.total_hours || 0),
+          sleep_score: Number(slp.sleep_score || 0),
+          resting_hr: Number(ext.resting_hr || slp.resting_hr || 0),
+          rhr_7d_avg: Number(ext.rhr_7d_avg || 0),
+          body_battery: Number(ext.body_battery_current || 0),
+          stress_avg: Number(ext.stress_avg || 0),
+          weight_kg: weightKg,
+          calories: Math.round(Number(food.total_calories || 0)),
+          calorie_target: Number(t.calories || 1800),
+          protein_g: Math.round(Number(food.total_protein || 0)),
+          protein_target_g: Number(t.protein || 150),
+          carbs_g: Math.round(Number(food.total_carbs || 0)),
+          water_ml: waterMl,
+          water_target_ml: Number(t.water_ml || 3500),
+          recent_workouts: recentWorkouts
+        },
+        exercise_catalog: catalog
+      };
+
+      let res = null;
+      try {
+        const apiRes = await this.apiFetch('/api/workout/ai-brain', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        if (apiRes && Array.isArray(apiRes.exercises) && apiRes.exercises.length) {
+          res = apiRes;
+        }
+      } catch (_apiErr) {
+        // Static hosting (e.g. fynindia.shop) or offline backend: fall through to direct Gemini / client physiological engine
+      }
+
+      if (!res) {
+        res = await this._runClientGeminiOrPhysioBrain(payload);
+      }
 
       this._lastBrainPrescription = res;
       this._renderWorkoutBrainOutput(res);
@@ -19812,9 +19826,131 @@ class FYNApp {
     }
   }
 
+  async _runClientGeminiOrPhysioBrain(payload) {
+    const ctx = payload.telemetry || {};
+    const focusPref = String(payload.focus || 'auto').toLowerCase();
+    const storedKey = (this.latestDashData?.targets?.gemini_api_key || localStorage.getItem('fyn_gemini_api_key') || '').trim();
+
+    if (storedKey) {
+      const prompt = `You are FYN Workout Brain, an elite sports physiologist and strength coach.
+USER TELEMETRY TODAY:\n${JSON.stringify(ctx, null, 2)}
+REQUESTED FOCUS: ${focusPref}
+AVAILABLE EXERCISE LIBRARY (prefer exact names): ${(payload.exercise_catalog || []).slice(0, 160).join(', ')}
+
+Design the BEST possible 5-exercise workout for THIS user right now based on recovery %, sleep, RHR, weight, calories, protein, carbs, hydration, and recent workouts.
+Return ONLY valid JSON:
+{
+  "title": "Short Workout Title",
+  "focus_tag": "2-3 WORD TAG",
+  "readiness_verdict": "1-sentence summary of recovery + hydration + nutrition",
+  "why_this_workout": "2-3 sentences explaining WHY this workout fits their recovery, weight, nutrition, and hydration",
+  "pros": ["3 concise pros of doing this workout today"],
+  "cons": ["2 concise cons or risks to watch today based on sleep, RHR, carbs, or hydration"],
+  "recovery_nutrition_sync": "1-2 sentences on pre/post hydration and protein/carb timing",
+  "exercises": [
+    { "name": "Exact exercise name", "sets": 3, "reps": 12, "rest_sec": 75, "rpe": "8", "target_muscle": "Primary muscle", "why_this_exercise": "Why they need this exact exercise today" }
+  ]
+}`;
+      for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(storedKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.4, responseMimeType: 'application/json' }
+            })
+          });
+          if (!r.ok) continue;
+          const j = await r.json();
+          let txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          txt = txt.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
+          const parsed = JSON.parse(txt);
+          if (parsed && Array.isArray(parsed.exercises) && parsed.exercises.length) {
+            parsed.success = true;
+            parsed.source = `gemini-direct (${model})`;
+            return parsed;
+          }
+        } catch (_) {}
+      }
+    }
+
+    const rec = Number(ctx.recovery_pct || 65);
+    const sleepH = Number(ctx.sleep_hours || 7.0);
+    const rhr = Number(ctx.resting_hr || 62);
+    const rhr7 = Number(ctx.rhr_7d_avg || 62);
+    const weightKg = Number(ctx.weight_kg || 74.5);
+    const cals = Number(ctx.calories || 0);
+    const calTgt = Number(ctx.calorie_target || 1800);
+    const prot = Number(ctx.protein_g || 0);
+    const protTgt = Number(ctx.protein_target_g || 150);
+    const carbs = Number(ctx.carbs_g || 0);
+    const waterMl = Number(ctx.water_ml || 0);
+    const waterTgt = Number(ctx.water_target_ml || 3500);
+    const lowRec = rec < 55 || (sleepH > 0 && sleepH < 6.5) || (rhr7 > 0 && rhr >= rhr7 + 3);
+
+    const presets = {
+      push: {
+        title: lowRec ? 'Recovery-Calibrated Push (Chest, Shoulders & Triceps)' : 'Precision Chest, Front Delt & Triceps Hypertrophy',
+        focus_tag: lowRec ? 'JOINT-SAFE PUSH' : 'HYPERTROPHY PUSH',
+        exercises: [
+          { name: 'Incline Bench Press', sets: 3, reps: lowRec ? 10 : 8, rest_sec: 90, rpe: lowRec ? '7.5' : '8.5', target_muscle: 'Upper Chest', why_this_exercise: `Builds upper-pec fullness at ${weightKg}kg while keeping shoulder joints in a safer 30° scapular plane.` },
+          { name: 'Dumbbell Bench Press', sets: 3, reps: 12, rest_sec: 75, rpe: '8', target_muscle: 'Mid Chest', why_this_exercise: 'Independent dumbbells let your wrists and elbows rotate naturally, reducing anterior shoulder strain.' },
+          { name: 'Dumbbell Lateral Raise', sets: 3, reps: 15, rest_sec: 60, rpe: '8.5', target_muscle: 'Side Delts', why_this_exercise: 'Builds V-taper shoulder width with almost zero systemic/CNS fatigue.' },
+          { name: 'Cable Pushdown', sets: 3, reps: 12, rest_sec: 60, rpe: '8', target_muscle: 'Triceps', why_this_exercise: 'Constant cable tension strengthens pressing lockout without overloading your elbows.' },
+          { name: 'Cable Core Pallof Press', sets: 3, reps: 12, rest_sec: 45, rpe: '7.5', target_muscle: 'Deep Core', why_this_exercise: 'Anti-rotation bracing stabilizes your spine and supports digestive motility.' }
+        ]
+      },
+      pull: {
+        title: lowRec ? 'Posture & Lats Hypertrophy (CNS-Friendly)' : 'Back Width, Thickness & Biceps Power',
+        focus_tag: lowRec ? 'CONTROLLED PULL' : 'HYPERTROPHY PULL',
+        exercises: [
+          { name: 'Lat Pulldown', sets: 3, reps: 12, rest_sec: 75, rpe: '8', target_muscle: 'Lats', why_this_exercise: 'Controlled vertical pulling builds back width without the heavy fatigue of weighted pull-ups.' },
+          { name: 'Seated Cable Row', sets: 3, reps: 12, rest_sec: 75, rpe: '8', target_muscle: 'Mid-Back & Rhomboids', why_this_exercise: 'Reverses desk posture by strengthening scapular retractors and upper-back density.' },
+          { name: 'Chest-Supported T-Bar Row', sets: 3, reps: 10, rest_sec: 75, rpe: '8', target_muscle: 'Upper Back', why_this_exercise: 'Chest support removes lower-back shear so you can load mid-back fibers cleanly.' },
+          { name: 'Cable Standing Supinated Face Pull (Rope)', sets: 3, reps: 15, rest_sec: 60, rpe: '8', target_muscle: 'Rear Delts & Rotator Cuff', why_this_exercise: 'External rotation protects rotator cuffs and balances all pressing volume.' },
+          { name: 'Dumbbell Biceps Curl', sets: 3, reps: 12, rest_sec: 60, rpe: '8', target_muscle: 'Biceps', why_this_exercise: 'Strict supinated curl maximizes arm hypertrophy with minimal heart-rate drift.' }
+        ]
+      },
+      legs: {
+        title: lowRec ? 'Joint-Safe Lower Body & Posterior Chain' : 'High-EPOC Quads, Glutes & Calves',
+        focus_tag: lowRec ? 'JOINT-SAFE LEGS' : 'METABOLIC LEGS',
+        exercises: [
+          { name: 'Dumbbell Goblet Squat', sets: 3, reps: 12, rest_sec: 90, rpe: '8', target_muscle: 'Quads & Core', why_this_exercise: `Upright torso squat drives leg burn at ${weightKg}kg with much less spinal compression.` },
+          { name: 'Barbell Romanian Deadlift', sets: 3, reps: 10, rest_sec: 90, rpe: '8', target_muscle: 'Hamstrings & Glutes', why_this_exercise: 'Deep posterior-chain stretch improves glucose disposal and hip hinge strength.' },
+          { name: 'Sled 45 Leg Press', sets: 3, reps: 12, rest_sec: 75, rpe: '8.5', target_muscle: 'Quadriceps', why_this_exercise: 'High-volume quad stimulus without balance or lower-back fatigue.' },
+          { name: 'Lever Seated Leg Curl', sets: 3, reps: 12, rest_sec: 60, rpe: '8', target_muscle: 'Hamstrings', why_this_exercise: 'Isolates knee flexion to protect knee stability.' },
+          { name: 'Standing Calf Raise', sets: 3, reps: 15, rest_sec: 45, rpe: '8.5', target_muscle: 'Calves', why_this_exercise: 'Builds ankle stiffness and Achilles resilience for daily step goals.' }
+        ]
+      }
+    };
+    const chosen = presets[focusPref] || presets.push;
+    return {
+      success: true,
+      source: 'fyn-physiological-engine',
+      title: chosen.title,
+      focus_tag: chosen.focus_tag,
+      readiness_verdict: `Recovery ${rec}% · Sleep ${sleepH ? sleepH.toFixed(1) + 'h' : '--'} · RHR ${rhr || '--'} bpm · Hydration ${waterMl}/${waterTgt}ml · Protein ${prot}/${protTgt}g`,
+      why_this_workout: `Calibrated for ${weightKg}kg bodyweight, ${rec}% recovery, ${waterMl}ml hydration, and ${cals}/${calTgt} kcal intake. Keeps total session duration ~45 min so you preserve lean muscle during fat loss without spiking cortisol.`,
+      pros: [
+        `Preserves & builds lean muscle at ${weightKg}kg while matching your ${rec}% recovery capacity.`,
+        '45-minute 3-set hypertrophy structure improves insulin sensitivity and post-workout fat oxidation.',
+        'Joint-friendly exercise angles reduce elbow, shoulder, and lower-back wear.'
+      ],
+      cons: [
+        waterMl < 2000 ? `Hydration is low (${waterMl}/${waterTgt}ml) — training dehydrated raises RHR and perceived effort.` : 'Avoid pushing to failure (RPE 10) if sleep was under 7 hours.',
+        carbs < 60 ? `Carbs are low (${carbs}g logged) — top-end explosive strength may feel slightly flatter; keep rests at 75–90s.` : 'Going past 60 minutes can elevate cortisol and impair tonight’s Deep/REM sleep.'
+      ],
+      recovery_nutrition_sync: `Drink 500ml water + electrolytes before your first set; hit ${Math.max(30, Math.round(protTgt * 0.25))}g protein post-workout.`,
+      exercises: chosen.exercises
+    };
+  }
+
   _renderWorkoutBrainOutput(res) {
     const out = document.getElementById('fynWorkoutBrainOutput');
     if (!out || !res) return;
+    const prosList = Array.isArray(res.pros) ? res.pros : [];
+    const consList = Array.isArray(res.cons) ? res.cons : [];
     const exCards = (res.exercises || []).map((ex, idx) => {
       const vidMatch = this.matchExerciseVideo(ex.name);
       const thumbHtml = vidMatch && vidMatch.videoUrl
@@ -19847,7 +19983,27 @@ class FYNApp {
           <span class="bevel-pill bevel-pill-green">${this.escapeHtmlSafe(res.focus_tag || 'CALIBRATED')}</span>
         </div>
         <div style="font-size:0.75rem;color:#0284c7;font-weight:700;margin-bottom:0.35rem;">${this.escapeHtmlSafe(res.readiness_verdict || '')}</div>
-        <div style="color:var(--text-secondary);margin-bottom:0.35rem;"><strong>Why this workout today:</strong> ${this.escapeHtmlSafe(res.why_this_workout || '')}</div>
+        <div style="color:var(--text-secondary);margin-bottom:0.45rem;"><strong>Why you need this workout today:</strong> ${this.escapeHtmlSafe(res.why_this_workout || '')}</div>
+        ${(prosList.length || consList.length) ? `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.65rem;margin:0.55rem 0;">
+            ${prosList.length ? `
+              <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.25);border-radius:10px;padding:0.55rem 0.7rem;">
+                <div style="font-size:0.72rem;font-weight:800;color:#10b981;margin-bottom:0.25rem;">PROS OF THIS WORKOUT</div>
+                <ul style="margin:0;padding-left:1rem;font-size:0.74rem;color:var(--text-secondary);line-height:1.45;">
+                  ${prosList.map(p => `<li>${this.escapeHtmlSafe(p)}</li>`).join('')}
+                </ul>
+              </div>
+            ` : ''}
+            ${consList.length ? `
+              <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.28);border-radius:10px;padding:0.55rem 0.7rem;">
+                <div style="font-size:0.72rem;font-weight:800;color:#f59e0b;margin-bottom:0.25rem;">CONS &amp; RISKS TO WATCH</div>
+                <ul style="margin:0;padding-left:1rem;font-size:0.74rem;color:var(--text-secondary);line-height:1.45;">
+                  ${consList.map(c => `<li>${this.escapeHtmlSafe(c)}</li>`).join('')}
+                </ul>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
         <div style="color:#10b981;font-size:0.76rem;font-weight:600;"><strong>Fuel &amp; Hydration Sync:</strong> ${this.escapeHtmlSafe(res.recovery_nutrition_sync || '')}</div>
       </div>
       <div>${exCards}</div>
