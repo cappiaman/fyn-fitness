@@ -786,7 +786,7 @@ def _map_garmin_strength_category(name: str) -> str:
     if any(k in n for k in ("fly", "pec deck", "crossover")):
         return "FLYE"
     if any(k in n for k in ("dip",)):
-        return "TRICEPS_EXTENSION" if "tricep" in n else "DIP"
+        return "TRICEPS_EXTENSION"
     if any(k in n for k in ("push up", "pushup")):
         return "PUSH_UP"
     if any(k in n for k in ("pulldown", "pull-down", "pull up", "pullup", "chin up")):
@@ -804,7 +804,7 @@ def _map_garmin_strength_category(name: str) -> str:
     if any(k in n for k in ("leg curl", "nordic")):
         return "LEG_CURL"
     if any(k in n for k in ("leg extension", "sissy")):
-        return "LEG_EXTENSION"
+        return "SQUAT"
     if any(k in n for k in ("squat", "leg press")):
         return "SQUAT"
     if any(k in n for k in ("calf",)):
