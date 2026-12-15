@@ -6055,6 +6055,164 @@ class FYNRequestHandler(http.server.SimpleHTTPRequestHandler):
                 status = 401 if "not connected" in msg.lower() else 502
                 return self.send_json({"error": msg, "needs_connect": status == 401}, status=status)
 
+        if path == '/api/garmin/upload-workout':
+            conn.close()
+            tok = (self.headers.get('Authorization', '') or '').replace('Bearer ', '', 1).strip()
+            title = str(body.get('title') or 'FYN Strength Session').strip()
+            exercises = body.get('exercises') or []
+            schedule_date = str(body.get('schedule_date') or today_str)[:10] if body.get('schedule', True) else None
+            description = str(body.get('description') or 'Synced from FYN Health & Performance OS').strip()
+            if not exercises:
+                return self.send_json({"error": "At least 1 exercise is required to send to Garmin."}, status=400)
+            try:
+                res = garmin_bridge.upload_strength_workout(
+                    user_id, title=title, exercises=exercises,
+                    schedule_date=schedule_date, description=description, session_token=tok
+                )
+                return self.send_json(res)
+            except Exception as exc:
+                msg = str(exc)
+                status = 401 if "not connected" in msg.lower() else 502
+                return self.send_json({"error": msg, "needs_connect": status == 401}, status=status)
+
+        if path == '/api/workout/ai-brain':
+            conn.close()
+            stored_key = (user.get("gemini_api_key") or "") if isinstance(user, dict) else ""
+            api_key = (body.get("api_key") or stored_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+            ctx = body.get("telemetry") or {}
+            focus_pref = str(body.get("focus") or "auto").strip()
+            catalog = body.get("exercise_catalog") or []
+
+            rec = ctx.get("recovery_pct", 65)
+            sleep_h = ctx.get("sleep_hours", 7.0)
+            rhr = ctx.get("resting_hr", 62)
+            rhr7 = ctx.get("rhr_7d_avg", 62)
+            bb = ctx.get("body_battery", 50)
+            weight_kg = ctx.get("weight_kg", 74.5)
+            cals = ctx.get("calories", 0)
+            cal_tgt = ctx.get("calorie_target", 1800)
+            prot = ctx.get("protein_g", 0)
+            prot_tgt = ctx.get("protein_target_g", 150)
+            carbs = ctx.get("carbs_g", 0)
+            water_ml = ctx.get("water_ml", 0)
+            water_tgt = ctx.get("water_target_ml", 3500)
+            recent = ctx.get("recent_workouts", [])
+
+            def _fallback_prescription(reason_note=""):
+                low_rec = (rec and float(rec) < 55) or (sleep_h and float(sleep_h) < 6.5) or (rhr7 and rhr and float(rhr) >= float(rhr7) + 3)
+                if focus_pref.lower() in ("chest", "push"):
+                    picked_title = "Recovery-Calibrated Chest & Shoulder Hypertrophy" if low_rec else "Precision Chest, Front Delt & Triceps Strength"
+                    f_tag = "JOINT-SAFE PUSH" if low_rec else "HYPERTROPHY PUSH"
+                    exs = [
+                        {"name": "Incline Bench Press", "sets": 3, "reps": 10 if low_rec else 8, "rest_sec": 90, "rpe": "7.5" if low_rec else "8.5", "target_muscle": "Upper Chest", "why_this_exercise": f"Builds upper-pec density at {weight_kg}kg while keeping shoulder joints in a safer 30° scapular plane."},
+                        {"name": "Dumbbell Bench Press", "sets": 3, "reps": 12, "rest_sec": 75, "rpe": "8", "target_muscle": "Mid Chest", "why_this_exercise": "Independent dumbbells allow natural wrist/elbow rotation, reducing anterior shoulder stress."},
+                        {"name": "Dumbbell Lateral Raise", "sets": 3, "reps": 15, "rest_sec": 60, "rpe": "8.5", "target_muscle": "Side Delts", "why_this_exercise": "High metabolic stimulus on lateral delts with minimal CNS fatigue — ideal for today's recovery."},
+                        {"name": "Cable Pushdown", "sets": 3, "reps": 12, "rest_sec": 60, "rpe": "8", "target_muscle": "Triceps", "why_this_exercise": "Constant cable tension locks out pressing strength without overloading your elbows."},
+                        {"name": "Cable Core Pallof Press", "sets": 3, "reps": 12, "rest_sec": 45, "rpe": "7.5", "target_muscle": "Deep Core", "why_this_exercise": "Anti-rotation bracing protects your lumbar spine and aids digestive motility."}
+                    ]
+                elif focus_pref.lower() in ("back", "pull"):
+                    picked_title = "Posture & Lats Hypertrophy (CNS-Friendly)" if low_rec else "Back Width, Thickness & Biceps Power"
+                    f_tag = "CONTROLLED PULL" if low_rec else "HYPERTROPHY PULL"
+                    exs = [
+                        {"name": "Lat Pulldown", "sets": 3, "reps": 12, "rest_sec": 75, "rpe": "8", "target_muscle": "Lats", "why_this_exercise": "Controlled vertical pull builds back width without the systemic fatigue of heavy weighted pull-ups."},
+                        {"name": "Seated Cable Row", "sets": 3, "reps": 12, "rest_sec": 75, "rpe": "8", "target_muscle": "Mid-Back & Rhomboids", "why_this_exercise": "Offsets prolonged sitting by strengthening scapular retractors and thoracic posture."},
+                        {"name": "Chest-Supported T-Bar Row", "sets": 3, "reps": 10, "rest_sec": 75, "rpe": "8", "target_muscle": "Upper Back", "why_this_exercise": "Chest support eliminates lower-back shear so you can load mid-back fibers cleanly."},
+                        {"name": "Cable Standing Supinated Face Pull (Rope)", "sets": 3, "reps": 15, "rest_sec": 60, "rpe": "8", "target_muscle": "Rear Delts & Rotator Cuff", "why_this_exercise": "External rotation protects shoulder health and balances pressing volume."},
+                        {"name": "Dumbbell Biceps Curl", "sets": 3, "reps": 12, "rest_sec": 60, "rpe": "8", "target_muscle": "Biceps", "why_this_exercise": "Full supinated elbow flexion maximizes biceps hypertrophy with low systemic cost."}
+                    ]
+                elif focus_pref.lower() in ("legs", "glutes"):
+                    picked_title = "Joint-Safe Lower Body & Posterior Chain" if low_rec else "High-EPOC Quads, Glutes & Hamstrings"
+                    f_tag = "JOINT-SAFE LEGS" if low_rec else "METABOLIC LEGS"
+                    exs = [
+                        {"name": "Dumbbell Goblet Squat", "sets": 3, "reps": 12, "rest_sec": 90, "rpe": "8", "target_muscle": "Quads & Core", "why_this_exercise": f"Upright torso squat drives leg burn at {weight_kg}kg with much lower spinal compression than heavy back squats."},
+                        {"name": "Barbell Romanian Deadlift", "sets": 3, "reps": 10, "rest_sec": 90, "rpe": "8", "target_muscle": "Hamstrings & Glutes", "why_this_exercise": "Deep posterior-chain stretch improves glucose disposal and hip hinge strength."},
+                        {"name": "Sled 45 Leg Press", "sets": 3, "reps": 12, "rest_sec": 75, "rpe": "8.5", "target_muscle": "Quadriceps", "why_this_exercise": "High-volume quad stimulus without balance or lower-back fatigue."},
+                        {"name": "Lever Seated Leg Curl", "sets": 3, "reps": 12, "rest_sec": 60, "rpe": "8", "target_muscle": "Hamstrings", "why_this_exercise": "Isolates knee flexion to protect ACL/knee stability."},
+                        {"name": "Standing Calf Raise", "sets": 3, "reps": 15, "rest_sec": 45, "rpe": "8.5", "target_muscle": "Calves", "why_this_exercise": "Strengthens ankle stiffness and Achilles resilience for daily step targets."}
+                    ]
+                else:
+                    picked_title = "Recovery-Calibrated Upper Push & Core" if low_rec else "Full-Telemetry Upper Hypertrophy & Core"
+                    f_tag = "RECOVERY-ADAPTED" if low_rec else "HYPERTROPHY"
+                    exs = [
+                        {"name": "Incline Bench Press", "sets": 3, "reps": 10, "rest_sec": 90, "rpe": "7.5" if low_rec else "8.5", "target_muscle": "Upper Chest", "why_this_exercise": "High-value compound press chosen for controlled joint angles and upper-chest stimulation."},
+                        {"name": "Lat Pulldown", "sets": 3, "reps": 12, "rest_sec": 75, "rpe": "8", "target_muscle": "Lats", "why_this_exercise": "Balances pressing volume and decompresses the spine after sitting."},
+                        {"name": "Dumbbell Lateral Raise", "sets": 3, "reps": 15, "rest_sec": 60, "rpe": "8", "target_muscle": "Side Delts", "why_this_exercise": "Low-fatigue shoulder width builder that respects your autonomic recovery."},
+                        {"name": "Dumbbell Biceps Curl", "sets": 3, "reps": 12, "rest_sec": 60, "rpe": "8", "target_muscle": "Biceps", "why_this_exercise": "Direct arm stimulus with minimal heart-rate spike."},
+                        {"name": "Dead Bug", "sets": 3, "reps": 12, "rest_sec": 45, "rpe": "7.5", "target_muscle": "Core", "why_this_exercise": "Low-back-friendly core bracing that supports digestion and posture."}
+                    ]
+                return {
+                    "success": True,
+                    "source": reason_note or "fyn-physiological-engine",
+                    "title": picked_title,
+                    "focus_tag": f_tag,
+                    "readiness_verdict": f"Recovery {rec}% · Sleep {sleep_h}h · RHR {rhr} bpm · Hydration {water_ml}/{water_tgt}ml · Protein {prot}/{prot_tgt}g",
+                    "why_this_workout": f"Calibrated for {weight_kg}kg bodyweight, {rec}% recovery, {water_ml}ml hydration, and {cals}/{cal_tgt} kcal intake. Keeps total session volume crisp (45 min) to avoid cortisol spikes while maximizing muscle retention.",
+                    "recovery_nutrition_sync": f"Drink 500ml water + electrolytes before starting; hit {max(30, round(prot_tgt * 0.25))}g protein post-workout." + (f" ({carbs}g carbs logged — keep rests at 75–90s.)" if carbs < 60 else ""),
+                    "exercises": exs
+                }
+
+            if not api_key:
+                return self.send_json(_fallback_prescription("fyn-physiological-engine (add Gemini API key for live LLM reasoning)"))
+
+            prompt = (
+                "You are FYN Workout Brain, an elite sports physiologist and strength coach.\n"
+                f"USER TELEMETRY TODAY:\n{json.dumps(ctx, indent=2)}\n\n"
+                f"USER REQUESTED FOCUS: {focus_pref}\n"
+                f"AVAILABLE EXERCISE LIBRARY (prefer exact names from this list so video demos match):\n"
+                f"{', '.join([str(x) for x in catalog[:180]])}\n\n"
+                "Design the BEST possible 5-exercise workout for THIS user right now based on their recovery %, sleep, RHR vs baseline, "
+                "bodyweight, calories, protein, carbs, hydration, and recent workouts.\n"
+                "Return ONLY valid JSON matching this exact schema:\n"
+                "{\n"
+                '  "title": "Short Workout Title",\n'
+                '  "focus_tag": "2-3 WORD TAG",\n'
+                '  "readiness_verdict": "1-sentence summary of how recovery + hydration + nutrition shape today\'s intensity",\n'
+                '  "why_this_workout": "2-3 sentences explaining WHY this exact workout split, volume, and intensity fit their current recovery, weight, nutrition, and hydration",\n'
+                '  "recovery_nutrition_sync": "1-2 sentences on pre/post hydration, electrolytes, and protein/carb timing",\n'
+                '  "exercises": [\n'
+                '    {\n'
+                '      "name": "Exact exercise name from library",\n'
+                '      "sets": 3,\n'
+                '      "reps": 12,\n'
+                '      "rest_sec": 75,\n'
+                '      "rpe": "8",\n'
+                '      "target_muscle": "Primary muscle",\n'
+                '      "why_this_exercise": "1-2 sentences explaining WHY this specific exercise is needed for their body, joints, recovery, or physique today"\n'
+                '    }\n'
+                '  ]\n'
+                "}"
+            )
+
+            gemini_out = None
+            last_err = ""
+            for model_name in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash-lite"):
+                try:
+                    g_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+                    g_payload = {
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
+                    }
+                    req = urllib.request.Request(g_url, data=json.dumps(g_payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                    with urllib.request.urlopen(req, timeout=25) as r:
+                        raw_resp = json.loads(r.read().decode("utf-8"))
+                    txt_out = raw_resp["candidates"][0]["content"]["parts"][0]["text"]
+                    txt_out = txt_out.strip()
+                    if txt_out.startswith("```"):
+                        txt_out = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt_out, flags=re.S).strip()
+                    parsed = json.loads(txt_out)
+                    if isinstance(parsed, dict) and parsed.get("exercises"):
+                        parsed["success"] = True
+                        parsed["source"] = f"gemini-workout-brain ({model_name})"
+                        gemini_out = parsed
+                        break
+                except Exception as ge:
+                    last_err = str(ge)
+                    continue
+
+            if gemini_out:
+                return self.send_json(gemini_out)
+            return self.send_json(_fallback_prescription(f"fyn-physiological-engine (Gemini fallback: {last_err[:80]})"))
+
         conn.close()
         self.send_error(404, "Endpoint not found")
 

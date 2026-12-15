@@ -8904,6 +8904,36 @@ body.dark-mode .bevel-pill-blue { color: #38bdf8; }
   color: #ffffff;
 }
 
+.fyn-workout-brain-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(2, 132, 199, 0.28);
+  border-radius: 20px;
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.15rem;
+  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.05);
+}
+
+.fyn-brain-verdict {
+  background: var(--bg-elevated);
+  border: 1px solid rgba(16, 185, 129, 0.24);
+  border-radius: 14px;
+  padding: 0.8rem 0.95rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.fyn-brain-ex-card {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  background: var(--bg-elevated);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 14px;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0.55rem;
+}
+
 
 
 

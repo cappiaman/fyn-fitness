@@ -733,3 +733,162 @@ def sync_garmin_days(user_id, base_date_str, num_days=2, session_token=None):
         "days": pulled_days,
         "message": f"Pulled {len(pulled_days)} day(s) directly from Garmin Connect.",
     }
+
+
+def _map_garmin_strength_category(name: str) -> str:
+    n = (name or "").lower()
+    if any(k in n for k in ("bench", "chest press", "floor press")):
+        return "BENCH_PRESS"
+    if any(k in n for k in ("fly", "pec deck", "crossover")):
+        return "FLYE"
+    if any(k in n for k in ("dip",)):
+        return "TRICEPS_EXTENSION" if "tricep" in n else "DIP"
+    if any(k in n for k in ("push up", "pushup")):
+        return "PUSH_UP"
+    if any(k in n for k in ("pulldown", "pull-down", "pull up", "pullup", "chin up")):
+        return "PULL_UP"
+    if any(k in n for k in ("row",)):
+        return "ROW"
+    if any(k in n for k in ("shrug",)):
+        return "SHRUG"
+    if any(k in n for k in ("deadlift", "rdl", "good morning")):
+        return "DEADLIFT"
+    if any(k in n for k in ("hip thrust", "glute bridge")):
+        return "HIP_RAISE"
+    if any(k in n for k in ("lunge", "split squat", "step up")):
+        return "LUNGE"
+    if any(k in n for k in ("leg curl", "nordic")):
+        return "LEG_CURL"
+    if any(k in n for k in ("leg extension", "sissy")):
+        return "LEG_EXTENSION"
+    if any(k in n for k in ("squat", "leg press")):
+        return "SQUAT"
+    if any(k in n for k in ("calf",)):
+        return "CALF_RAISE"
+    if any(k in n for k in ("shoulder press", "overhead press", "military", "arnold", "push press")):
+        return "SHOULDER_PRESS"
+    if any(k in n for k in ("lateral raise", "front raise", "y raise", "face pull", "reverse fly")):
+        return "LATERAL_RAISE"
+    if any(k in n for k in ("curl",)):
+        return "CURL"
+    if any(k in n for k in ("tricep", "skull", "pushdown", "kickback")):
+        return "TRICEPS_EXTENSION"
+    if any(k in n for k in ("plank", "pallof", "dead bug", "hollow")):
+        return "PLANK"
+    if any(k in n for k in ("crunch", "sit up", "leg raise", "knee raise", "twist", "rollout", "scissor")):
+        return "CRUNCH"
+    return "CORE"
+
+
+def upload_strength_workout(user_id, title: str, exercises: list, schedule_date: str = None, description: str = "", session_token: str = None):
+    if not garmin_available():
+        raise RuntimeError("garminconnect library is not installed on this server.")
+    api = load_garmin_client(user_id, session_token=session_token)
+    if not api:
+        raise RuntimeError("Garmin Connect is not connected yet. Connect your Garmin account first.")
+
+    workout_steps = []
+    step_order = 1
+    child_id = 1
+
+    # Warmup step (Lap button press when ready)
+    workout_steps.append({
+        "type": "ExecutableStepDTO",
+        "stepOrder": step_order,
+        "stepType": {"stepTypeId": 1, "stepTypeKey": "warmup", "displayOrder": 1},
+        "childStepId": None,
+        "description": "5-min mobility & dynamic warm-up",
+        "endCondition": {"conditionTypeId": 1, "conditionTypeKey": "lap.button", "displayOrder": 1, "displayable": True},
+        "endConditionValue": None,
+        "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target", "displayOrder": 1},
+    })
+    step_order += 1
+
+    for ex in (exercises or []):
+        if isinstance(ex, str):
+            ex_name = ex.split("(")[0].strip()
+            sets, reps, rest_sec, weight_kg = 3, 12, 75, None
+        else:
+            ex_name = str(ex.get("name") or "Exercise").strip()
+            sets = max(1, min(10, int(ex.get("sets") or 3)))
+            reps = max(1, min(100, int(ex.get("reps") or 12)))
+            rest_sec = max(15, min(300, int(ex.get("rest_sec") or 75)))
+            w_val = ex.get("weight_kg")
+            weight_kg = float(w_val) if w_val not in (None, "", 0, "0") else None
+
+        cat = _map_garmin_strength_category(ex_name)
+        ex_step = {
+            "type": "ExecutableStepDTO",
+            "stepOrder": step_order + 1,
+            "stepType": {"stepTypeId": 3, "stepTypeKey": "interval", "displayOrder": 3},
+            "childStepId": child_id,
+            "description": ex_name[:120],
+            "endCondition": {"conditionTypeId": 10, "conditionTypeKey": "reps", "displayOrder": 10, "displayable": True},
+            "endConditionValue": float(reps),
+            "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target", "displayOrder": 1},
+            "category": cat,
+            "exerciseName": "",
+        }
+        if weight_kg is not None and weight_kg > 0:
+            ex_step["weightValue"] = weight_kg
+            ex_step["weightUnit"] = {"unitId": 2, "unitKey": "kilogram", "factor": 1000.0}
+
+        rest_step = {
+            "type": "ExecutableStepDTO",
+            "stepOrder": step_order + 2,
+            "stepType": {"stepTypeId": 4, "stepTypeKey": "recovery", "displayOrder": 4},
+            "childStepId": child_id,
+            "description": "Rest",
+            "endCondition": {"conditionTypeId": 2, "conditionTypeKey": "time", "displayOrder": 2, "displayable": True},
+            "endConditionValue": float(rest_sec),
+            "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target", "displayOrder": 1},
+        }
+
+        workout_steps.append({
+            "type": "RepeatGroupDTO",
+            "stepOrder": step_order,
+            "stepType": {"stepTypeId": 6, "stepTypeKey": "repeat", "displayOrder": 6},
+            "numberOfIterations": sets,
+            "endCondition": {"conditionTypeId": 7, "conditionTypeKey": "iterations", "displayOrder": 7, "displayable": False},
+            "endConditionValue": float(sets),
+            "smartRepeat": False,
+            "skipLastRestStep": True,
+            "workoutSteps": [ex_step, rest_step],
+        })
+        step_order += 3
+        child_id += 1
+
+    payload = {
+        "workoutName": (title or "FYN Strength Session")[:80],
+        "description": (description or "Synced from FYN Health & Performance OS")[:250],
+        "sportType": {"sportTypeId": 5, "sportTypeKey": "strength_training", "displayOrder": 3},
+        "workoutSegments": [
+            {
+                "segmentOrder": 1,
+                "sportType": {"sportTypeId": 5, "sportTypeKey": "strength_training", "displayOrder": 3},
+                "workoutSteps": workout_steps,
+            }
+        ],
+    }
+
+    resp = api.garth.post("connectapi", "/workout-service/workout", json=payload, api=True)
+    created = resp.json() if hasattr(resp, "json") else resp
+    workout_id = created.get("workoutId") if isinstance(created, dict) else None
+
+    scheduled = False
+    if workout_id and schedule_date:
+        try:
+            api.garth.post("connectapi", f"/workout-service/schedule/{workout_id}", json={"date": str(schedule_date)[:10]}, api=True)
+            scheduled = True
+        except Exception:
+            scheduled = False
+
+    return {
+        "success": True,
+        "workoutId": workout_id,
+        "workoutName": payload["workoutName"],
+        "scheduled": scheduled,
+        "scheduleDate": schedule_date if scheduled else None,
+        "garminUrl": f"https://connect.garmin.com/modern/workout/{workout_id}" if workout_id else "https://connect.garmin.com/app/workouts",
+        "message": f"Sent '{payload['workoutName']}' to Garmin Connect" + (f" & scheduled for {schedule_date}" if scheduled else "") + "!",
+    }

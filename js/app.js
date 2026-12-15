@@ -1784,10 +1784,14 @@ class FYNApp {
             </ul>
           </div>
 
-          <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
-            <button type="button" class="btn-primary" onclick="app.assignWorkoutSplit('${p.id}')" style="flex: 1; font-size: 0.78rem; padding: 0.45rem 0.65rem;">
+          <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
+            <button type="button" class="btn-primary" onclick="app.assignWorkoutSplit('${p.id}')" style="flex: 1.2; font-size: 0.78rem; padding: 0.45rem 0.65rem;">
               <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
               <span>+ Load into Today's Workout</span>
+            </button>
+            <button type="button" class="btn-secondary" onclick="app.sendPlanToGarmin('${p.id}')" style="flex: 0.9; font-size: 0.76rem; padding: 0.45rem 0.6rem; border-color: rgba(56,189,248,0.45); color: #0284c7; font-weight: 700;">
+              <i data-lucide="watch" style="width: 14px; height: 14px;"></i>
+              <span>Send to Garmin</span>
             </button>
             ${p.is_custom ? `
               <button type="button" class="btn-secondary" onclick="app.deleteWorkoutPlan(${p.db_id})" title="Delete Custom Plan" style="padding: 0.45rem 0.6rem; color: #ef4444; border-color: #552222;">
@@ -19630,6 +19634,8 @@ class FYNApp {
       currentName = plan?.exercises?.[exIdx] || '';
     } else if (mode === 'active') {
       currentName = this.activeWorkout?.exercises?.[exIdx]?.name || '';
+    } else if (mode === 'brain') {
+      currentName = this._lastBrainPrescription?.exercises?.[exIdx]?.name || '';
     }
     if (!currentName) return;
 
@@ -19713,6 +19719,13 @@ class FYNApp {
       if (typeof this.saveHevyState === 'function') this.saveHevyState();
       if (typeof this.renderActiveWorkout === 'function') this.renderActiveWorkout();
       this.showToast(`Swapped exercise to "${alt.name}"!`);
+    } else if (ctx.mode === 'brain' && this._lastBrainPrescription?.exercises?.[ctx.exIdx]) {
+      const ex = this._lastBrainPrescription.exercises[ctx.exIdx];
+      ex.name = alt.name;
+      ex.target_muscle = alt.primaryMuscle;
+      ex.why_this_exercise = `${alt.healthEffect} (Swapped in for ${ctx.currentName} — ${alt.difficulty} level.)`;
+      this._renderWorkoutBrainOutput(this._lastBrainPrescription);
+      this.showToast(`Swapped to "${alt.name}" in today's AI prescription!`);
     }
     this.closeSwapExerciseModal();
   }
@@ -19723,6 +19736,208 @@ class FYNApp {
     if (overlay) overlay.style.display = 'none';
     if (card) card.innerHTML = '';
     this._swapContext = null;
+  }
+
+  // ===================================================================
+  // GEMINI WORKOUT BRAIN & GARMIN WATCH WORKOUT PUSH
+  // ===================================================================
+  setWorkoutBrainFocus(focus, btn) {
+    this._workoutBrainFocus = focus || 'auto';
+    const row = document.getElementById('workoutBrainFocusPills');
+    if (row) {
+      row.querySelectorAll('.ex-lib-pill').forEach(b => b.classList.remove('active'));
+    }
+    if (btn) btn.classList.add('active');
+  }
+
+  async runGeminiWorkoutBrain() {
+    const out = document.getElementById('fynWorkoutBrainOutput');
+    const btn = document.getElementById('btnRunWorkoutBrain');
+    if (!out) return;
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span>Analyzing Recovery &amp; Nutrition...</span>`;
+    }
+    out.innerHTML = `<div style="padding:1rem;border-radius:14px;background:var(--bg-elevated);font-size:0.82rem;color:var(--text-secondary);">Gemini Workout Brain is reading your Garmin sleep, recovery, RHR, weight, nutrition, and hydration...</div>`;
+
+    try {
+      const dash = this.latestDashData || {};
+      const ext = dash.apple_biometrics || {};
+      const slp = dash.sleep || {};
+      const food = dash.food || {};
+      const t = dash.targets || {};
+      const w = typeof this._computeWhoopReadiness === 'function' ? this._computeWhoopReadiness(dash, []) : { rec: 65 };
+      const waterMl = typeof this.getWaterIntakeMl === 'function' ? this.getWaterIntakeMl(this.selectedDate) : 0;
+      const weightKg = typeof this.getAthleteWeight === 'function' ? this.getAthleteWeight() : 74.5;
+      const recentWorkouts = (dash.fitness?.logs || []).slice(0, 5).map(l => l.activity_type || l.title || '').filter(Boolean);
+      const catalog = this.getExerciseVideoDb().map(x => x.name);
+
+      const res = await this.apiFetch('/api/workout/ai-brain', {
+        method: 'POST',
+        body: JSON.stringify({
+          focus: this._workoutBrainFocus || 'auto',
+          telemetry: {
+            date: this.selectedDate || this.getTodayDateString(),
+            recovery_pct: w.rec,
+            sleep_hours: Number(slp.total_hours || 0),
+            sleep_score: Number(slp.sleep_score || 0),
+            resting_hr: Number(ext.resting_hr || slp.resting_hr || 0),
+            rhr_7d_avg: Number(ext.rhr_7d_avg || 0),
+            body_battery: Number(ext.body_battery_current || 0),
+            stress_avg: Number(ext.stress_avg || 0),
+            weight_kg: weightKg,
+            calories: Math.round(Number(food.total_calories || 0)),
+            calorie_target: Number(t.calories || 1800),
+            protein_g: Math.round(Number(food.total_protein || 0)),
+            protein_target_g: Number(t.protein || 150),
+            carbs_g: Math.round(Number(food.total_carbs || 0)),
+            water_ml: waterMl,
+            water_target_ml: Number(t.water_ml || 3500),
+            recent_workouts: recentWorkouts
+          },
+          exercise_catalog: catalog
+        })
+      });
+
+      this._lastBrainPrescription = res;
+      this._renderWorkoutBrainOutput(res);
+    } catch (err) {
+      out.innerHTML = `<div style="padding:0.9rem;border-radius:12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:#ef4444;font-size:0.8rem;">Could not generate AI workout: ${this.escapeHtmlSafe(err?.message || err)}</div>`;
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="sparkles" style="width:15px;height:15px;"></i><span>Generate Today's Workout</span>`;
+        this.refreshIcons();
+      }
+    }
+  }
+
+  _renderWorkoutBrainOutput(res) {
+    const out = document.getElementById('fynWorkoutBrainOutput');
+    if (!out || !res) return;
+    const exCards = (res.exercises || []).map((ex, idx) => {
+      const vidMatch = this.matchExerciseVideo(ex.name);
+      const thumbHtml = vidMatch && vidMatch.videoUrl
+        ? `<div class="wp-ex-thumb" style="width:74px;height:54px;" onclick="app.openExerciseDemoModalById('${this.escapeHtmlSafe(vidMatch.id)}', '${this.escapeHtmlSafe(ex.name)}')" title="Watch form video">
+             <video src="${this.escapeHtmlSafe(vidMatch.videoUrl)}#t=0.5" preload="metadata" muted playsinline></video>
+           </div>`
+        : `<div class="wp-ex-thumb" style="width:74px;height:54px;display:flex;align-items:center;justify-content:center;color:#7dd3fc;font-size:0.65rem;font-weight:800;">FORM</div>`;
+      return `
+        <div class="fyn-brain-ex-card">
+          ${thumbHtml}
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+              <div style="font-size:0.88rem;font-weight:800;color:var(--text-primary);">${idx + 1}. ${this.escapeHtmlSafe(ex.name)}</div>
+              <div style="display:flex;align-items:center;gap:0.35rem;">
+                <span class="bevel-pill bevel-pill-blue">${ex.sets || 3} × ${ex.reps || 12} · ${ex.rest_sec || 75}s rest · RPE ${this.escapeHtmlSafe(String(ex.rpe || '8'))}</span>
+                <button type="button" class="wp-ex-swap-btn" onclick="app.openSwapExerciseModal('brain', null, ${idx})">Swap</button>
+              </div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--text-muted);font-weight:600;margin-top:2px;">Target: ${this.escapeHtmlSafe(ex.target_muscle || (vidMatch ? vidMatch.primaryMuscle : 'Primary'))}</div>
+            <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:0.3rem;line-height:1.45;"><strong>Why you need it:</strong> ${this.escapeHtmlSafe(ex.why_this_exercise || '')}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    out.innerHTML = `
+      <div class="fyn-brain-verdict">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;">
+          <strong style="font-size:0.95rem;color:var(--text-primary);">${this.escapeHtmlSafe(res.title || 'AI Prescribed Workout')}</strong>
+          <span class="bevel-pill bevel-pill-green">${this.escapeHtmlSafe(res.focus_tag || 'CALIBRATED')}</span>
+        </div>
+        <div style="font-size:0.75rem;color:#0284c7;font-weight:700;margin-bottom:0.35rem;">${this.escapeHtmlSafe(res.readiness_verdict || '')}</div>
+        <div style="color:var(--text-secondary);margin-bottom:0.35rem;"><strong>Why this workout today:</strong> ${this.escapeHtmlSafe(res.why_this_workout || '')}</div>
+        <div style="color:#10b981;font-size:0.76rem;font-weight:600;"><strong>Fuel &amp; Hydration Sync:</strong> ${this.escapeHtmlSafe(res.recovery_nutrition_sync || '')}</div>
+      </div>
+      <div>${exCards}</div>
+      <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-top:0.75rem;">
+        <button type="button" class="btn-primary" style="width:auto;padding:0.55rem 1rem;font-size:0.8rem;" onclick="app.loadBrainWorkoutToTracker()">
+          <i data-lucide="play" style="width:14px;height:14px;"></i>
+          <span>Load into Hevy Tracker</span>
+        </button>
+        <button type="button" class="btn-secondary" style="padding:0.55rem 1rem;font-size:0.8rem;border-color:rgba(56,189,248,0.5);color:#0284c7;font-weight:700;" onclick="app.sendBrainWorkoutToGarmin()">
+          <i data-lucide="watch" style="width:14px;height:14px;"></i>
+          <span>Send to Garmin Watch</span>
+        </button>
+      </div>
+    `;
+    this.refreshIcons();
+  }
+
+  loadBrainWorkoutToTracker() {
+    const p = this._lastBrainPrescription;
+    if (!p || !Array.isArray(p.exercises)) return;
+    this.startHevySession({
+      title: p.title || 'Gemini Workout Brain',
+      focus_tag: p.focus_tag || 'CALIBRATED',
+      exercises: p.exercises.map(e => `${e.name} (${e.sets || 3} sets: ${e.reps || 12} reps)`)
+    });
+    this.showToast(`Loaded "${p.title}" into Live Workout Tracker!`);
+  }
+
+  async sendBrainWorkoutToGarmin() {
+    const p = this._lastBrainPrescription;
+    if (!p || !Array.isArray(p.exercises)) return;
+    await this._pushWorkoutToGarmin(p.title, p.exercises, p.why_this_workout || 'Prescribed by FYN Gemini Workout Brain');
+  }
+
+  async sendPlanToGarmin(planId) {
+    const plans = this.allWorkoutPlans || this.getBuiltInWorkoutPlans();
+    const plan = plans.find(p => String(p.id) === String(planId));
+    if (!plan) return;
+    const exercises = (plan.exercises || []).map(line => {
+      const m = String(line).match(/(\d+)\s*sets?.*?(\d+)/i);
+      return {
+        name: String(line).split('(')[0].trim(),
+        sets: m ? Number(m[1]) : 3,
+        reps: m ? Number(m[2]) : 12,
+        rest_sec: 75
+      };
+    });
+    await this._pushWorkoutToGarmin(plan.title, exercises, plan.metabolic_effects || 'Synced from FYN Modular Split Library');
+  }
+
+  async sendActiveWorkoutToGarmin() {
+    if (!this.activeWorkout || !Array.isArray(this.activeWorkout.exercises) || !this.activeWorkout.exercises.length) {
+      this.showToast('Add at least 1 exercise to your active workout first.');
+      return;
+    }
+    const titleInput = document.getElementById('hevyActiveTitleInput');
+    const title = (titleInput?.value || this.activeWorkout.title || 'FYN Live Workout').trim();
+    const exercises = this.activeWorkout.exercises.map(ex => {
+      const setsArr = ex.sets || [];
+      const firstSet = setsArr[0] || {};
+      return {
+        name: ex.name,
+        sets: Math.max(1, setsArr.length || 3),
+        reps: Number(firstSet.reps || 12),
+        weight_kg: Number(firstSet.weight || 0) || null,
+        rest_sec: 75
+      };
+    });
+    await this._pushWorkoutToGarmin(title, exercises, 'Synced from FYN Live Workout Tracker');
+  }
+
+  async _pushWorkoutToGarmin(title, exercises, description = '') {
+    try {
+      this.showToast(`Sending "${title}" to Garmin Connect...`);
+      const schedDate = this.selectedDate || this.getTodayDateString();
+      const res = await this.apiFetch('/api/garmin/upload-workout', {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          exercises,
+          schedule: true,
+          schedule_date: schedDate,
+          description
+        })
+      });
+      this.showToast(res.message || `Sent "${title}" to Garmin Connect! Open Garmin Connect app to sync to your watch.`);
+    } catch (err) {
+      const msg = err?.message || String(err);
+      this.showToast(`Garmin upload failed: ${msg}`);
+    }
   }
 
   // ===================================================================
