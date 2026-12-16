@@ -1843,48 +1843,59 @@ body.unauth-mode #notifUnreadBadge {
   }
   .site-header {
     width: 100%;
+    padding-top: max(env(safe-area-inset-top, 0px), 8px);
   }
   .nav-wrapper {
     height: auto;
-    padding: 0.6rem 0;
+    padding: 0.45rem 0 0.5rem;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.42rem;
     width: 100%;
   }
   .brand-section {
     width: 100%;
     justify-content: space-between;
+    align-items: center;
     min-width: 0;
   }
   .header-actions {
     width: 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.28rem;
-    flex-shrink: 1;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0.35rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0;
     min-width: 0;
+  }
+  .header-actions::-webkit-scrollbar {
+    display: none;
   }
   .header-actions .btn-update-header {
-    padding: 0.34rem 0.56rem;
-    font-size: 0.7rem;
-    gap: 0.24rem;
+    padding: 0.34rem 0.62rem;
+    font-size: 0.72rem;
+    gap: 0.28rem;
     white-space: nowrap;
+    flex-shrink: 0;
   }
   .header-actions .user-pill-btn {
-    padding: 0.28rem 0.5rem;
-    font-size: 0.7rem;
+    padding: 0.28rem 0.52rem;
+    font-size: 0.72rem;
     min-width: 0;
-    max-width: 96px;
+    max-width: 110px;
+    flex-shrink: 0;
   }
   #headerUserName {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 56px;
+    max-width: 68px;
   }
   .header-actions .btn-icon-minimal {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     flex-shrink: 0;
   }
   .main-nav {
@@ -1892,8 +1903,13 @@ body.unauth-mode #notifUnreadBadge {
     width: 100%;
     flex: 1 1 100%;
     overflow-x: auto;
-    padding: 0.35rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 0.3rem;
     justify-content: flex-start;
+  }
+  .main-nav::-webkit-scrollbar {
+    display: none;
   }
   .metrics-grid-4, .subscores-grid-4, .form-grid-2, .form-grid-3,
   .workout-meta-grid-2, .reset-mode-toggle, .medical-tabs-nav,
