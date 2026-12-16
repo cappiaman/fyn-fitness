@@ -189,6 +189,16 @@ def load_garmin_client(user_id, session_token=None):
                     api = _GarminClient()
                     api.login(d)
                 except Exception as retry_err:
+                    try:
+                        api = _GarminClient()
+                        api.garth.load(d)
+                        if not getattr(api.garth.oauth2_token, "expired", True):
+                            if restored_meta and not getattr(api, "full_name", ""):
+                                api.full_name = restored_meta.get("full_name") or ""
+                                api.display_name = restored_meta.get("display_name") or ""
+                            return api
+                    except Exception:
+                        pass
                     raise RuntimeError(f"Garmin Connect is not connected / session expired ({retry_err}). Please reconnect Garmin.")
             else:
                 raise RuntimeError(f"Garmin Connect is not connected / session expired ({login_err}). Please reconnect Garmin.")
