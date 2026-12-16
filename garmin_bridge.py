@@ -781,6 +781,13 @@ def sync_garmin_days(user_id, base_date_str, num_days=2, session_token=None):
         )
         if has_any:
             pulled_days.append(day_obj)
+    try:
+        uid = canonical_uid(user_id)
+        api.garth.dump(_token_dir(uid))
+        if session_token:
+            _sync_tokens_to_supabase(uid, session_token, getattr(api, "display_name", "") or "", getattr(api, "full_name", "") or "")
+    except Exception:
+        pass
     return {
         "success": True,
         "full_name": getattr(api, "full_name", "") or getattr(api, "display_name", "") or "",
