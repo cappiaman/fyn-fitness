@@ -7001,7 +7001,12 @@ Independently test and verify EVERY calculation in FYN's report above against cl
 
     try {
       const mealTypeEl = document.getElementById('feMealTypeSelect');
-      const mealType = mealTypeEl ? mealTypeEl.value : 'Lunch';
+      const mealTimeId = scope === 'quick' ? 'qRecipeMealTime' : 'recipeLabMealTime';
+    const mealTimeVal = document.getElementById(mealTimeId)?.value || '';
+    const derivedSlot = window.FYN_NUTRITION_ENGINE?.deriveMealTypeFromTimestamp
+      ? window.FYN_NUTRITION_ENGINE.deriveMealTypeFromTimestamp(mealTimeVal || new Date())
+      : 'Lunch';
+    const mealType = (mealTypeEl && mealTypeEl.value) ? mealTypeEl.value : derivedSlot;
       const rawImg = (containerId === 'universalFieldsContainer')
         ? (this.currentUniversalScan?.rawImage || '')
         : (this.pendingImages.food || '');
@@ -10961,7 +10966,12 @@ Independently test and verify EVERY calculation in FYN's report above against cl
     const resultsContainer = document.getElementById(resultsContainerId);
 
     const voiceText = (transcriptEl ? transcriptEl.value : '').trim();
-    const mealType = mealTypeEl ? mealTypeEl.value : 'Lunch';
+    const mealTimeId = scope === 'quick' ? 'qRecipeMealTime' : 'recipeLabMealTime';
+    const mealTimeVal = document.getElementById(mealTimeId)?.value || '';
+    const derivedSlot = window.FYN_NUTRITION_ENGINE?.deriveMealTypeFromTimestamp
+      ? window.FYN_NUTRITION_ENGINE.deriveMealTypeFromTimestamp(mealTimeVal || new Date())
+      : 'Lunch';
+    const mealType = (mealTypeEl && mealTypeEl.value) ? mealTypeEl.value : derivedSlot;
 
     if (!images.length && !voiceText) {
       alert('Please upload at least one ingredient packaging photo or speak/type your recipe explanation.');

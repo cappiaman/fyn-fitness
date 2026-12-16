@@ -1306,7 +1306,30 @@
     };
   }
 
-  function computeDeterministicMealFromLineItems(rawLineItems, voiceText = '', defaultMealType = 'Lunch', options = {}) {
+  function deriveMealTypeFromTimestamp(timeOrDate = null) {
+    let hours = null;
+    let mins = 0;
+    if (typeof timeOrDate === 'string' && timeOrDate.trim()) {
+      const m = timeOrDate.trim().match(/(\d{1,2}):(\d{2})/);
+      if (m) {
+        hours = parseInt(m[1], 10);
+        mins = parseInt(m[2], 10);
+      }
+    }
+    if (hours === null || isNaN(hours)) {
+      const d = timeOrDate instanceof Date ? timeOrDate : (timeOrDate ? new Date(timeOrDate) : new Date());
+      const valid = !isNaN(d.getTime()) ? d : new Date();
+      hours = valid.getHours();
+      mins = valid.getMinutes();
+    }
+    const totalMin = hours * 60 + mins;
+    if (totalMin >= 5 * 60 && totalMin <= 11 * 60 + 59) return 'Breakfast';
+    if (totalMin >= 12 * 60 && totalMin <= 16 * 60 + 59) return 'Lunch';
+    if (totalMin >= 17 * 60 && totalMin <= 19 * 60 + 29) return 'Snack';
+    return 'Dinner';
+  }
+
+  function computeDeterministicMealFromLineItems(rawLineItems, voiceText = '', defaultMealType = '', options = {}) {
     const hasLabelImages = !!options.hasLabelImages;
     const modelSource = options.source || 'ifct-usda-clinical-engine';
     const voiceClean = String(voiceText || '').trim();
@@ -1346,8 +1369,8 @@
     let rawCal = 0, rawP = 0, rawC = 0, rawF = 0, rawFib = 0;
 
     for (const rawIt of items) {
-      const origName = String(rawIt.name || rawIt.ingredient || '').trim();
-      let matched = matchLocalClinicalFood(origName);
+      const origName = String(rawIt.canonical_food_key || rawIt.raw_phrase || rawIt.name || rawIt.ingredient || '').trim();
+      let matched = matchLocalClinicalFood(origName) || (rawIt.raw_phrase ? matchLocalClinicalFood(rawIt.raw_phrase) : null);
       if (hasSpokenChilliSauce && /\bgarlic\s+sauce\b/i.test(origName)) {
         matched = FYN_CLINICAL_FOODS.find(f => f.id === 'chilli_sauce') || matched;
       }
@@ -1357,7 +1380,7 @@
       if (spokenOverride && spokenOverride.weight_g > 0) {
         grams = spokenOverride.weight_g;
       } else if (!(grams > 0)) {
-        const parsedIng = parseExplicitQtyUnit(rawIt.quantity || '');
+        const parsedIng = parseExplicitQtyUnit(rawIt.quantity || rawIt.raw_phrase || '');
         if (parsedIng) {
           const effUnit = parsedIng.unit || (matched?.unitG?.g && parsedIng.num > 8 ? 'g' : (matched?.defaultUnit || 'g'));
           grams = resolveGramWeight(matched || { unitG: {} }, parsedIng.num, effUnit);
@@ -1368,8 +1391,33 @@
         }
       }
 
-      const useLocalCalibratedPer100 = matched && !hasLabelImages && !/label|packag|ocr/i.test(String(rawIt.source || ''));
-      const rawPer100 = useLocalCalibratedPer100 ? {
+      const expOv = rawIt.explicit_override;
+      const hasExplicitMacroOv = Boolean(expOv && expOv.is_explicit && grams > 0 && expOv.kcal != null);
+      const fb = rawIt.fallback_per_100g || {};
+      const fbMicros = fb.micros || {};
+      const mappedFbMicros = {
+        ca: Number(fbMicros.ca_mg ?? 0),
+        fe: Number(fbMicros.fe_mg ?? 0),
+        mg: Number(fbMicros.mg_mg ?? 0),
+        zn: Number(fbMicros.zn_mg ?? 0),
+        na: Number(fbMicros.na_mg ?? 0),
+        k: Number(fbMicros.k_mg ?? 0),
+        phos: Number(fbMicros.phos_mg ?? 0),
+        chol: Number(fbMicros.chol_mg ?? 0),
+        b12: Number(fbMicros.b12_mcg ?? 0),
+        vitd: Number(fbMicros.vitd_iu ?? 0)
+      };
+
+      const useLocalCalibratedPer100 = !hasExplicitMacroOv && matched && !hasLabelImages && !/label|packag|ocr/i.test(String(rawIt.source || ''));
+      const rawPer100 = hasExplicitMacroOv ? {
+        name: origName || rawIt.raw_phrase || 'Custom Ingredient',
+        grams,
+        kcal_per_100g: (Number(expOv.kcal || 0) * 100) / grams,
+        protein_per_100g: (Number(expOv.protein_g || 0) * 100) / grams,
+        carbs_per_100g: (Number(expOv.carbs_g || 0) * 100) / grams,
+        fat_per_100g: (Number(expOv.fat_g || 0) * 100) / grams,
+        fiber_per_100g: (Number(expOv.fiber_g || 0) * 100) / grams
+      } : (useLocalCalibratedPer100 ? {
         name: origName || matched.name,
         grams,
         kcal_per_100g: matched.per100.cal,
@@ -1380,18 +1428,19 @@
       } : {
         name: origName,
         grams,
-        kcal_per_100g: rawIt.kcal_per_100g ?? rawIt.per100?.cal ?? (grams > 0 ? (Number(rawIt.calories || 0) * 100) / grams : 0),
-        protein_per_100g: rawIt.protein_per_100g ?? rawIt.per100?.p ?? (grams > 0 ? (Number(rawIt.protein || 0) * 100) / grams : 0),
-        carbs_per_100g: rawIt.carbs_per_100g ?? rawIt.per100?.c ?? (grams > 0 ? (Number(rawIt.carbs || 0) * 100) / grams : 0),
-        fat_per_100g: rawIt.fat_per_100g ?? rawIt.per100?.f ?? (grams > 0 ? (Number(rawIt.fat || 0) * 100) / grams : 0),
-        fiber_per_100g: rawIt.fiber_per_100g ?? rawIt.per100?.fib ?? (grams > 0 ? (Number(rawIt.fiber || 0) * 100) / grams : 0)
-      };
+        kcal_per_100g: fb.kcal ?? rawIt.kcal_per_100g ?? rawIt.per100?.cal ?? (grams > 0 ? (Number(rawIt.calories || 0) * 100) / grams : 0),
+        protein_per_100g: fb.protein_g ?? rawIt.protein_per_100g ?? rawIt.per100?.p ?? (grams > 0 ? (Number(rawIt.protein || 0) * 100) / grams : 0),
+        carbs_per_100g: fb.net_carbs_g ?? rawIt.carbs_per_100g ?? rawIt.per100?.c ?? (grams > 0 ? (Number(rawIt.carbs || 0) * 100) / grams : 0),
+        fat_per_100g: fb.fat_g ?? rawIt.fat_per_100g ?? rawIt.per100?.f ?? (grams > 0 ? (Number(rawIt.fat || 0) * 100) / grams : 0),
+        fiber_per_100g: fb.fiber_g ?? rawIt.fiber_per_100g ?? rawIt.per100?.fib ?? (grams > 0 ? (Number(rawIt.fiber || 0) * 100) / grams : 0)
+      });
 
       const capped = validateLineItemPer100(rawPer100);
       lineItems.push(capped);
 
       const mergedPer100 = {
         ...(matched?.per100 || {}),
+        ...mappedFbMicros,
         ...(rawIt.per100 || {}),
         cal: capped.kcal_per_100g,
         p: capped.protein_per_100g,
@@ -1438,19 +1487,23 @@
       microsSum.phosphorus_mg = 120; microsSum.iron_mg = 1.4; microsSum.magnesium_mg = 28; microsSum.zinc_mg = 1.0;
     }
 
-    let mType = defaultMealType;
+    let mType = defaultMealType && defaultMealType !== 'auto'
+      ? defaultMealType
+      : deriveMealTypeFromTimestamp(options?.mealTime || options?.timestamp || new Date());
     if (/\bbreakfast\b/.test(vtLower)) mType = 'Breakfast';
     else if (/\bsnack\b/.test(vtLower)) mType = 'Snack';
     else if (/\bdinner\b/.test(vtLower)) mType = 'Dinner';
     else if (/\blunch\b/.test(vtLower)) mType = 'Lunch';
 
     const nonWaterNames = finalItems.filter(x => x.ingredient !== 'Plain Drinking Water').map(x => x.ingredient);
-    let dishTitle = meta.detectedDishTitle || 'Homestyle Balanced Meal';
-    if (!meta.detectedDishTitle) {
+    let dishTitle = meta.detectedDishTitle || '';
+    if (!dishTitle) {
       if (nonWaterNames.length === 1) {
-        dishTitle = finalItems.some(x => x.ingredient === 'Plain Drinking Water') ? `${nonWaterNames[0]} Water` : `${nonWaterNames[0]} Portion`;
+        dishTitle = finalItems.some(x => x.ingredient === 'Plain Drinking Water') ? `${nonWaterNames[0]} Water` : nonWaterNames[0];
       } else if (nonWaterNames.length >= 2) {
-        dishTitle = `${nonWaterNames.slice(0, 2).join(' & ')}${nonWaterNames.length > 2 ? ' Balanced Meal' : ''}`;
+        dishTitle = nonWaterNames.slice(0, 3).join(' & ');
+      } else {
+        dishTitle = 'Custom Meal';
       }
     }
 
@@ -1567,18 +1620,33 @@ CRITICAL RULES:
 4. Never output verbs or sentence fragments ("HAD SALAD", "I had", "coated in").
 5. Preserve coating starches like cornflour (~381 kcal, 91.3g carbs/100g). Treat Indian/Indo-Chinese "chilli sauce" and "ginger garlic paste" as low-fat (~95 kcal, 0.6g fat/100g), NEVER high-fat mayo garlic toum.
 
-Respond ONLY with a valid JSON array matching this exact schema (no wrapper object, no meal totals, no markdown):
-[
-  {
-    "name": string,
-    "grams": number,
-    "kcal_per_100g": number,
-    "protein_per_100g": number,
-    "carbs_per_100g": number,
-    "fat_per_100g": number,
-    "fiber_per_100g": number
-  }
-]`;
+Respond ONLY with a valid JSON object matching this exact schema (NEVER output summed meal calories or summed meal macros, no markdown):
+{
+  "items": [
+    {
+      "raw_phrase": "string",
+      "canonical_food_key": "string",
+      "grams": 0,
+      "state": "raw | cooked | dry | boiled | as_packaged",
+      "explicit_override": {
+        "is_explicit": false,
+        "kcal": null,
+        "protein_g": null,
+        "carbs_g": null,
+        "fat_g": null,
+        "fiber_g": null
+      },
+      "fallback_per_100g": {
+        "kcal": 0,
+        "protein_g": 0,
+        "net_carbs_g": 0,
+        "fat_g": 0,
+        "fiber_g": 0,
+        "micros": { "ca_mg": 0, "fe_mg": 0, "mg_mg": 0, "zn_mg": 0, "na_mg": 0, "k_mg": 0, "phos_mg": 0, "chol_mg": 0, "b12_mcg": 0, "vitd_iu": 0 }
+      }
+    }
+  ]
+}`;
         parts.push({ text: prompt });
         for (const img of (images || [])) {
           let b64 = typeof img === 'string' ? img : (img.data || '');
@@ -1610,7 +1678,7 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
             const raw = resJson.candidates?.[0]?.content?.parts?.[0]?.text || '';
             const cleanJson = raw.replace(/^```json\s*|\s*```$/g, '').trim();
             const parsed = JSON.parse(cleanJson);
-            const rawArray = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.line_items) ? parsed.line_items : (Array.isArray(parsed?.ingredients_breakdown) ? parsed.ingredients_breakdown : null));
+            const rawArray = Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.line_items) ? parsed.line_items : (Array.isArray(parsed?.ingredients_breakdown) ? parsed.ingredients_breakdown : null)));
             if (Array.isArray(rawArray) && rawArray.length > 0) {
               const deterministic = computeDeterministicMealFromLineItems(rawArray, voiceClean, defaultMealType, {
                 hasLabelImages,
@@ -1995,6 +2063,7 @@ Respond ONLY with a valid JSON array:
     splitNutritionClauses,
     reconcileRecipeWithVoiceAndDb,
     parseVoiceAndLabelsClient,
+    deriveMealTypeFromTimestamp,
     computeClinicalNutritionTargets,
     callGeminiText,
     testGeminiConnection

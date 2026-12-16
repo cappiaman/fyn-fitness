@@ -4369,13 +4369,6 @@ function matchMasterGroceryItem(rawName = '') {
 
 async function deductGroceryInSupabase(sb, activeUserId, userScope, dishName, rawItems = [], explicitDeduct = []) {
   let toDeduct = Array.isArray(explicitDeduct) && explicitDeduct.length > 0 ? explicitDeduct : [];
-  if (toDeduct.length === 0) {
-    const dnLow = (dishName || '').toLowerCase().trim();
-    const matchedRecipe = window.FYN_GO_TO_RECIPES.find(r =>
-      r.name.toLowerCase() === dnLow || dnLow.includes(r.name.toLowerCase()) || (r.alias || []).some(a => dnLow.includes(a))
-    );
-    if (matchedRecipe) toDeduct = matchedRecipe.ingredients || [];
-  }
   if (toDeduct.length === 0 && Array.isArray(rawItems) && rawItems.length > 0) {
     toDeduct = rawItems.map(it => ({
       name: it.name || it.ingredient || '',
