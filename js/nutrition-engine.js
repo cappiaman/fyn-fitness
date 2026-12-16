@@ -86,6 +86,12 @@
       per100: { cal: 147, p: 12.6, c: 0.8, f: 9.9, fib: 0.0, na: 142, k: 138, ca: 56, phos: 198, fe: 1.75, mg: 12, zn: 1.29, chol: 372, b12: 1.1, vitd: 82, sat: 3.1, unsat: 6.2, omega3: 0.08 }
     },
     {
+      id: 'chicken_thigh', name: 'Chicken Thigh (Boneless, Skinless, Raw)', category: 'Eggs & Poultry',
+      kw: ['raw boneless skinless chicken thigh', 'boneless skinless chicken thigh', 'boneless chicken thigh', 'chicken thigh', 'chicken thighs', 'chicken tikka', 'garlic tikka'],
+      unitG: { g: 1, pcs: 120, piece: 120, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 120, p: 19.6, c: 0.0, f: 4.1, fib: 0.0, na: 84, k: 240, ca: 10, phos: 180, fe: 0.9, mg: 23, zn: 1.9, chol: 83, b12: 0.4, vitd: 5, sat: 1.1, unsat: 2.7, omega3: 0.04 }
+    },
+    {
       id: 'chicken', name: 'Chicken Breast (Cooked)', category: 'Eggs & Poultry',
       kw: ['chicken breast', 'grilled chicken', 'boiled chicken', 'chicken', 'murgh'],
       unitG: { g: 1, pcs: 150, piece: 150, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
@@ -949,10 +955,17 @@
   }
 
   function splitNutritionClauses(rawText, skipPreambleExtract = false) {
-    const bodyText = skipPreambleExtract ? String(rawText || '') : extractContainerDishMeta(rawText).cleanedBody;
+    let bodyText = skipPreambleExtract ? String(rawText || '') : extractContainerDishMeta(rawText).cleanedBody;
+    // If prompt has a title/summary line ending with ":" followed by bulleted ingredients, drop the title summary line to avoid double-counting
+    if (/\n\s*[-•*]/.test(bodyText)) {
+      bodyText = bodyText.replace(/^[^\n]*\b(?:total\s+(?:raw|cooked|marinated)?\s*weight|ingredients?|recipe|breakdown)\b[^\n]*:\s*\n/i, '');
+    }
     const clean = bodyText
-      .replace(/\b(?:note\s*:|do\s+not\b|don'?t\b)[^\n]*/gi, ' ')
-      .replace(/\b(?:no|without|avoid|exclude|zero|skip)\s+(?:added\s+)?(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)\b/gi, ' ');
+      .replace(/\(\s*(?:not|no|without|zero|avoid|exclude)\b[^)]*\)/gi, ' ')
+      .replace(/\b(?:note|cooking\s*method)\s*:[^\n]*/gi, ' ')
+      .replace(/\b(?:do\s+not|don'?t)\b[^\n]*/gi, ' ')
+      .replace(/\b(?:no|without|avoid|exclude|zero|skip)\s+(?:(?:extra|additional|added)\s+)*(?:(?:milk|sugar|dairy|sweeteners?|toppings?|oil|ghee|butter|rice|bread|paneer|tofu|cheese|egg\s*whites?|whole\s*eggs?|eggs?|nuts?|honey|cream)(?:\s*(?:,|or|and|\/)\s*)?)+/gi, ' ')
+      .replace(/\d+(?:\.\d+)?\s*(?:grms?|grams?|gms?|gm|g)\s+[^(\n]*?\b(?:marinade|dressing|sauce|seasoning)\s*\(([^)]+)\)/gi, '$1');
 
     const wordMap = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', half: '0.5' };
     let norm = clean
