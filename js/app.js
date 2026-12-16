@@ -2075,10 +2075,35 @@ class FYNApp {
       }
 
       this.renderAuditBreakdownTable(audit);
+      this.restoreSavedMedicalVerificationReport();
     } catch (err) {
       console.error('Failed to load AI Audit:', err);
     }
     this.refreshIcons();
+  }
+
+  _getMedicalVerificationStorageKey(dateStr = null) {
+    const uid = this.currentUser?.id || 'guest';
+    const d = dateStr || this.selectedDate || this.getTodayDateString();
+    return `fyn_medical_audit_${uid}_${d}`;
+  }
+
+  restoreSavedMedicalVerificationReport() {
+    const outEl = document.getElementById('reportDeepAiOutput');
+    if (!outEl) return;
+    try {
+      const raw = localStorage.getItem(this._getMedicalVerificationStorageKey());
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && saved.html) {
+          outEl.style.display = 'block';
+          outEl.innerHTML = saved.html;
+          return;
+        }
+      }
+    } catch {}
+    outEl.style.display = 'none';
+    outEl.innerHTML = '';
   }
 
   async runAiAudit() {
@@ -2088,8 +2113,11 @@ class FYNApp {
         method: 'POST',
         body: { date: this.selectedDate }
       });
-      this.loadAiAudit();
-      this.showToast('AI Audit updated with latest telemetry!');
+      await this.loadAiAudit();
+      if (this.getConfiguredGeminiKey()) {
+        await this.runDeepReportAiAnalysis();
+      }
+      this.showToast('AI Audit & Medical Verification updated!');
     } catch (err) {
       alert('AI Audit error: ' + err.message);
     }
@@ -3032,16 +3060,28 @@ class FYNApp {
 
     if (outEl) {
       outEl.style.display = 'block';
-      outEl.innerHTML = `<span style="color: var(--gold-dark); font-weight: 700;">Analyzing your full meals, ingredients, micros, sleep, and heart rate with Gemini...</span>`;
+      outEl.innerHTML = `<span style="color: var(--gold-dark); font-weight: 700;">Auditing all FYN calculations, macros, micros, sleep, and heart rate against clinical medical standards with Gemini...</span>`;
     }
     if (btn) btn.disabled = true;
 
     try {
       if (key && window.FYN_NUTRITION_ENGINE?.callGeminiText) {
-        const res = await window.FYN_NUTRITION_ENGINE.callGeminiText(dossier, key, {
-          systemInstruction: 'You are FYN Clinical Performance & Indian Nutrition Specialist. Be concrete, cite the user exact food weights, macro gaps, micronutrient gaps, Resting HR / All-Day HR / HRV, sleep stages, and give specific next-day meal quantities in grams without vague fluff.',
-          temperature: 0.25,
-          maxOutputTokens: 1600
+        const verificationPrompt = `${dossier}
+
+MANDATORY MEDICAL-STANDARD CALCULATION AUDIT TASK:
+Independently test and verify EVERY calculation in FYN's report above against clinical/medical standards (ICMR-NIN 2020, IFCT-2017, USDA DRI, AHA, WHO, ACSM/ISSN):
+1. **VERDICT:** Start with either "✅ FYN REPORT VERIFIED ACCURATE (Medical Standards)" or "⚠️ CALCULATION / TARGET DISCREPANCY FOUND" and state why.
+2. **Atwater Macro & Calorie Math Test:** Compute (Protein×4 + Carbs×4 + Fat×9) vs FYN's reported total calories. Confirm whether meal sums and ingredient weights match within ±5%, and flag any math error.
+3. **Protein, Deficit & Target Safety Test:** Check protein (g/kg vs reference weight), calorie target safety vs BMR/TDEE, and fat/carb balance.
+4. **Micronutrient, Fiber & Hydration Check:** Verify fiber (14g/1,000 kcal, min 25g), sodium (≤2,000–2,300 mg), potassium, iron, calcium, magnesium, zinc, Vit D, B12, Omega-3, and water (35 ml/kg + sweat).
+5. **Cardio, Sleep & Recovery Check:** Verify Resting HR, SpO2, Sleep duration/stages, and step/burn load.
+6. **Actionable Corrections / Next-Day Clinical Plan:** Exact adjustments in grams/ml if anything is off.`;
+
+        const res = await window.FYN_NUTRITION_ENGINE.callGeminiText(verificationPrompt, key, {
+          systemInstruction: 'You are FYN Independent Medical-Standard Auditor & Clinical Nutritionist. Test every single calculation in the FYN daily report rigorously. State clearly whether the FYN report is medically accurate or if any formula/number has a discrepancy, citing exact numbers.',
+          temperature: 0.15,
+          maxOutputTokens: 1800,
+          timeoutMs: 15000
         });
         if (res.ok && res.text) {
           this.updateGeminiStatusBadges(true, res.model);
@@ -3049,9 +3089,13 @@ class FYNApp {
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
             .replace(/\n/g, '<br>');
+          const html = `<div style="font-size: 0.74rem; font-weight: 700; color: #059669; margin-bottom: 0.55rem;">✓ Everyday Medical-Standard Verification Report — Gemini (${res.model})</div><div>${formatted}</div>`;
           if (outEl) {
-            outEl.innerHTML = `<div style="font-size: 0.74rem; font-weight: 700; color: #059669; margin-bottom: 0.55rem;">✓ Live Google Gemini Analysis (${res.model})</div><div>${formatted}</div>`;
+            outEl.innerHTML = html;
           }
+          try {
+            localStorage.setItem(this._getMedicalVerificationStorageKey(), JSON.stringify({ html, model: res.model, savedAt: new Date().toISOString() }));
+          } catch {}
           if (btn) btn.disabled = false;
           return;
         }
@@ -3059,7 +3103,11 @@ class FYNApp {
       }
 
       if (outEl && snap) {
-        outEl.innerHTML = this._buildLocalClinicalDeepReview(snap);
+        const localHtml = this._buildLocalClinicalDeepReview(snap);
+        outEl.innerHTML = localHtml;
+        try {
+          localStorage.setItem(this._getMedicalVerificationStorageKey(), JSON.stringify({ html: localHtml, model: 'clinical-fallback', savedAt: new Date().toISOString() }));
+        } catch {}
       }
     } catch (e) {
       if (outEl && snap) {

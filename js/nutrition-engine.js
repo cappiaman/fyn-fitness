@@ -1746,11 +1746,13 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
     'gemini-3.8-flash'
   ];
 
-  async function callGeminiText(promptText, geminiKey, { systemInstruction = '', temperature = 0.25, maxOutputTokens = 1400 } = {}) {
+  async function callGeminiText(promptText, geminiKey, { systemInstruction = '', temperature = 0.25, maxOutputTokens = 1400, timeoutMs = 12000 } = {}) {
     const key = String(geminiKey || '').trim();
     if (!key) return { ok: false, error: 'No Gemini API key configured.' };
     let lastError = 'Gemini request failed.';
-    for (const modelName of ACTIVE_GEMINI_MODELS) {
+    for (const modelName of ACTIVE_GEMINI_MODELS.slice(0, 2)) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const tId = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
       try {
         const body = {
           contents: [{ role: 'user', parts: [{ text: promptText }] }],
@@ -1762,7 +1764,8 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
+          body: JSON.stringify(body),
+          ...(ctrl ? { signal: ctrl.signal } : {})
         });
         if (res.ok) {
           const json = await res.json();
@@ -1774,7 +1777,9 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
           if (res.status === 400 || res.status === 401 || res.status === 403) break;
         }
       } catch (e) {
-        lastError = e?.message || String(e);
+        lastError = e?.name === 'AbortError' ? `Timed out after ${Math.round(timeoutMs / 1000)}s on ${modelName}` : (e?.message || String(e));
+      } finally {
+        if (tId) clearTimeout(tId);
       }
     }
     return { ok: false, error: lastError };
