@@ -86,14 +86,30 @@
       per100: { cal: 147, p: 12.6, c: 0.8, f: 9.9, fib: 0.0, na: 142, k: 138, ca: 56, phos: 198, fe: 1.75, mg: 12, zn: 1.29, chol: 372, b12: 1.1, vitd: 82, sat: 3.1, unsat: 6.2, omega3: 0.08 }
     },
     {
+      id: 'chicken_thigh_cooked', name: 'Chicken Thigh (Boneless, Cooked)', category: 'Eggs & Poultry',
+      canonicalKey: 'chicken_thigh_boneless_cooked',
+      kw: ['cooked chicken thigh', 'grilled chicken thigh', 'roasted chicken thigh', 'air-fried chicken thigh'],
+      unitG: { g: 1, pcs: 100, piece: 100, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 195, p: 25.0, c: 0.0, f: 10.2, fib: 0.0, na: 92, k: 250, ca: 12, phos: 195, fe: 1.0, mg: 25, zn: 2.1, chol: 95, b12: 0.45, vitd: 5, sat: 2.8, unsat: 6.5, omega3: 0.05 }
+    },
+    {
       id: 'chicken_thigh', name: 'Chicken Thigh (Boneless, Skinless, Raw)', category: 'Eggs & Poultry',
+      canonicalKey: 'chicken_thigh_boneless_raw',
       kw: ['raw boneless skinless chicken thigh', 'boneless skinless chicken thigh', 'boneless chicken thigh', 'chicken thigh', 'chicken thighs', 'chicken tikka', 'garlic tikka'],
       unitG: { g: 1, pcs: 120, piece: 120, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
-      per100: { cal: 120, p: 19.6, c: 0.0, f: 4.1, fib: 0.0, na: 84, k: 240, ca: 10, phos: 180, fe: 0.9, mg: 23, zn: 1.9, chol: 83, b12: 0.4, vitd: 5, sat: 1.1, unsat: 2.7, omega3: 0.04 }
+      per100: { cal: 144, p: 19.6, c: 0.0, f: 7.1, fib: 0.0, na: 84, k: 240, ca: 10, phos: 180, fe: 0.9, mg: 23, zn: 1.9, chol: 83, b12: 0.4, vitd: 5, sat: 1.9, unsat: 4.5, omega3: 0.04 }
+    },
+    {
+      id: 'chicken_raw', name: 'Chicken Breast (Raw)', category: 'Eggs & Poultry',
+      canonicalKey: 'chicken_breast_raw',
+      kw: ['raw chicken breast', 'raw boneless chicken breast', 'marinated chicken breast', 'raw chicken'],
+      unitG: { g: 1, pcs: 150, piece: 150, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 120, p: 22.5, c: 0.0, f: 2.6, fib: 0.0, na: 65, k: 250, ca: 12, phos: 210, fe: 0.9, mg: 27, zn: 0.9, chol: 73, b12: 0.3, vitd: 5, sat: 0.7, unsat: 1.6, omega3: 0.04 }
     },
     {
       id: 'chicken', name: 'Chicken Breast (Cooked)', category: 'Eggs & Poultry',
-      kw: ['chicken breast', 'grilled chicken', 'boiled chicken', 'chicken', 'murgh'],
+      canonicalKey: 'chicken_breast_cooked',
+      kw: ['cooked boneless chicken breast', 'cooked chicken breast', 'chicken breast', 'grilled chicken', 'boiled chicken', 'air-fried boneless chicken breast', 'chicken', 'murgh'],
       unitG: { g: 1, pcs: 150, piece: 150, serving: 100 }, defaultQty: 100, defaultUnit: 'g',
       per100: { cal: 165, p: 31.0, c: 0.0, f: 3.6, fib: 0.0, na: 74, k: 256, ca: 15, phos: 228, fe: 1.04, mg: 29, zn: 1.0, chol: 85, b12: 0.34, vitd: 5, sat: 1.0, unsat: 2.3, omega3: 0.05 }
     },
@@ -130,8 +146,22 @@
       per100: { cal: 250, p: 8.5, c: 46.0, f: 3.2, fib: 5.0, na: 450, k: 180, ca: 75, phos: 130, fe: 2.5, mg: 48, zn: 1.1, chol: 0, b12: 0, vitd: 0, sat: 0.6, unsat: 2.2, omega3: 0.08 }
     },
     {
+      id: 'protein_chef_bread', name: 'Protein Chef 5 Superfoods Bread', category: 'Grains & Breads',
+      canonicalKey: 'protein_chef_5_superfoods_bread',
+      kw: ['protein chef 5 superfoods bread', 'protein chef bread', '5 superfoods bread', 'protein chef'],
+      unitG: { g: 1, slice: 36, pcs: 36 }, defaultQty: 108, defaultUnit: 'g',
+      per100: { cal: 268, p: 24.5, c: 37.0, f: 4.2, fib: 7.4, na: 420, k: 240, ca: 95, phos: 180, fe: 3.2, mg: 65, zn: 1.5, chol: 0, b12: 0, vitd: 0, sat: 0.7, unsat: 3.1, omega3: 0.4 }
+    },
+    {
+      id: 'makki_atta', name: 'Makki Ka Atta (Maize Flour)', category: 'Grains & Breads',
+      canonicalKey: 'cornflour_makki_atta',
+      kw: ['makki ka atta', 'makki atta', 'makki flour', 'maize flour', 'cornmeal'],
+      unitG: { g: 1, tbsp: 8, tsp: 3 }, defaultQty: 15, defaultUnit: 'g',
+      per100: { cal: 365, p: 4.0, c: 82.0, f: 1.5, fib: 3.5, na: 12, k: 220, ca: 10, phos: 150, fe: 2.0, mg: 85, zn: 1.2, chol: 0, b12: 0, vitd: 0, sat: 0.2, unsat: 1.1, omega3: 0.02 }
+    },
+    {
       id: 'cornflour', name: 'Cornflour / Cornstarch', category: 'Grains & Breads',
-      kw: ['cornstarch', 'corn starch', 'cornflour', 'corn flour', 'makki ka atta', 'arrowroot'],
+      kw: ['cornstarch', 'corn starch', 'cornflour', 'corn flour', 'arrowroot'],
       unitG: { g: 1, tbsp: 8, tsp: 3 }, defaultQty: 15, defaultUnit: 'g',
       per100: { cal: 381, p: 0.3, c: 91.3, f: 0.1, fib: 0.9, na: 9, k: 3, ca: 2, phos: 13, fe: 0.47, mg: 3, zn: 0.06, chol: 0, b12: 0, vitd: 0, sat: 0.01, unsat: 0.05, omega3: 0.0 }
     },
@@ -155,9 +185,17 @@
     },
     {
       id: 'soya', name: 'Soya Chunks (Boiled)', category: 'Legumes & Plant Protein',
-      kw: ['soya chunks', 'soya chunk', 'soy chunks', 'soy chunk', 'nutrela', 'soya'],
+      canonicalKey: 'soya_chunks_boiled',
+      kw: ['soya chunks (boiled)', 'soya chunks boiled', 'boiled soya chunks', 'soaked soya chunks', 'cooked soya chunks', 'boiled soy chunks', 'soya boiled'],
       unitG: { g: 1, cup: 100, bowl: 100 }, defaultQty: 100, defaultUnit: 'g',
-      per100: { cal: 115, p: 17.5, c: 11.0, f: 0.2, fib: 4.3, na: 12, k: 560, ca: 115, phos: 215, fe: 6.7, mg: 95, zn: 1.8, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.14, omega3: 0.02 }
+      per100: { cal: 115, p: 17.3, c: 6.7, f: 0.2, fib: 4.3, na: 12, k: 560, ca: 115, phos: 215, fe: 6.7, mg: 95, zn: 1.8, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.14, omega3: 0.02 }
+    },
+    {
+      id: 'soya_dry', name: 'Soya Chunks (Dry)', category: 'Legumes & Plant Protein',
+      canonicalKey: 'soya_chunks_dry',
+      kw: ['dry soya chunks', 'soya chunks dry', 'raw soya chunks', 'soya chunks', 'soya chunk', 'soy chunks', 'soy chunk', 'nutrela', 'soya'],
+      unitG: { g: 1, cup: 50, bowl: 50 }, defaultQty: 50, defaultUnit: 'g',
+      per100: { cal: 345, p: 52.0, c: 20.0, f: 0.5, fib: 13.0, na: 36, k: 1680, ca: 345, phos: 645, fe: 20.0, mg: 285, zn: 5.4, chol: 0, b12: 0, vitd: 0, sat: 0.1, unsat: 0.4, omega3: 0.05 }
     },
     {
       id: 'tofu', name: 'Tofu (Firm / Silken)', category: 'Legumes & Plant Protein',
@@ -332,10 +370,18 @@
       per100: { cal: 34, p: 2.8, c: 6.6, f: 0.4, fib: 2.6, na: 33, k: 316, ca: 47, phos: 66, fe: 0.73, mg: 21, zn: 0.41, chol: 0, b12: 0, vitd: 0, sat: 0.04, unsat: 0.2, omega3: 0.02 }
     },
     {
+      id: 'sarson_greens', name: 'Sarson Greens (Mustard Greens)', category: 'Vegetables',
+      canonicalKey: 'sarson_palak_greens_raw',
+      kw: ['sarson greens', 'sarson saag', 'sarson', 'mustard greens', 'saag'],
+      unitG: { g: 1, cup: 30, bowl: 100 }, defaultQty: 100, defaultUnit: 'g',
+      per100: { cal: 25, p: 2.8, c: 2.0, f: 0.4, fib: 2.6, na: 25, k: 384, ca: 115, phos: 58, fe: 1.6, mg: 32, zn: 0.25, chol: 0, b12: 0, vitd: 0, sat: 0.03, unsat: 0.2, omega3: 0.1 }
+    },
+    {
       id: 'spinach', name: 'Spinach (Palak)', category: 'Vegetables',
+      canonicalKey: 'sarson_palak_greens_raw',
       kw: ['spinach', 'palak'],
       unitG: { g: 1, cup: 30, bowl: 100 }, defaultQty: 100, defaultUnit: 'g',
-      per100: { cal: 23, p: 2.9, c: 3.6, f: 0.4, fib: 2.2, na: 79, k: 558, ca: 99, phos: 49, fe: 2.71, mg: 79, zn: 0.53, chol: 0, b12: 0, vitd: 0, sat: 0.06, unsat: 0.2, omega3: 0.14 }
+      per100: { cal: 25, p: 2.8, c: 2.0, f: 0.4, fib: 2.6, na: 79, k: 558, ca: 99, phos: 49, fe: 2.71, mg: 79, zn: 0.53, chol: 0, b12: 0, vitd: 0, sat: 0.06, unsat: 0.2, omega3: 0.14 }
     },
     {
       id: 'beetroot', name: 'Beetroot', category: 'Vegetables',
@@ -488,35 +534,155 @@
     return isProteinPowder || isDrySoya;
   }
 
+  const VERIFIED_FOODS_PER_100G = {
+    chicken_breast_cooked: { kcal: 165, protein_g: 31.0, net_carbs_g: 0, fat_g: 3.6, fiber_g: 0 },
+    chicken_breast_raw: { kcal: 120, protein_g: 22.5, net_carbs_g: 0, fat_g: 2.6, fiber_g: 0 },
+    chicken_thigh_boneless_raw: { kcal: 144, protein_g: 19.6, net_carbs_g: 0, fat_g: 7.1, fiber_g: 0 },
+    chicken_thigh_boneless_cooked: { kcal: 195, protein_g: 25.0, net_carbs_g: 0, fat_g: 10.2, fiber_g: 0 },
+    soya_chunks_dry: { kcal: 345, protein_g: 52.0, net_carbs_g: 20.0, fat_g: 0.5, fiber_g: 13.0 },
+    soya_chunks_boiled: { kcal: 115, protein_g: 17.3, net_carbs_g: 6.7, fat_g: 0.2, fiber_g: 4.3 },
+    paneer_homemade: { kcal: 296, protein_g: 18.3, net_carbs_g: 3.4, fat_g: 23.0, fiber_g: 0 },
+    skyr_yogurt: { kcal: 63, protein_g: 11.0, net_carbs_g: 4.0, fat_g: 0.2, fiber_g: 0 },
+    curd_buffalo_homemade: { kcal: 98, protein_g: 4.3, net_carbs_g: 4.7, fat_g: 6.9, fiber_g: 0 },
+    egg_whole_boiled: { kcal: 155, protein_g: 12.6, net_carbs_g: 1.1, fat_g: 10.6, fiber_g: 0 },
+    egg_white_boiled: { kcal: 52, protein_g: 10.9, net_carbs_g: 0.7, fat_g: 0.2, fiber_g: 0 },
+    avvatar_whey_original: { kcal: 408.6, protein_g: 80.0, net_carbs_g: 8.6, fat_g: 6.0, fiber_g: 0 },
+    protein_chef_5_superfoods_bread: { kcal: 268, protein_g: 24.5, net_carbs_g: 37.0, fat_g: 4.2, fiber_g: 7.4 },
+    rice_white_cooked: { kcal: 130, protein_g: 2.7, net_carbs_g: 28.0, fat_g: 0.3, fiber_g: 0.4 },
+    whole_wheat_chapati: { kcal: 240, protein_g: 7.8, net_carbs_g: 46.0, fat_g: 1.5, fiber_g: 6.5 },
+    desi_ghee: { kcal: 900, protein_g: 0, net_carbs_g: 0, fat_g: 100.0, fiber_g: 0 },
+    cooking_oil_mustard_coconut: { kcal: 884, protein_g: 0, net_carbs_g: 0, fat_g: 100.0, fiber_g: 0 },
+    cornflour_makki_atta: { kcal: 365, protein_g: 4.0, net_carbs_g: 82.0, fat_g: 1.5, fiber_g: 3.5 },
+    sarson_palak_greens_raw: { kcal: 25, protein_g: 2.8, net_carbs_g: 2.0, fat_g: 0.4, fiber_g: 2.6 }
+  };
+
   function validateLineItemPer100(rawItem) {
     const item = { ...(rawItem || {}) };
-    const name = String(item.name || item.ingredient || 'Ingredient').trim();
+    const cKey = String(item.canonical_food_key || '').trim();
+    const verified = cKey && VERIFIED_FOODS_PER_100G[cKey] ? VERIFIED_FOODS_PER_100G[cKey] : null;
+    const name = String(item.name || item.raw_phrase || item.ingredient || cKey || 'Ingredient').trim();
     const grams = Math.max(0, Number(item.grams ?? item.weight_g ?? 0) || 0);
-    let kcal = Math.max(0, Number(item.kcal_per_100g ?? item.cal ?? 0) || 0);
-    let protein = Math.max(0, Number(item.protein_per_100g ?? item.p ?? 0) || 0);
-    const carbs = Math.max(0, Number(item.carbs_per_100g ?? item.c ?? 0) || 0);
-    const fat = Math.max(0, Number(item.fat_per_100g ?? item.f ?? 0) || 0);
-    const fiber = Math.max(0, Number(item.fiber_per_100g ?? item.fib ?? 0) || 0);
+    let kcal = Math.max(0, Number(verified?.kcal ?? item.kcal_per_100g ?? item.cal ?? 0) || 0);
+    let protein = Math.max(0, Number(verified?.protein_g ?? item.protein_per_100g ?? item.p ?? 0) || 0);
+    let carbs = Math.max(0, Number(verified?.net_carbs_g ?? item.carbs_per_100g ?? item.c ?? 0) || 0);
+    let fat = Math.max(0, Number(verified?.fat_g ?? item.fat_per_100g ?? item.f ?? 0) || 0);
+    let fiber = Math.max(0, Number(verified?.fiber_g ?? item.fiber_per_100g ?? item.fib ?? 0) || 0);
 
-    // Requirement 5: Cap protein_per_100g at 35g max unless whey protein isolate/powder or dry soya chunks
-    const exemptHighProtein = isProteinConcentrateOrDrySoya(name);
-    if (!exemptHighProtein && protein > 35) {
-      const excessProt = protein - 35;
-      protein = 35;
-      const maxSensibleKcal = Math.round(protein * 4 + carbs * 4 + fat * 9 + 15);
-      if (kcal > maxSensibleKcal) {
-        kcal = Math.max(0, Math.min(kcal - Math.round(excessProt * 4), maxSensibleKcal));
-      }
+    // Biological Protein Ceiling:
+    // >50g ONLY for avvatar_whey_original (whey powders) and soya_chunks_dry
+    // <=25g for raw meats/paneer/eggs/bread; <=33g for cooked meats/fish
+    const exemptHighProtein = cKey === 'avvatar_whey_original' || cKey === 'soya_chunks_dry' || isProteinConcentrateOrDrySoya(name);
+    const isRawOrDairyOrBread = item.state === 'raw' || /\b(raw|paneer|egg|bread|tofu|curd|yogurt|skyr)\b/i.test(`${cKey} ${name}`);
+    const maxProtCeiling = exemptHighProtein ? 95 : (isRawOrDairyOrBread ? 25 : 33);
+    if (protein > maxProtCeiling) {
+      protein = maxProtCeiling;
     }
+
+    // Mass Conservation Check per 100g (sum of macros cannot exceed 105g per 100g)
+    const macroSum100 = protein + carbs + fat + fiber;
+    if (macroSum100 > 105) {
+      const scale = 100 / macroSum100;
+      protein = round1(protein * scale);
+      carbs = round1(carbs * scale);
+      fat = round1(fat * scale);
+      fiber = round1(fiber * scale);
+    }
+
+    // Atwater Calorie Lock (per 100g)
+    kcal = Math.round(protein * 4 + carbs * 4 + fat * 9 + fiber * 2);
 
     return {
       name,
+      canonical_food_key: cKey || undefined,
       grams: round1(grams),
       kcal_per_100g: round1(kcal),
       protein_per_100g: round1(protein),
       carbs_per_100g: round1(carbs),
       fat_per_100g: round1(fat),
       fiber_per_100g: round1(fiber)
+    };
+  }
+
+  function validateAndComputeMeal(items = []) {
+    const validatedItems = [];
+    const guardrailFlags = [];
+    let totalP = 0, totalC = 0, totalF = 0, totalFib = 0, totalKcal = 0;
+
+    for (const raw of (Array.isArray(items) ? items : [])) {
+      const grams = Math.max(0, Number(raw.grams ?? raw.weight_g ?? 0) || 0);
+      const expOv = raw.explicit_override;
+      const isExplicit = Boolean(expOv && expOv.is_explicit && expOv.kcal != null);
+      const cKey = String(raw.canonical_food_key || '').trim();
+      const verified = cKey && VERIFIED_FOODS_PER_100G[cKey] ? VERIFIED_FOODS_PER_100G[cKey] : null;
+      const fb = raw.fallback_per_100g || {};
+
+      let pG = 0, cG = 0, fG = 0, fibG = 0, itemKcal = 0;
+      if (isExplicit) {
+        pG = Math.max(0, Number(expOv.protein_g ?? 0));
+        cG = Math.max(0, Number(expOv.carbs_g ?? 0));
+        fG = Math.max(0, Number(expOv.fat_g ?? 0));
+        fibG = Math.max(0, Number(expOv.fiber_g ?? 0));
+        itemKcal = Math.max(0, Math.round(Number(expOv.kcal ?? 0)));
+      } else {
+        const basePer100 = validateLineItemPer100({
+          name: raw.raw_phrase || raw.name || cKey,
+          canonical_food_key: cKey,
+          state: raw.state,
+          grams,
+          kcal_per_100g: verified?.kcal ?? fb.kcal ?? raw.kcal_per_100g ?? 0,
+          protein_per_100g: verified?.protein_g ?? fb.protein_g ?? raw.protein_per_100g ?? 0,
+          carbs_per_100g: verified?.net_carbs_g ?? fb.net_carbs_g ?? raw.carbs_per_100g ?? 0,
+          fat_per_100g: verified?.fat_g ?? fb.fat_g ?? raw.fat_per_100g ?? 0,
+          fiber_per_100g: verified?.fiber_g ?? fb.fiber_g ?? raw.fiber_per_100g ?? 0
+        });
+        const factor = grams / 100;
+        pG = basePer100.protein_per_100g * factor;
+        cG = basePer100.carbs_per_100g * factor;
+        fG = basePer100.fat_per_100g * factor;
+        fibG = basePer100.fiber_per_100g * factor;
+      }
+
+      // Mass Conservation Check: P + C + F + Fib <= grams * 1.05
+      const macroMass = pG + cG + fG + fibG;
+      if (grams > 0 && macroMass > grams * 1.05) {
+        guardrailFlags.push(`Mass conservation scaled ${raw.raw_phrase || cKey || 'item'} (${round1(macroMass)}g macros > ${grams}g weight)`);
+        const scale = grams / macroMass;
+        pG *= scale; cG *= scale; fG *= scale; fibG *= scale;
+      }
+
+      if (!isExplicit) {
+        itemKcal = Math.round(pG * 4 + cG * 4 + fG * 9 + fibG * 2);
+      }
+
+      totalP += pG; totalC += cG; totalF += fG; totalFib += fibG; totalKcal += itemKcal;
+      validatedItems.push({
+        ...raw,
+        grams: round1(grams),
+        calories: itemKcal,
+        protein: round1(pG),
+        carbs: round1(cG),
+        fat: round1(fG),
+        fiber: round1(fibG)
+      });
+    }
+
+    const finalP = round1(totalP);
+    const finalC = round1(totalC);
+    const finalF = round1(totalF);
+    const finalFib = round1(totalFib);
+    const anyExplicit = validatedItems.some(x => x.explicit_override?.is_explicit);
+    const finalKcal = anyExplicit
+      ? Math.round(totalKcal)
+      : Math.round((finalP * 4) + (finalC * 4) + (finalF * 9) + (finalFib * 2));
+
+    return {
+      items: validatedItems,
+      calories: finalKcal,
+      protein: finalP,
+      carbs: finalC,
+      fat: finalF,
+      fiber: finalFib,
+      guardrail_flags: guardrailFlags
     };
   }
 
@@ -667,7 +833,7 @@
   }
 
   function matchLocalClinicalFood(query) {
-    const q = String(query || '').toLowerCase().trim();
+    const q = String(query || '').toLowerCase().replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!q) return null;
     const isSpecializedDairy = /\b(skyr|skir|icelandic|greek|hung|strained)\b/i.test(q);
     let best = null;
@@ -1513,11 +1679,14 @@
         : round2(microsSum[mk]);
     });
 
-    const totCal = Math.round(rawCal);
     const totP = round1(rawP);
     const totC = round1(rawC);
     const totF = round1(rawF);
     const totFib = round1(rawFib);
+    const anyExplicit = items.some(x => x?.explicit_override?.is_explicit);
+    const totCal = anyExplicit
+      ? Math.round(rawCal)
+      : Math.round((totP * 4) + (totC * 4) + (totF * 9) + (totFib * 2));
 
     return {
       dish_name: dishTitle,
@@ -1615,10 +1784,11 @@ Analyze the user's packaging images and spoken/typed meal narration:
 
 CRITICAL RULES:
 1. Decompose the meal into individual base ingredients with exact grams ("grams") actually eaten.
-2. IGNORE container/bowl volumes (e.g., "300 ml bowl", "1 katori", "1 cup") whenever explicit gram/ml ingredient weights (e.g., "140g chicken", "15g cornflour", "5g oil") are given — NEVER assign 300g to meat or ingredients from a bowl size.
-3. For cooked meats, paneer, eggs, and grains, protein_per_100g MUST NEVER exceed 35g (except whey protein isolate/powder or dry soya chunks).
-4. Never output verbs or sentence fragments ("HAD SALAD", "I had", "coated in").
-5. Preserve coating starches like cornflour (~381 kcal, 91.3g carbs/100g). Treat Indian/Indo-Chinese "chilli sauce" and "ginger garlic paste" as low-fat (~95 kcal, 0.6g fat/100g), NEVER high-fat mayo garlic toum.
+2. Ignore container/serving volumes ("300 ml bowl", "1 katori", "1 plate") whenever explicit gram/ml weights for ingredients ("140g chicken", "15g cornflour") are present.
+3. State defaults when unspecified: Default meat/poultry ("chicken breast 200g") to "cooked" unless the user writes "raw" or "marinated". Default "soya chunks" to "dry" unless "boiled" is stated (100g boiled ≈ 33g dry).
+4. Respect explicit user macros: If the user writes exact macros or a note (e.g., "Custom Shake (35g): 143 kcal · P 28g · C 3g · F 2.1g" or "Calculate strictly for 200g raw marinated chicken thigh..."), set explicit_override.is_explicit = true and populate those exact values.
+5. Use canonical_food_key from: chicken_breast_cooked, chicken_breast_raw, chicken_thigh_boneless_raw, chicken_thigh_boneless_cooked, soya_chunks_dry, soya_chunks_boiled, paneer_homemade, skyr_yogurt, curd_buffalo_homemade, egg_whole_boiled, egg_white_boiled, avvatar_whey_original, protein_chef_5_superfoods_bread, rice_white_cooked, whole_wheat_chapati, desi_ghee, cooking_oil_mustard_coconut, cornflour_makki_atta, sarson_palak_greens_raw (or a snake_case key).
+6. For cooked meats/fish, protein_g per 100g MUST NEVER exceed 33g; for raw meats/paneer/eggs/bread, <= 25g; > 50g ONLY for avvatar_whey_original and soya_chunks_dry. Never output verbs or sentence fragments.
 
 Respond ONLY with a valid JSON object matching this exact schema (NEVER output summed meal calories or summed meal macros, no markdown):
 {
@@ -2063,6 +2233,8 @@ Respond ONLY with a valid JSON array:
     splitNutritionClauses,
     reconcileRecipeWithVoiceAndDb,
     parseVoiceAndLabelsClient,
+    VERIFIED_FOODS_PER_100G,
+    validateAndComputeMeal,
     deriveMealTypeFromTimestamp,
     computeClinicalNutritionTargets,
     callGeminiText,
