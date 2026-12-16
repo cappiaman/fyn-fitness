@@ -20749,8 +20749,9 @@ Return ONLY valid JSON:
         { k: 'DISTANCE & WEIGHT', v: `${Number(sum.totalDistance || 0).toFixed(2)} km`, sub: wt ? `Weight: ${wt.weight_kg} kg${wt.body_fat_pct ? ` (${wt.body_fat_pct}% BF)` : ''}` : 'Garmin distance', pill: ['Tracked', 'bevel-pill-blue'] }
       ];
 
-      gridEl.innerHTML = tiles.map(t => `
-        <div class="bevel-mini-card">
+      this._latestGarminTelemetry = { tiles, ext, sum, slp, wt, qDate };
+      gridEl.innerHTML = tiles.map((t, idx) => `
+        <div class="bevel-mini-card" role="button" tabindex="0" onclick="app.openGarminMetricDetail(${idx})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();app.openGarminMetricDetail(${idx});}" style="cursor:pointer;" title="Click for detailed ${this.escapeHtmlSafe(t.k)} breakdown">
           <div class="bevel-card-eyebrow">
             <span>${t.k}</span>
             <span class="bevel-pill ${t.pill[1]}">${t.pill[0]}</span>
@@ -21221,6 +21222,116 @@ Return ONLY valid JSON:
     } catch (err) {
       rowsEl.innerHTML = `<div style="font-size:0.78rem;color:var(--text-muted);">Leaderboard unavailable right now.</div>`;
     }
+  }
+
+  openGarminMetricDetail(idx) {
+    const snap = this._latestGarminTelemetry;
+    const overlay = document.getElementById('fynAppleHealthOverlay');
+    const card = document.getElementById('fynAppleHealthCard');
+    if (!snap || !snap.tiles || !snap.tiles[idx] || !overlay || !card) return;
+
+    const tile = snap.tiles[idx];
+    const { ext = {}, sum = {}, slp = null, wt = null, qDate = '' } = snap;
+    const rowsByKey = {
+      'STEPS & ACTIVE TIME': [
+        ['Total Steps', (sum.totalSteps || 0).toLocaleString()],
+        ['Active / Exercise Time', `${ext.active_min || ext.exercise_min || 0} min`],
+        ['Sedentary Time', ext.sedentary_min ? `${(ext.sedentary_min / 60).toFixed(1)} hrs (${ext.sedentary_min} min)` : '--'],
+        ['Flights Climbed', ext.flights_climbed != null ? String(ext.flights_climbed) : '--']
+      ],
+      'ACTIVE & TOTAL BURN': [
+        ['Active Burn', `${sum.totalOut || 0} kcal`],
+        ['Basal Metabolic Burn', ext.basal_kcal ? `${ext.basal_kcal} kcal` : '--'],
+        ['Garmin Total Daily Burn', ext.garmin_total_kcal ? `${ext.garmin_total_kcal} kcal` : '--']
+      ],
+      'SLEEP & WINDOW': [
+        ['Total Sleep', slp ? this.formatSleepDuration(slp.total_hours) : '--'],
+        ['Sleep Window', `${ext.sleep_start || '--'} – ${ext.sleep_end || '--'}`],
+        ['Deep Sleep', slp ? this.formatSleepDuration(slp.deep_hours) : '--'],
+        ['REM Sleep', slp ? this.formatSleepDuration(slp.rem_hours) : '--'],
+        ['Light Sleep', slp ? this.formatSleepDuration(slp.light_hours) : '--'],
+        ['Sleep Score', slp?.sleep_score ? `${slp.sleep_score} / 100` : '--']
+      ],
+      'SLEEP MOVEMENT': [
+        ['Stillness', ext.sleep_stillness_pct ? `${ext.sleep_stillness_pct}%` : '--'],
+        ['Average Movement', ext.sleep_movement_avg != null ? String(ext.sleep_movement_avg) : '--'],
+        ['Restless Moments', ext.sleep_restless_moments != null ? `${ext.sleep_restless_moments} bursts` : '--']
+      ],
+      'RESTING & SLEEP HR': [
+        ['Resting Heart Rate', ext.resting_hr || slp?.resting_hr ? `${ext.resting_hr || slp?.resting_hr} bpm` : '--'],
+        ['7-Day Avg RHR', ext.rhr_7d_avg ? `${ext.rhr_7d_avg} bpm` : '--'],
+        ['Sleep Avg HR', ext.hr_sleep_avg ? `${ext.hr_sleep_avg} bpm` : '--'],
+        ['Sleep HR Range', ext.sleep_hr_min ? `${ext.sleep_hr_min} – ${ext.sleep_hr_max} bpm` : '--']
+      ],
+      'ALL-DAY AVG HR': [
+        ['24h Average HR', ext.hr_avg ? `${ext.hr_avg} bpm` : '--'],
+        ['Awake Avg HR', ext.hr_day_avg ? `${ext.hr_day_avg} bpm` : '--'],
+        ['Min / Max HR', `${ext.hr_min || '--'} / ${ext.hr_max || '--'} bpm`],
+        ['Elevated HR (>=100 bpm)', `${ext.hr_elevated_min || 0} min`]
+      ],
+      'SLEEP & DAY PULSE OX': [
+        ['Overall SpO2', ext.spo2_pct ? `${ext.spo2_pct}%` : '--'],
+        ['Sleep Avg SpO2', ext.spo2_sleep_avg ? `${ext.spo2_sleep_avg}%` : '--'],
+        ['Lowest SpO2', ext.spo2_lowest ? `${ext.spo2_lowest}%` : '--'],
+        ['Time Below 90%', `${ext.spo2_below_90_min || 0} min`],
+        ['7-Day Avg SpO2', ext.spo2_7d_avg ? `${ext.spo2_7d_avg}%` : '--']
+      ],
+      'BODY BATTERY': [
+        ['Current Body Battery', ext.bb_current != null ? `${ext.bb_current} / 100` : '--'],
+        ['Sleep Charge', ext.sleep_bb_start != null ? `${ext.sleep_bb_start} → ${ext.sleep_bb_end} (+${ext.bb_sleep || ext.bb_charged || 0})` : '--'],
+        ['Daily High / Low', `${ext.bb_high || '--'} / ${ext.bb_low || '--'}`],
+        ['Charged / Drained', `+${ext.bb_charged || 0} / -${ext.bb_drained || 0}`]
+      ],
+      'SLEEP & DAY STRESS': [
+        ['24h Avg Stress', ext.stress_avg ? `${ext.stress_avg} / 100` : '--'],
+        ['Max Stress', ext.stress_max ? `${ext.stress_max} / 100` : '--'],
+        ['Sleep Avg / Peak Stress', `${ext.sleep_stress_avg || '--'} / ${ext.sleep_stress_max || '--'}`],
+        ['Rest / Low / Med / High', `${ext.stress_rest_min || 0}m / ${ext.stress_low_min || 0}m / ${ext.stress_med_min || 0}m / ${ext.stress_high_min || 0}m`]
+      ],
+      'SLEEP RESPIRATION': [
+        ['Sleep Avg Rate', ext.resp_sleep_avg || ext.respiratory_rate ? `${ext.resp_sleep_avg || ext.respiratory_rate} brpm` : '--'],
+        ['Sleep Min / Max', `${ext.resp_sleep_min || ext.resp_min || '--'} – ${ext.resp_sleep_max || ext.resp_max || '--'} brpm`]
+      ],
+      'VO2 MAX & AGE': [
+        ['VO2 Max', ext.vo2_max ? String(ext.vo2_max) : '--'],
+        ['Fitness Age', ext.fitness_age ? String(ext.fitness_age) : '--'],
+        ['Training Load', ext.training_load ? String(ext.training_load) : '--']
+      ],
+      'DISTANCE & WEIGHT': [
+        ['Garmin Distance', `${Number(sum.totalDistance || 0).toFixed(2)} km`],
+        ['Latest Weight', wt?.weight_kg ? `${wt.weight_kg} kg` : '--'],
+        ['Body Fat %', wt?.body_fat_pct ? `${wt.body_fat_pct}%` : '--']
+      ]
+    };
+
+    const detailRows = rowsByKey[tile.k] || [['Value', tile.v], ['Summary', tile.sub]];
+    const askPrompt = encodeURIComponent(`Analyze my ${tile.k} for ${qDate}: ${tile.v} (${tile.sub}). What does this mean clinically and what should I do today?`);
+
+    card.innerHTML = `
+      <div style="padding:1.25rem;background:linear-gradient(145deg,#0f172a,#020617);color:#f8fafc;border-radius:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;margin-bottom:1rem;">
+          <div>
+            <span class="bevel-pill ${tile.pill[1]}">${this.escapeHtmlSafe(tile.pill[0])}</span>
+            <h3 style="margin:0.4rem 0 0;font-size:1.15rem;font-weight:800;">${this.escapeHtmlSafe(tile.k)}</h3>
+            <div style="font-size:1.55rem;font-weight:900;font-family:var(--font-mono);margin-top:0.25rem;color:#38bdf8;">${this.escapeHtmlSafe(tile.v)}</div>
+          </div>
+          <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">✕ Close</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.45rem;margin-bottom:1.1rem;">
+          ${detailRows.map(([lbl, val]) => `
+            <div style="display:flex;justify-content:space-between;gap:0.5rem;padding:0.55rem 0.75rem;border-radius:10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);font-size:0.82rem;">
+              <span style="color:#94a3b8;">${this.escapeHtmlSafe(lbl)}</span>
+              <strong style="font-family:var(--font-mono);color:#f8fafc;">${this.escapeHtmlSafe(val)}</strong>
+            </div>
+          `).join('')}
+        </div>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+          <button type="button" class="fyn-blue-cta-btn" style="flex:1;" onclick="app.closeAppleHealthModal(); app.navigate('ai-coach'); const ci=document.getElementById('chatInput'); if(ci){ci.value=decodeURIComponent('${askPrompt}');}">Ask FYN Brain About This</button>
+          <button type="button" class="fyn-ob-ghost-pill" onclick="app.closeAppleHealthModal()">Done</button>
+        </div>
+      </div>
+    `;
+    overlay.style.display = 'flex';
   }
 
   getShareProgressUrl() {
