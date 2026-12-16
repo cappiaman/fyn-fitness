@@ -81,7 +81,10 @@
     .share-shell {
       max-width: 1040px;
       margin: 0 auto;
-      padding: 1rem 1rem 4rem;
+      padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+      padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+      padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+      padding-left: calc(1rem + env(safe-area-inset-left, 0px));
     }
 
     /* Top Bar */

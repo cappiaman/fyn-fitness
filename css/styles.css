@@ -184,15 +184,13 @@ input:focus, select:focus, textarea:focus {
   top: 0;
   z-index: 100;
   padding-top: env(safe-area-inset-top, 0px);
-  background: var(--glass-bg-elevated);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--bg-surface, #0b0b0e);
   border-bottom: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow-sm);
 }
 
 body.light-theme .site-header {
-  background: var(--glass-bg-elevated);
+  background: var(--bg-surface, #ffffff);
   border-bottom: 1px solid var(--glass-border);
 }
 
