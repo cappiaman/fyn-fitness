@@ -1476,7 +1476,70 @@
     const voiceClean = String(voiceText || '').trim();
     const hasLabelImages = Array.isArray(images) && images.length > 0;
 
-    // 1. Try Live Gemini AI: LLM MUST output ONLY a JSON array of decomposed line items (no summed meal totals)
+    // 0. Fast-Path for Text/Voice-Only Recipes: try instant local IFCT-2017 / USDA DB first (< 5ms)
+    if (!hasLabelImages && voiceClean) {
+      const fastMeta = extractContainerDishMeta(voiceClean);
+      const fastClauses = splitNutritionClauses(fastMeta.cleanedBody, true);
+      const fastMap = {};
+      const fastOrder = [];
+      let hasUnmatchedFoodClause = false;
+
+      const addFastItem = (item) => {
+        const key = item.ingredient;
+        if (fastMap[key]) {
+          if (!fastMap[key]._explicit || item._explicit) fastMap[key] = item;
+        } else {
+          fastOrder.push(key);
+          fastMap[key] = item;
+        }
+      };
+
+      for (const cl of fastClauses) {
+        if (cl.type === 'composite') {
+          const subItems = expandCompositeDish(cl.text);
+          if (subItems && subItems.length) {
+            subItems.forEach(addFastItem);
+            continue;
+          }
+        }
+        const singles = parseSingleFoodClause(cl.text);
+        if (singles.length > 0) {
+          singles.forEach(addFastItem);
+        } else if (cl.text.length > 2 && !isLikelyNonFoodFragment(cl.text)) {
+          hasUnmatchedFoodClause = true;
+        }
+      }
+
+      if (fastOrder.length > 0 && !hasUnmatchedFoodClause) {
+        const nonWaterOrder = fastOrder.filter(n => n !== 'Plain Drinking Water');
+        const fastLineItems = [];
+        for (const key of fastOrder) {
+          if (key === 'Plain Drinking Water' && nonWaterOrder.length > 0) continue;
+          const it = fastMap[key];
+          if (!it) continue;
+          fastLineItems.push({
+            name: it.ingredient,
+            grams: Number(it.weight_g || 0),
+            kcal_per_100g: it.per100?.cal ?? 0,
+            protein_per_100g: it.per100?.p ?? 0,
+            carbs_per_100g: it.per100?.c ?? 0,
+            fat_per_100g: it.per100?.f ?? 0,
+            fiber_per_100g: it.per100?.fib ?? 0,
+            per100: it.per100,
+            quantity: it.quantity,
+            source: it.source
+          });
+        }
+        if (fastLineItems.length > 0) {
+          return computeDeterministicMealFromLineItems(fastLineItems, voiceClean, defaultMealType, {
+            hasLabelImages: false,
+            source: 'ifct-usda-clinical-fast'
+          });
+        }
+      }
+    }
+
+    // 1. Try Live Gemini AI (with 7s timeout per request so UI never hangs)
     if (geminiKey && (hasLabelImages || voiceClean)) {
       try {
         const parts = [];
@@ -1515,12 +1578,20 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
           if (b64) parts.push({ inlineData: { mimeType, data: b64 } });
         }
 
-        for (const modelName of ACTIVE_GEMINI_MODELS) {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } })
-          });
+        for (const modelName of ACTIVE_GEMINI_MODELS.slice(0, 2)) {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const tId = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null;
+          let resp;
+          try {
+            resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } }),
+              ...(ctrl ? { signal: ctrl.signal } : {})
+            });
+          } finally {
+            if (tId) clearTimeout(tId);
+          }
           if (resp.ok) {
             const resJson = await resp.json();
             const raw = resJson.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -1669,11 +1740,10 @@ Respond ONLY with a valid JSON array matching this exact schema (no wrapper obje
   }
 
   const ACTIVE_GEMINI_MODELS = [
-    'gemini-3.8-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
     'gemini-4-hydrogen',
-    'gemini-2.5-flash-lite'
+    'gemini-3.8-flash'
   ];
 
   async function callGeminiText(promptText, geminiKey, { systemInstruction = '', temperature = 0.25, maxOutputTokens = 1400 } = {}) {
