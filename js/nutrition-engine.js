@@ -1829,7 +1829,7 @@ Respond ONLY with a valid JSON object matching this exact schema (NEVER output s
           if (b64) parts.push({ inlineData: { mimeType, data: b64 } });
         }
 
-        for (const modelName of ACTIVE_GEMINI_MODELS.slice(0, 2)) {
+        for (const modelName of ACTIVE_GEMINI_MODELS.slice(0, 3)) {
           const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const tId = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null;
           let resp;
@@ -1991,17 +1991,17 @@ Respond ONLY with a valid JSON object matching this exact schema (NEVER output s
   }
 
   const ACTIVE_GEMINI_MODELS = [
-    'gemini-2.5-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-4-hydrogen',
-    'gemini-3.8-flash'
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen'
   ];
 
   async function callGeminiText(promptText, geminiKey, { systemInstruction = '', temperature = 0.25, maxOutputTokens = 1400, timeoutMs = 12000 } = {}) {
     const key = String(geminiKey || '').trim();
     if (!key) return { ok: false, error: 'No Gemini API key configured.' };
     let lastError = 'Gemini request failed.';
-    for (const modelName of ACTIVE_GEMINI_MODELS.slice(0, 2)) {
+    for (const modelName of ACTIVE_GEMINI_MODELS) {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const tId = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
       try {
@@ -2025,7 +2025,7 @@ Respond ONLY with a valid JSON object matching this exact schema (NEVER output s
         } else {
           const errJson = await res.json().catch(() => ({}));
           lastError = errJson?.error?.message || `HTTP ${res.status} on ${modelName}`;
-          if (res.status === 400 || res.status === 401 || res.status === 403) break;
+          if (res.status === 401 || res.status === 403) break;
         }
       } catch (e) {
         lastError = e?.name === 'AbortError' ? `Timed out after ${Math.round(timeoutMs / 1000)}s on ${modelName}` : (e?.message || String(e));

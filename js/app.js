@@ -19933,7 +19933,7 @@ Return ONLY valid JSON:
     { "name": "Exact exercise name", "sets": 3, "reps": 12, "rest_sec": 75, "rpe": "8", "target_muscle": "Primary muscle", "why_this_exercise": "Why they need this exact exercise today" }
   ]
 }`;
-      for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+      for (const model of ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen']) {
         try {
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(storedKey)}`, {
             method: 'POST',
